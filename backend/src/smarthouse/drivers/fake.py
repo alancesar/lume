@@ -29,6 +29,10 @@ class FakeDriver:
             power=False, brightness=100, color_temp=50, color=None, mode="white", online=online
         )
 
+    def device_ids(self) -> list[str]:
+        """Registered device ids, in registration order."""
+        return list(self._states)
+
     def set_online(self, device_id: str, online: bool) -> None:
         self._states[device_id] = replace(self._get(device_id), online=online)
 

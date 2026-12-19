@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 import uvicorn
 
+from smarthouse.config import ConfigStore
 from smarthouse.demo import seed_demo_lamps
 from smarthouse.drivers.fake import FakeDriver
 from smarthouse.main import create_app
@@ -25,7 +26,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("the real TinyTuyaDriver arrives in Stage 2.4; run with --fake for now")
     driver = FakeDriver()
     seed_demo_lamps(driver)
-    uvicorn.run(create_app(driver), host=args.host, port=args.port)
+    store = ConfigStore.from_settings(get_settings())
+    app = create_app(driver, store, known_devices=driver.device_ids)
+    uvicorn.run(app, host=args.host, port=args.port)
     return 0
 
 

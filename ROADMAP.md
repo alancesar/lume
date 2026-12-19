@@ -52,7 +52,7 @@ Python, FastAPI e `uv`, com pytest.
 - [x] Schema Pydantic (`rooms`, `lamps`, `id` em slug, `device`)
 - [x] Regras de consistência (device desconhecido, lâmpada duplicada, ids únicos)
 - [x] Leitura, escrita atômica e backup da última versão válida
-- [ ] `GET /config`, `POST /config/validate` (com linha e coluna) e `PUT /config`
+- [x] `GET /config`, `POST /config/validate` (com linha e coluna) e `PUT /config`
 
 ### 2.3 Estado e controle
 - [ ] Estado em cache e modelo normalizado (brilho em degraus de 0 (apagada), 1, 25, 50, 75 e 100, temperatura em degraus de 0, 25, 50, 75 e 100, cor em HSV)
