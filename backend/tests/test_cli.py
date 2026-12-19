@@ -36,4 +36,5 @@ def test_fake_runs_uvicorn_with_demo_driver(monkeypatch: pytest.MonkeyPatch) -> 
     assert main(["--fake", "--host", "127.0.0.1", "--port", "1234"]) == 0
     app, host, port = calls[0]
     assert (host, port) == ("127.0.0.1", 1234)
-    assert "fake-teto" in app.state.driver._states  # type: ignore[attr-defined]
+    assert "fake-teto" in app.state.driver.device_ids()  # type: ignore[attr-defined]
+    assert "fake-teto" in app.state.known_devices()  # type: ignore[attr-defined]
