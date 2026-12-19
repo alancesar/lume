@@ -43,7 +43,7 @@ Estado em 2026-12-19: Etapa 1 fechada e aprovada; nenhum código escrito ainda. 
 Python, FastAPI e `uv`, com pytest.
 
 ### 2.1 Fundação
-- [ ] Monorepo (`backend/`, `frontend/`) e projeto `uv`
+- [x] Monorepo (`backend/`, `frontend/`) e projeto `uv`
 - [ ] Configuração via `.env`
 - [ ] Interface `Driver` e `FakeDriver` (estado em memória e falhas simuladas)
 - [ ] Modo `--fake`
