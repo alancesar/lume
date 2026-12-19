@@ -19,7 +19,9 @@ def create_app(
 
     `driver` and `config_store` are kept in `app.state`. `known_devices` is a
     provider called on every request (the real ids come from SQLite in Stage 2.4).
-    `app.state.state_store` caches lamp state and is loaded at startup.
+    `app.state.state_store` caches lamp state; it is loaded in the lifespan, so tests
+    must use `with TestClient(app)`. Ids added or removed after startup need
+    another `state_store.load()`.
     """
     state_store = StateStore(driver, known_devices)
 

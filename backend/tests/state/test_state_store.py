@@ -1,3 +1,5 @@
+import asyncio
+import time
 from dataclasses import replace
 
 import pytest
@@ -127,3 +129,118 @@ async def test_snapshot_is_a_copy() -> None:
     await store.load()
     store.snapshot().clear()
     assert "a" in store.snapshot()
+
+
+class StubDriver(FakeDriver):
+    """FakeDriver with injectable delay/exception on get_state."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.delay = 0.0
+        self.raises: dict[str, Exception] = {}
+        self.gate: asyncio.Event | None = None
+
+    async def get_state(self, device_id: str) -> LampState:
+        if self.gate is not None:
+            await self.gate.wait()
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        if device_id in self.raises:
+            raise self.raises[device_id]
+        return await super().get_state(device_id)
+
+
+async def test_non_driver_error_in_load_marks_lamp_offline_and_continues() -> None:
+    driver = StubDriver()
+    driver.register("a")
+    driver.register("b")
+    driver.raises["a"] = TimeoutError()
+    store = StateStore(driver, lambda: ["a", "b"])
+    await store.load()
+    assert store.get("a") == OFFLINE_DEFAULT
+    assert store.get("b").online is True
+
+
+async def test_failed_reload_keeps_desired_values() -> None:
+    driver = StubDriver()
+    driver.register("a")
+    store = StateStore(driver, lambda: ["a"])
+    await store.load()
+    store.record("a", replace(store.get("a"), power=True, brightness=25))
+    driver.raises["a"] = OSError("boom")
+    await store.load()
+    got = store.get("a")
+    assert (got.online, got.brightness) == (False, 25)
+
+
+async def test_load_reads_lamps_concurrently() -> None:
+    driver = StubDriver()
+    ids = [f"l{i}" for i in range(8)]
+    for device_id in ids:
+        driver.register(device_id)
+    driver.delay = 0.2
+    store = StateStore(driver, lambda: ids)
+    start = time.monotonic()
+    await store.load()
+    assert time.monotonic() - start < 0.2 * 3
+    assert len(store.snapshot()) == 8
+
+
+async def test_record_during_load_is_not_overwritten_by_older_read() -> None:
+    driver = StubDriver()
+    driver.register("a")
+    store = StateStore(driver, lambda: ["a"])
+    await store.load()
+    driver.gate = asyncio.Event()
+    task = asyncio.create_task(store.load())
+    await asyncio.sleep(0.01)
+    newer = replace(store.get("a"), power=True, brightness=75)
+    store.record("a", newer)
+    driver.gate.set()
+    await task
+    assert store.get("a") == newer
+
+
+async def test_raising_listener_does_not_skip_others_or_abort_load() -> None:
+    _, store = make("a", "b")
+    seen: list[str] = []
+
+    def bad(device_id: str, state: LampState) -> None:
+        raise RuntimeError("bad listener")
+
+    store.subscribe(bad)
+    store.subscribe(lambda device_id, state: seen.append(device_id))
+    await store.load()
+    assert seen == ["a", "b"]
+    assert store.get("b").online is True
+
+
+async def test_listener_may_unsubscribe_during_notification() -> None:
+    _, store = make("a")
+    calls: list[int] = []
+
+    def first(device_id: str, state: LampState) -> None:
+        calls.append(1)
+        store._listeners.clear()
+
+    store.subscribe(first)
+    store.subscribe(lambda device_id, state: calls.append(2))
+    await store.load()
+    assert calls == [1, 2]
+
+
+async def test_raising_known_devices_provider_keeps_current_ids() -> None:
+    driver = FakeDriver()
+    driver.register("a")
+    fail = False
+
+    def provider() -> list[str]:
+        if fail:
+            raise RuntimeError("db down")
+        return ["a"]
+
+    store = StateStore(driver, provider)
+    await store.load()
+    fail = True
+    await store.load()
+    assert list(store.snapshot()) == ["a"]

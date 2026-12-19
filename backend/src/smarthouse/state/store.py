@@ -5,15 +5,14 @@ validates steps itself; `LampState`/`LampCommand` own that. Desired values
 (brightness, color_temp, color) are kept while a lamp is off or offline.
 """
 
+import asyncio
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 
-from smarthouse.drivers import (
-    Driver,
-    DriverError,
-    LampState,
-    UnknownDeviceError,
-)
+from smarthouse.drivers import Driver, LampState, UnknownDeviceError
+
+logger = logging.getLogger(__name__)
 
 StateListener = Callable[[str, LampState], None]
 
@@ -23,29 +22,53 @@ _OFFLINE_DEFAULT = LampState(
 
 
 class StateStore:
+    """Cached lamp state, built from `known_devices` and a `Driver`.
+
+    The app fills it in its lifespan (`create_app`), so tests must use
+    `with TestClient(app)`. Ids added or removed in `known_devices` after
+    `load()` are not seen until `load()` is called again.
+    """
+
     def __init__(self, driver: Driver, known_devices: Callable[[], Sequence[str]]) -> None:
         self._driver = driver
         self._known_devices = known_devices
         self._states: dict[str, LampState] = {}
+        self._versions: dict[str, int] = {}
         self._listeners: list[StateListener] = []
 
     async def load(self) -> None:
-        """(Re)sync with `known_devices` and read each lamp once from the driver.
+        """(Re)sync with `known_devices` and read every lamp concurrently.
 
-        A lamp that cannot be read (offline, unknown to the driver) is stored
-        as `online=False`, keeping any previously cached desired values.
+        Never raises because of a lamp: any failure reading one (offline,
+        timeout, library error) stores it as `online=False`, keeping cached
+        desired values. If the `known_devices` provider raises, the error is
+        logged and the current ids are kept, so startup is not taken down.
         """
-        ids = list(self._known_devices())
+        try:
+            ids = list(self._known_devices())
+        except Exception:
+            logger.exception("known_devices provider failed; keeping current ids")
+            ids = list(self._states)
         for stale in set(self._states) - set(ids):
             del self._states[stale]
-        for device_id in ids:
-            try:
-                state = await self._driver.get_state(device_id)
-            except DriverError:
-                last = self._states.get(device_id, _OFFLINE_DEFAULT)
-                self._set(device_id, replace(last, online=False))
-            else:
-                self._set(device_id, self._merge(device_id, state))
+            self._versions.pop(stale, None)
+        await asyncio.gather(*(self._load_one(device_id) for device_id in ids))
+
+    async def _load_one(self, device_id: str) -> None:
+        version = self._versions.get(device_id, 0)
+        state: LampState | None
+        try:
+            state = await self._driver.get_state(device_id)
+        except Exception as exc:
+            logger.warning("could not read %s (%s); marking offline", device_id, exc)
+            state = None
+        if self._versions.get(device_id, 0) != version:
+            return  # record()/mark_offline() happened meanwhile; keep the newer data
+        if state is None:
+            last = self._states.get(device_id, _OFFLINE_DEFAULT)
+            self._set(device_id, replace(last, online=False))
+        else:
+            self._set(device_id, self._merge(device_id, state))
 
     def get(self, device_id: str) -> LampState:
         try:
@@ -59,14 +82,23 @@ class StateStore:
     def record(self, device_id: str, state: LampState) -> None:
         """Store a state reported by the driver (e.g. the result of `apply`)."""
         self.get(device_id)
+        self._bump(device_id)
         self._set(device_id, self._merge(device_id, state))
 
     def mark_offline(self, device_id: str) -> None:
-        self._set(device_id, replace(self.get(device_id), online=False))
+        current = self.get(device_id)
+        self._bump(device_id)
+        self._set(device_id, replace(current, online=False))
 
     def subscribe(self, listener: StateListener) -> None:
-        """Call `listener(device_id, state)` after every actual change."""
+        """Call `listener(device_id, state)` after every actual change.
+
+        A listener that raises is logged and does not affect the others.
+        """
         self._listeners.append(listener)
+
+    def _bump(self, device_id: str) -> None:
+        self._versions[device_id] = self._versions.get(device_id, 0) + 1
 
     def _merge(self, device_id: str, state: LampState) -> LampState:
         # A lamp reporting brightness 0 is off; keep the desired brightness.
@@ -79,5 +111,8 @@ class StateStore:
         if self._states.get(device_id) == state:
             return
         self._states[device_id] = state
-        for listener in self._listeners:
-            listener(device_id, state)
+        for listener in list(self._listeners):
+            try:
+                listener(device_id, state)
+            except Exception:
+                logger.exception("state listener failed for %s", device_id)
