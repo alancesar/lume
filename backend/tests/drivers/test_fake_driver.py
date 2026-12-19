@@ -153,3 +153,37 @@ async def test_devices_are_independent() -> None:
     d.register("b")
     await d.apply("a", LampCommand(power=True))
     assert (await d.get_state("b")).power is False
+
+
+async def test_power_on_while_already_on_sends_nothing(driver: FakeDriver) -> None:
+    await driver.apply(DEV, LampCommand(power=True))
+    driver.sent.clear()
+    state = await driver.apply(DEV, LampCommand(power=True))
+    assert state.power is True
+    assert driver.sent == []
+
+
+async def test_repeated_power_on_is_idempotent(driver: FakeDriver) -> None:
+    first = await driver.apply(DEV, LampCommand(power=True, brightness=25))
+    sent_after_first = list(driver.sent)
+    second = await driver.apply(DEV, LampCommand(power=True))
+    assert second == first
+    assert driver.sent == sent_after_first
+
+
+async def test_power_off_while_already_off_sends_nothing(driver: FakeDriver) -> None:
+    state = await driver.apply(DEV, LampCommand(power=False))
+    assert state.power is False
+    assert driver.sent == []
+
+
+async def test_brightness_zero_with_color_temp_while_on_sends_only_power_off(
+    driver: FakeDriver,
+) -> None:
+    await driver.apply(DEV, LampCommand(power=True, brightness=50))
+    driver.sent.clear()
+    state = await driver.apply(DEV, LampCommand(brightness=0, color_temp=75))
+    assert state.power is False
+    assert state.brightness == 50
+    assert state.color_temp == 75
+    assert driver.sent == [(DEV, {"power": False})]

@@ -91,7 +91,7 @@ class FakeDriver:
             self._send(device_id, _full_payload(new))
         elif power and (payload := _changed_payload(command)):
             self._send(device_id, payload)
-        elif state.power:
+        elif state.power and not power:
             self._send(device_id, {"power": False})
 
         self._states[device_id] = new

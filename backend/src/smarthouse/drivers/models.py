@@ -35,6 +35,13 @@ def _is_int(value: object) -> bool:
 
 @dataclass(frozen=True)
 class Color:
+    """Hue 0..360, saturation 0..100.
+
+    Raises InvalidCommandError at construction. That error is a ValueError and
+    deliberately NOT a DriverError: the API layer must map it to 422 explicitly.
+    This module is the single source of truth for step validation.
+    """
+
     h: int
     s: int
 
@@ -47,6 +54,13 @@ class Color:
 
 @dataclass(frozen=True)
 class LampCommand:
+    """A partial lamp update; at least one field must be set.
+
+    Raises InvalidCommandError at construction. That error is a ValueError and
+    deliberately NOT a DriverError: the API layer must map it to 422 explicitly.
+    This module is the single source of truth for step validation.
+    """
+
     power: bool | None = None
     brightness: int | None = None
     color_temp: int | None = None
