@@ -16,7 +16,20 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 - [x] Aprovação final do design
 
 ## Contexto para a próxima sessão
-Estado em 2026-12-19: Etapa 1 fechada e aprovada; nenhum código escrito ainda. O próximo passo é a Etapa 2.1.
+Estado em 2026-12-19: Etapa 1 (design) aprovada. Etapas 2.1 (fundação) e 2.2 (configuração YAML) concluídas e mergeadas; o repositório privado `alancesar/smarthouse` existe e os milestones 1 e 2 estão fechados. O próximo passo é a Etapa 2.3 (estado e controle), que ainda não tem milestone nem issues no GitHub.
+
+**Estado do backend (o que já existe em `backend/src/smarthouse/`)**
+- `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura) e `FakeDriver` (estado em memória, `fail_next`, `device_ids()`). Regras extras de comando no ADR-09.
+- `config/`: schema Pydantic, validação de consistência com linha e coluna (ADR-10: o mesmo `device` não pode aparecer mais de uma vez), `ConfigStore` (escrita atômica, backup `config.yaml.bak`, lock em processo) e `validate_config`, que nunca levanta por conteúdo.
+- `api/config.py`: `GET`, `POST /validate` e `PUT /api/config`. Corpo limitado a 64 KiB em bytes; todo erro sob `/api/config*` usa o formato `{valid, issues, unassigned}`.
+- `create_app(driver, config_store, known_devices)` e `python -m smarthouse --fake` (lâmpadas de demonstração, uma offline). `make check` (ruff, mypy strict, pytest) é o comando de verificação.
+
+**Para a Etapa 2.3**
+- Os dispositivos conhecidos entram por um provedor (`known_devices`), não pelo `Driver`; os ids reais virão do SQLite na 2.4.
+- O `ConfigStore` assume um processo só: um worker do uvicorn e uma instância por app.
+- `GET /api/config` responde 404 quando o arquivo não existe; o YAML inicial só nasce no onboarding (2.4).
+- `config.reloaded` do SSE ainda não é emitido por `PUT /api/config`.
+- Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
 
 **Design (Paper, arquivo "Smarthouse")**
 - Páginas: Mobile (telas 390x844), Desktop (1440x900), Componentes (biblioteca), Widgets (iOS/macOS, futuro) e Experimentos (shaders nos sliders, só exploração; ver abaixo).
@@ -33,7 +46,6 @@ Estado em 2026-12-19: Etapa 1 fechada e aprovada; nenhum código escrito ainda. 
 - O design aprovado não usa shader. Retomar quando o front evoluir. No front real o efeito exigiria WebGL ou CSS animado (uma dependência ou custo extra a aprovar).
 
 **Pendências em aberto**
-- Repositório e issues no GitHub não foram criados: falta confirmar nome e visibilidade (sugestão: `smarthouse`, privado). A skill `milestone-runner` depende disso.
 - O PRD (seção 9) ainda não cita os widgets.
 - Tokens `--color-brightness-*` do Paper estão sem uso e não há ferramenta para apagá-los.
 - Não desenhados: toast de falha com rollback, estados de carregamento do controle e a tela "apagada" no desktop.
