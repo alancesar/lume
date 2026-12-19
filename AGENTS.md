@@ -9,7 +9,7 @@ Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` 
 - **Map, not manual.** Abra só os docs do mapa abaixo necessários para a tarefa.
 - **Memory outside chat.** Em tarefas longas, registre decisões, becos sem saída e próximos passos em `PROGRESS.md` (gitignored).
 - **Failing test first.** Em bugs e mudanças de comportamento, escreva e rode um teste que falha antes de corrigir.
-- **Evidence, not self-report.** Nunca diga "pronto" ou "deve passar" sem saída de comando. Comando unificado de verificação: `make check` (ainda a criar na Etapa 2.1; até lá, rode o que existir e diga o que falta).
+- **Evidence, not self-report.** Nunca diga "pronto" ou "deve passar" sem saída de comando. Comando unificado de verificação: `make check`.
 - **Three honest exits.** Em falhas, reporte `EXPECTED` vs `SAW`:
   1. **Success:** todo item de `done_when` tem evidência de comando.
   2. **Stall:** mesma falha duas vezes: pare, resuma contrato, tentativas e saída, e escale.
