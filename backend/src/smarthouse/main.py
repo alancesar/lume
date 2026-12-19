@@ -5,10 +5,12 @@ from fastapi import FastAPI
 
 from smarthouse.api.config import install_config_errors
 from smarthouse.api.config import router as config_router
+from smarthouse.api.lamps import router as lamps_router
 from smarthouse.api.state import router as state_router
 from smarthouse.config import ConfigStore
 from smarthouse.drivers import Driver
 from smarthouse.state import StateStore
+from smarthouse.state.commands import CommandService
 
 
 def create_app(
@@ -33,6 +35,7 @@ def create_app(
 
     app = FastAPI(title="Smarthouse", lifespan=lifespan)
     app.state.state_store = state_store
+    app.state.command_service = CommandService(driver, state_store)
     app.state.driver = driver
     app.state.config_store = config_store
     app.state.known_devices = known_devices
@@ -44,4 +47,5 @@ def create_app(
     install_config_errors(app)
     app.include_router(config_router, prefix="/api")
     app.include_router(state_router, prefix="/api")
+    app.include_router(lamps_router, prefix="/api")
     return app
