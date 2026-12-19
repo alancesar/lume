@@ -28,10 +28,10 @@ Errors (nothing is sent in the first three):
   failed with another driver error.
 - 503 when the app has no state store.
 
-On 502 and 409 ``room offline`` some lamps may have been marked offline and
-others may have changed before failing (see ``CommandService``), so the client
-should refresh with ``GET /api/state``. Any other exception from one lamp is
-logged and counted as ``failed``.
+On 502 and 409 ``room offline`` some lamps may have been marked offline (also
+after a 3 s timeout and one retry), and failed lamps are resynced best effort
+(see ``CommandService``); the client should still refresh with ``GET /api/state``.
+Any other exception from one lamp is logged and counted as ``failed``.
 """
 
 import asyncio

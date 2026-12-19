@@ -10,13 +10,13 @@ Errors:
   and ``message`` pydantic's text; ADR-09 and step errors
   (``InvalidCommandError``) give one issue with ``path`` ``[]`` and the error
   message. An invalid stored config gives the report of ``GET /state``.
-- 409 ``{"detail": "lamp offline"}``: the lamp cannot be reached; it is marked
-  offline and its desired values are kept.
+- 409 ``{"detail": "lamp offline"}``: the lamp cannot be reached, including no
+  answer after 3 s and one retry (at most about 6 s); it is marked offline, its
+  desired values are kept and the background reconnect brings it back.
 - 502 ``{"detail": "lamp command failed"}``: any other driver failure (including
   a stored brightness that is not a step; drivers must normalize). Desired values
-  are kept, but the store is not strictly untouched: the offline probe may have
-  refreshed it first, and a lamp that changed before failing is not detected
-  (known limitation, #25/TinyTuya).
+  are kept; the store is resynced with the lamp after the failure (best effort),
+  so a lamp that changed before failing is not left out of date.
 - 503 when the app has no state store.
 """
 
