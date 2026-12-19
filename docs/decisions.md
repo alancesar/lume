@@ -1,0 +1,13 @@
+# Architectural Decisions Log
+
+Registro das decisões aceitas. Leia antes de propor mudanças estruturais, novas dependências ou mudanças de armazenamento. Detalhes em `docs/prds/01-smarthouse-lan-lamp-control.md`.
+
+| ID | Decision | Rationale |
+|---|---|---|
+| **ADR-01** | **Controle por LAN com `tinytuya` atrás da interface `Driver`** | O SDK oficial da Tuya é só nuvem. A interface permite `FakeDriver` em testes e no modo `--fake`. |
+| **ADR-02** | **Backend único: FastAPI + `uv`, servindo API e SPA compilado** | Um processo só, sem Docker na v1 (`systemd` em Linux AMD64). |
+| **ADR-03** | **Estado em cache no backend com push por SSE** | UI reativa sem polling às lâmpadas; comandos com timeout de 3 s e 1 retry. |
+| **ADR-04** | **`local_key` em SQLite, criptografada com chave mestra local (permissão 600); credenciais da Tuya Cloud não persistidas** | Limita o dano de um vazamento do banco. `.env` guarda só configuração simples. |
+| **ADR-05** | **Sem autenticação na v1** | Uso só na LAN por uma pessoa; OIDC (Pocket ID) fica para a v2. |
+| **ADR-06** | **YAML como fonte da configuração de cômodos/lâmpadas, com escrita atômica e backup da última versão válida** | Edição simples pelo usuário sem arriscar config corrompida. |
+| **ADR-07** | **Canonical `.agents/` com symlinks em `.claude/`** | Uma única fonte da verdade para skills e subagentes. |

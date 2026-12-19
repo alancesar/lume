@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Edit(.env)",
+      "Write(.env)",
+      "Read(data/**)",
+      "Edit(data/**)",
+      "Write(data/**)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(rm -rf*)"
+    ],
+    "ask": [
+      "Edit(backend/pyproject.toml)",
+      "Write(backend/pyproject.toml)",
+      "Edit(backend/uv.lock)",
+      "Edit(frontend/package.json)",
+      "Write(frontend/package.json)",
+      "Edit(frontend/package-lock.json)",
+      "Bash(git reset --hard*)"
+    ]
+  }
+}
