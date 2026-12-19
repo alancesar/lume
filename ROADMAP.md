@@ -46,7 +46,7 @@ Python, FastAPI e `uv`, com pytest.
 - [x] Monorepo (`backend/`, `frontend/`) e projeto `uv`
 - [x] Configuração via `.env`
 - [x] Interface `Driver` e `FakeDriver` (estado em memória e falhas simuladas)
-- [ ] Modo `--fake`
+- [x] Modo `--fake`
 
 ### 2.2 Configuração YAML
 - [ ] Schema Pydantic (`rooms`, `lamps`, `id` em slug, `device`)
