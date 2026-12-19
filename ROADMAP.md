@@ -28,7 +28,7 @@ Estado em 2026-12-19: Etapa 1 (design) aprovada. Etapas 2.1 (fundação) e 2.2 (
 - Os dispositivos conhecidos entram por um provedor (`known_devices`), não pelo `Driver`; os ids reais virão do SQLite na 2.4.
 - O `ConfigStore` assume um processo só: um worker do uvicorn e uma instância por app.
 - `GET /api/config` responde 404 quando o arquivo não existe; o YAML inicial só nasce no onboarding (2.4).
-- `config.reloaded` do SSE ainda não é emitido por `PUT /api/config`.
+- `GET /api/events` (SSE) emite `lamp.updated`, `lamp.online` e, após um `PUT /api/config` válido, `config.reloaded`. Sem replay: o cliente rebusca `GET /api/state` ao (re)conectar.
 - Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
 
 **Design (Paper, arquivo "Smarthouse")**
@@ -71,7 +71,7 @@ Python, FastAPI e `uv`, com pytest.
 - [ ] Estado em cache e modelo normalizado (brilho em degraus de 0 (apagada), 1, 25, 50, 75 e 100, temperatura em degraus de 0, 25, 50, 75 e 100, cor em HSV)
 - [ ] `GET /state`
 - [ ] `POST /lamps/{id}/command` e `POST /rooms/{id}/command` (semântica do botão de cômodo)
-- [ ] `GET /events` (SSE: `lamp.updated`, `lamp.online`, `config.reloaded`)
+- [x] `GET /events` (SSE: `lamp.updated`, `lamp.online`, `config.reloaded`)
 - [ ] Resiliência: timeout de 3 s com 1 retry, reconexão com backoff de 1 s a 30 s
 
 ### 2.4 Driver real e onboarding
