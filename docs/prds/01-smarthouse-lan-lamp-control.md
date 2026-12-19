@@ -47,19 +47,42 @@ rooms:
 O editor de YAML é texto cru, com "Validar e sincronizar". Erros aparecem com linha e coluna, e a escrita é atômica com backup da última versão válida. O painel lateral lista as lâmpadas não atribuídas, com "copiar trecho".
 
 ## 5. Controles e comportamento
-- **Por lâmpada:** liga/desliga e brilho. Um toggle "Branco | Cor" alterna entre temperatura de branco (quente↔fria) e roda de cores HSV. Lâmpadas sem cor mostram só o modo branco.
+- **Por lâmpada:** liga/desliga e brilho. O brilho tem 5 degraus fixos: 1, 25, 50, 75 e 100%. O 0% não é um degrau: significa lâmpada apagada e é o mesmo que desligar. A cor do controle esquenta conforme o degrau. No modo branco, a temperatura também tem 5 degraus (0, 25, 50, 75 e 100); o 0 é a luz mais quente, não "apagada". A UI mostra o nome do degrau, de brilho e de temperatura, e nunca a porcentagem nem o número: o valor grande da tela de controle e o valor de cada lâmpada na lista são o nome (por exemplo, "Leitura"). Os nomes dos degraus estão nas tabelas abaixo. A cor do slider de brilho vem da temperatura escolhida (ou da cor, no modo cor) e escurece nos degraus baixos. Com a lâmpada apagada, brilho e temperatura continuam editáveis, com as cores dos sliders apagadas; ao acender, as cores acendem e a lâmpada liga já com os valores escolhidos. Um toggle "Branco | Cor" alterna entre temperatura de branco (quente↔fria) e roda de cores HSV. Lâmpadas sem cor mostram só o modo branco.
 - **Por cômodo:** o botão fica "ligado" se qualquer lâmpada online estiver ligada. Ao tocar, desliga todas se alguma estiver ligada, senão liga todas. Lâmpadas offline são ignoradas e sinalizadas ("1 offline"). Com todas offline, ou sem lâmpadas, o botão fica desabilitado.
 - **Resiliência:** comandos têm timeout de 3 s com 1 retry. A UI faz atualização otimista, com rollback e toast de erro. Conexões reconectam com backoff de 1 s a 30 s. Lâmpadas offline ficam desabilitadas e com indicação visual.
+
+### Degraus de brilho
+| Degrau | Nome | Uso |
+|---|---|---|
+| 1 | Noturna | Luz mínima para se orientar de madrugada |
+| 25 | Repouso | Fim de noite, relaxar, ver TV |
+| 50 | Ambiente | Conversa, jantar, uso geral |
+| 75 | Leitura | Foco confortável, ler, usar o celular |
+| 100 | Atividade | Trabalho, limpeza, máximo de luz |
+
+O 0 não é um degrau: é a lâmpada apagada (`power: false`).
+
+### Degraus de temperatura
+| Degrau | Nome |
+|---|---|
+| 0 | Quente |
+| 25 | Acolhedora |
+| 50 | Neutra |
+| 75 | Fresca |
+| 100 | Fria |
+
+O 0 é a luz mais quente, não "apagada". Os nomes são só de apresentação (vale para o brilho também): ficam no front, em pt-BR, e a API troca apenas os números. O equivalente em Kelvin de cada degrau fica no `Driver` e é definido na Etapa 2, com a lâmpada real.
 
 ## 6. Contrato da API (`/api`)
 - `GET /state` retorna cômodos, lâmpadas e estado.
 - `GET /events` é um SSE com `lamp.updated`, `lamp.online` e `config.reloaded`.
-- `POST /lamps/{id}/command` recebe `{power?, brightness?(0–100), color_temp?(0–100), color?{h:0–360, s:0–100}}`. O modo é deduzido dos campos enviados.
+- `POST /lamps/{id}/command` recebe `{power?, brightness?(0, 1, 25, 50, 75 ou 100), color_temp?(0, 25, 50, 75 ou 100), color?{h:0–360, s:0–100}}`. O modo é deduzido dos campos enviados. `brightness: 0` equivale a `power: false` e mantém o último degrau para quando a lâmpada for religada. Outros valores são rejeitados com 422; `color_temp` segue a mesma regra de degraus, sem o caso especial do 0.
+- **Ajuste com a lâmpada apagada:** como nem toda lâmpada Tuya aceita (ou aceita sem acender) brilho e temperatura desligada, o backend guarda os valores desejados no estado em cache e não envia nada à lâmpada enquanto `power` for falso. Ao ligar, ele manda `power`, brilho e temperatura juntos. O `GET /state` expõe esses valores também para lâmpadas apagadas, e o estado persiste só enquanto o backend roda.
 - `POST /rooms/{id}/command` recebe `{power}`.
 - `GET /config`, `POST /config/validate` e `PUT /config` cuidam do YAML.
 - `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices` cuidam do onboarding e do cadastro manual.
 
-Os valores são normalizados. A conversão para a escala Tuya (v1 de 10–1000, v2 e outras) fica só no `Driver`.
+Os valores são normalizados (brilho nos degraus acima, temperatura nos degraus 0, 25, 50, 75 e 100). A conversão para a escala Tuya (v1 de 10–1000, v2 e outras) fica só no `Driver`.
 
 ## 7. MQTT (opcional)
 - Fica ligado por config no `.env`. Sem broker, o app funciona normalmente, e a UI usa SSE.

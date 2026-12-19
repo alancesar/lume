@@ -8,7 +8,7 @@ Legenda: `[ ]` pendente · `[x]` concluído
 Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua no Paper antes de qualquer código de front.
 
 - [ ] Home: lista de cômodos com botão de cômodo e lâmpadas
-- [ ] Controle da lâmpada: toggle Branco | Cor, brilho, temperatura e roda de cores HSV
+- [ ] Controle da lâmpada: toggle Branco | Cor, brilho e temperatura em 5 degraus cada e roda de cores HSV
 - [ ] Editor de YAML: texto cru, "Validar e sincronizar", erros com linha e coluna, painel de lâmpadas não atribuídas
 - [ ] Estados: lâmpada offline, YAML inválido, carregando
 - [ ] Onboarding: importação via Tuya Cloud e cadastro manual
@@ -31,7 +31,7 @@ Python, FastAPI e `uv`, com pytest.
 - [ ] `GET /config`, `POST /config/validate` (com linha e coluna) e `PUT /config`
 
 ### 2.3 Estado e controle
-- [ ] Estado em cache e modelo normalizado (brilho e temperatura de 0 a 100, cor em HSV)
+- [ ] Estado em cache e modelo normalizado (brilho em degraus de 0 (apagada), 1, 25, 50, 75 e 100, temperatura em degraus de 0, 25, 50, 75 e 100, cor em HSV)
 - [ ] `GET /state`
 - [ ] `POST /lamps/{id}/command` e `POST /rooms/{id}/command` (semântica do botão de cômodo)
 - [ ] `GET /events` (SSE: `lamp.updated`, `lamp.online`, `config.reloaded`)
