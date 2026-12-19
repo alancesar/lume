@@ -30,8 +30,8 @@ Errors (nothing is sent in the first three):
 
 On 502 and 409 ``room offline`` some lamps may have been marked offline (also
 after a 3 s timeout and one retry), and failed lamps are resynced best effort
-(see ``CommandService``); the client should still refresh with ``GET /api/state``. Any other exception from one lamp is
-logged and counted as ``failed``.
+(see ``CommandService``); the client should still refresh with ``GET /api/state``.
+Any other exception from one lamp is logged and counted as ``failed``.
 """
 
 import asyncio
