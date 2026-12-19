@@ -15,6 +15,30 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 - [x] Versão desktop derivada do mobile
 - [x] Aprovação final do design
 
+## Contexto para a próxima sessão
+Estado em 2026-12-19: Etapa 1 fechada e aprovada; nenhum código escrito ainda. O próximo passo é a Etapa 2.1.
+
+**Design (Paper, arquivo "Smarthouse")**
+- Páginas: Mobile (telas 390x844), Desktop (1440x900), Componentes (biblioteca), Widgets (iOS/macOS, futuro) e Experimentos (shaders nos sliders, só exploração; ver abaixo).
+- Tema escuro "mineral", fontes Inter e JetBrains Mono. Ícones: Lucide, ver ADR-08 em `docs/decisions.md`. A UI inteira é em pt-BR.
+- Componentes principais: PowerButton, BrightnessSlider, TemperatureSlider, ModeToggle, LampRow, RoomSection, Button, TextField, ChoiceCard e os três RoomWidget.
+
+**Decisões de produto já tomadas (fonte: PRD, seções 5 e 6)**
+- Brilho em 5 degraus (1 Noturna, 25 Repouso, 50 Ambiente, 75 Leitura, 100 Atividade); 0 é lâmpada apagada (`power:false`, mantém o último degrau).
+- Temperatura em 5 degraus (0 Quente, 25 Acolhedora, 50 Neutra, 75 Fresca, 100 Fria). Os nomes existem só no front; a API troca números e responde 422 para os outros. O Kelvin de cada degrau fica a cargo do Driver.
+- Com a lâmpada apagada, os sliders continuam editáveis (esmaecidos). O backend guarda os valores desejados e envia energia, brilho e temperatura juntos ao acender.
+
+**Experimento de shaders (página Experimentos, decisão adiada)**
+- Testamos MeshGradient, Warp e GrainGradient como preenchimento animado do slider. MeshGradient foi o favorito, Warp o segundo, e GrainGradient ficou ruim. Para a temperatura, o degradê linear simples funcionou melhor.
+- O design aprovado não usa shader. Retomar quando o front evoluir. No front real o efeito exigiria WebGL ou CSS animado (uma dependência ou custo extra a aprovar).
+
+**Pendências em aberto**
+- Repositório e issues no GitHub não foram criados: falta confirmar nome e visibilidade (sugestão: `smarthouse`, privado). A skill `milestone-runner` depende disso.
+- O PRD (seção 9) ainda não cita os widgets.
+- Tokens `--color-brightness-*` do Paper estão sem uso e não há ferramenta para apagá-los.
+- Não desenhados: toast de falha com rollback, estados de carregamento do controle e a tela "apagada" no desktop.
+- `lucide-react` e qualquer outra dependência exigem aprovação explícita (AGENTS.md).
+
 ## Etapa 2: Backend
 Python, FastAPI e `uv`, com pytest.
 
