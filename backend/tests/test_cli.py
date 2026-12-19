@@ -1,0 +1,39 @@
+import pytest
+
+from smarthouse.__main__ import build_parser, main
+from smarthouse.settings import Settings
+
+
+def test_fake_flag_is_accepted() -> None:
+    args = build_parser(Settings()).parse_args(["--fake"])
+    assert args.fake is True
+
+
+def test_defaults_come_from_settings() -> None:
+    args = build_parser(Settings(host="1.2.3.4", port=9999)).parse_args(["--fake"])
+    assert (args.host, args.port) == ("1.2.3.4", 9999)
+
+
+def test_host_and_port_can_be_overridden() -> None:
+    args = build_parser(Settings()).parse_args(["--fake", "--host", "127.0.0.1", "--port", "1234"])
+    assert (args.host, args.port) == ("127.0.0.1", 1234)
+
+
+def test_missing_fake_exits_2_with_message(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main([])
+    assert exc.value.code == 2
+    assert "Stage 2.4" in capsys.readouterr().err
+
+
+def test_fake_runs_uvicorn_with_demo_driver(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[object, str, int]] = []
+
+    def fake_run(app: object, *, host: str, port: int) -> None:
+        calls.append((app, host, port))
+
+    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", fake_run)
+    assert main(["--fake", "--host", "127.0.0.1", "--port", "1234"]) == 0
+    app, host, port = calls[0]
+    assert (host, port) == ("127.0.0.1", 1234)
+    assert "fake-teto" in app.state.driver._states  # type: ignore[attr-defined]
