@@ -1,5 +1,6 @@
 """YAML configuration of rooms and lamps."""
 
+from smarthouse.config.consistency import ValidationResult, validate_config
 from smarthouse.config.loader import (
     ConfigIssue,
     ConfigSchemaError,
@@ -15,5 +16,7 @@ __all__ = [
     "ConfigSyntaxError",
     "Lamp",
     "Room",
+    "ValidationResult",
     "parse_config",
+    "validate_config",
 ]

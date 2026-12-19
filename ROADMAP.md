@@ -50,7 +50,7 @@ Python, FastAPI e `uv`, com pytest.
 
 ### 2.2 Configuração YAML
 - [x] Schema Pydantic (`rooms`, `lamps`, `id` em slug, `device`)
-- [ ] Regras de consistência (device desconhecido, lâmpada duplicada, ids únicos)
+- [x] Regras de consistência (device desconhecido, lâmpada duplicada, ids únicos)
 - [ ] Leitura, escrita atômica e backup da última versão válida
 - [ ] `GET /config`, `POST /config/validate` (com linha e coluna) e `PUT /config`
 
