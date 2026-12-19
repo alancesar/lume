@@ -16,19 +16,24 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 - [x] Aprovação final do design
 
 ## Contexto para a próxima sessão
-Estado em 2026-12-19: Etapa 1 (design) aprovada. Etapas 2.1 (fundação) e 2.2 (configuração YAML) concluídas e mergeadas; o repositório privado `alancesar/smarthouse` existe e os milestones 1 e 2 estão fechados. O próximo passo é a Etapa 2.3 (estado e controle), que ainda não tem milestone nem issues no GitHub.
+Estado em 2026-12-19: Etapa 1 (design) aprovada. Etapas 2.1 (fundação), 2.2 (configuração YAML) e 2.3 (estado e controle) concluídas e mergeadas; o repositório privado `alancesar/smarthouse` existe e os milestones 1, 2 e 3 estão fechados. O próximo passo é a Etapa 2.4 (driver real e onboarding), que ainda não tem milestone nem issues no GitHub. Atenção: `local_key`, SQLite e comandos a lâmpadas reais estão na faixa "sem desfazer" do AGENTS.md e exigem aprovação humana explícita antes de executar.
 
 **Estado do backend (o que já existe em `backend/src/smarthouse/`)**
-- `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura) e `FakeDriver` (estado em memória, `fail_next`, `device_ids()`). Regras extras de comando no ADR-09.
-- `config/`: schema Pydantic, validação de consistência com linha e coluna (ADR-10: o mesmo `device` não pode aparecer mais de uma vez), `ConfigStore` (escrita atômica, backup `config.yaml.bak`, lock em processo) e `validate_config`, que nunca levanta por conteúdo.
-- `api/config.py`: `GET`, `POST /validate` e `PUT /api/config`. Corpo limitado a 64 KiB em bytes; todo erro sob `/api/config*` usa o formato `{valid, issues, unassigned}`.
-- `create_app(driver, config_store, known_devices)` e `python -m smarthouse --fake` (lâmpadas de demonstração, uma offline). `make check` (ruff, mypy strict, pytest) é o comando de verificação.
+- `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura), `FakeDriver` (estado em memória, `fail_next`, `hang_next`, `device_ids()`) e `ResilientDriver` (decorador: timeout de 3 s e 1 retry só para timeout; o segundo timeout vira `DeviceOfflineError`). Regras extras de comando no ADR-09.
+- `config/`: schema Pydantic, validação de consistência com linha e coluna (ADR-10), `ConfigStore` (escrita atômica, backup `config.yaml.bak`, lock em processo) e `validate_config`.
+- `state/`: `StateStore` (cache em memória, valores desejados mantidos com a lâmpada apagada, listeners), `CommandService` (lock por dispositivo, tarefa protegida contra cancelamento, releitura depois de falha genérica, sondagem de lâmpada offline) e `Reconnector` (tarefa do lifespan; backoff de 1 s a 30 s por lâmpada offline).
+- `events.py` e `api/events.py`: `EventBus` com fila limitada por cliente (cliente lento recebe `resync` e é desconectado) e ponte store → SSE.
+- API sob `/api`: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `GET /events`. Todo 422 usa o formato `ConfigReport` `{valid, issues, unassigned}` (ADR-11). 404 sem config, 409 offline, 502 falha do driver, 503 sem store.
+- `create_app(driver, config_store, known_devices)` (com opções só por palavra-chave: SSE, timeout, reconexão) e `python -m smarthouse --fake` (lâmpadas de demonstração, uma offline; Ctrl+C encerra em até 3 s mesmo com SSE aberto). `make check` (ruff, mypy strict, pytest) é o comando de verificação.
 
-**Para a Etapa 2.3**
-- Os dispositivos conhecidos entram por um provedor (`known_devices`), não pelo `Driver`; os ids reais virão do SQLite na 2.4.
-- O `ConfigStore` assume um processo só: um worker do uvicorn e uma instância por app.
-- `GET /api/config` responde 404 quando o arquivo não existe; o YAML inicial só nasce no onboarding (2.4).
-- `GET /api/events` (SSE) emite `lamp.updated`, `lamp.online` e, após um `PUT /api/config` válido, `config.reloaded`. Sem replay: o cliente rebusca `GET /api/state` ao (re)conectar.
+**Para a Etapa 2.4**
+- Os dispositivos conhecidos entram por um provedor (`known_devices`), não pelo `Driver`; os ids reais virão do SQLite.
+- O `ConfigStore` e o `StateStore` assumem um processo só: um worker do uvicorn e uma instância por app.
+- `GET /api/config` e `GET /api/state` respondem 404 quando o arquivo não existe; o YAML inicial só nasce no onboarding.
+- Sem replay no SSE: o cliente rebusca `GET /api/state` ao (re)conectar.
+- O `TinyTuyaDriver` deve normalizar o que reporta para os degraus (brilho e temperatura); um brilho fora dos degraus vira 502. Trabalho feito em thread ou executor não é cancelado por `asyncio.timeout`: tratar isso no driver real.
+- O driver real precisa de teste de fumaça manual (Etapa 4); testes automáticos continuam só com `FakeDriver`.
+- Custos conhecidos: a ponte SSE lê e interpreta a config a cada mudança de estado enquanto há cliente conectado (dá para cachear até `config.reloaded`); o lock por dispositivo pode ficar preso até 6 s (12 s com a releitura) depois de uma falha.
 - Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
 
 **Design (Paper, arquivo "Smarthouse")**
@@ -68,11 +73,11 @@ Python, FastAPI e `uv`, com pytest.
 - [x] `GET /config`, `POST /config/validate` (com linha e coluna) e `PUT /config`
 
 ### 2.3 Estado e controle
-- [ ] Estado em cache e modelo normalizado (brilho em degraus de 0 (apagada), 1, 25, 50, 75 e 100, temperatura em degraus de 0, 25, 50, 75 e 100, cor em HSV)
-- [ ] `GET /state`
-- [ ] `POST /lamps/{id}/command` e `POST /rooms/{id}/command` (semântica do botão de cômodo)
+- [x] Estado em cache e modelo normalizado (brilho em degraus de 0 (apagada), 1, 25, 50, 75 e 100, temperatura em degraus de 0, 25, 50, 75 e 100, cor em HSV)
+- [x] `GET /state`
+- [x] `POST /lamps/{id}/command` e `POST /rooms/{id}/command` (semântica do botão de cômodo)
 - [x] `GET /events` (SSE: `lamp.updated`, `lamp.online`, `config.reloaded`)
-- [ ] Resiliência: timeout de 3 s com 1 retry, reconexão com backoff de 1 s a 30 s
+- [x] Resiliência: timeout de 3 s com 1 retry, reconexão com backoff de 1 s a 30 s
 
 ### 2.4 Driver real e onboarding
 - [ ] `TinyTuyaDriver`: descoberta por broadcast (re-descoberta a cada 60 s), conexão e conversão para a escala Tuya (v1 e v2)
