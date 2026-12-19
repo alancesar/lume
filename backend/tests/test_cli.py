@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -28,11 +29,18 @@ def test_missing_fake_exits_2_with_message(capsys: pytest.CaptureFixture[str]) -
     assert "Stage 2.4" in capsys.readouterr().err
 
 
-def test_fake_runs_uvicorn_with_demo_driver(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+@pytest.fixture
+def isolated_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
     monkeypatch.setenv("SMARTHOUSE_DATA_DIR", str(tmp_path))
     get_settings.cache_clear()
+    yield tmp_path
+    get_settings.cache_clear()
+
+
+def test_fake_runs_uvicorn_with_demo_driver(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    tmp_path = isolated_settings
     calls: list[tuple[object, str, int]] = []
 
     def fake_run(app: object, *, host: str, port: int) -> None:
@@ -45,4 +53,3 @@ def test_fake_runs_uvicorn_with_demo_driver(
     assert "fake-teto" in app.state.driver.device_ids()  # type: ignore[attr-defined]
     assert "fake-teto" in app.state.known_devices()  # type: ignore[attr-defined]
     assert app.state.config_store.path == tmp_path / "config.yaml"  # type: ignore[attr-defined]
-    get_settings.cache_clear()

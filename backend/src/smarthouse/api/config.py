@@ -60,16 +60,27 @@ def _error_response(status: int, message: str, path: Sequence[str | int] = ()) -
     return JSONResponse(_report([issue], []).model_dump(), status_code=status)
 
 
-def _is_config_path(path: str) -> bool:
+def _is_config_path(scope: Scope) -> bool:
+    """True for ``/api/config*``, ignoring the ``root_path`` prefix of the scope.
+
+    Starlette keeps ``root_path`` inside ``scope["path"]``, so it is stripped
+    (only when the path really starts with it) before matching.
+    """
+    path: str = scope["path"]
+    root: str = scope.get("root_path", "")
+    if root and path.startswith(root):
+        path = path[len(root) :]
     return path == CONFIG_PREFIX or path.startswith(CONFIG_PREFIX + "/")
 
 
 async def config_validation_handler(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, RequestValidationError)
-    if not _is_config_path(request.url.path):
+    if not _is_config_path(request.scope):
         return await request_validation_exception_handler(request, exc)
-    loc = exc.errors()[0].get("loc", ()) if exc.errors() else ()
-    path = [p for p in loc[1:] if isinstance(p, str | int)]
+    first = exc.errors()[0] if exc.errors() else {}
+    # A malformed JSON body has a character offset as loc, which is no field path.
+    loc = () if first.get("type") == "json_invalid" else first.get("loc", ())[1:]
+    path = [p for p in loc if isinstance(p, str | int)]
     return _error_response(422, BAD_BODY_MESSAGE, path)
 
 
@@ -86,7 +97,7 @@ class BodyLimitMiddleware:
         self.max_bytes = max_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not _is_config_path(scope["path"]):
+        if scope["type"] != "http" or not _is_config_path(scope):
             await self.app(scope, receive, send)
             return
         too_large = _error_response(413, TOO_LARGE_MESSAGE)

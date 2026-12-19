@@ -235,7 +235,37 @@ def test_malformed_json_uses_report_shape(client: TestClient) -> None:
     response = client.post(
         "/api/config/validate", content='{"text": "' + MARKER, headers=JSON_HEADERS
     )
-    assert_report_error(response, 422, BAD_BODY)
+    body = assert_report_error(response, 422, BAD_BODY)
+    assert body["issues"][0]["path"] == []
+
+
+@pytest.fixture
+def rooted_client(store: ConfigStore, known: list[str]) -> TestClient:
+    app = create_app(FakeDriver(), store, known_devices=lambda: known)
+    return TestClient(app, root_path="/x")
+
+
+@pytest.mark.parametrize("path", ["/x/api/config", "/x/api/config/validate"])
+def test_protections_apply_under_root_path(
+    rooted_client: TestClient, store: ConfigStore, path: str
+) -> None:
+    method = "PUT" if path.endswith("config") else "POST"
+    big = rooted_client.request(method, path, content=padded_body(CAP + 1), headers=JSON_HEADERS)
+    assert_report_error(big, 413, "request body too large (max 256 KiB)")
+    bad = rooted_client.request(
+        method, path, content=json.dumps({"other": MARKER}), headers=JSON_HEADERS
+    )
+    assert_report_error(bad, 422, BAD_BODY)
+    assert not store.path.exists()
+
+
+def test_cap_ignores_non_config_paths_under_root_path(rooted_client: TestClient) -> None:
+    async def other(request: Request) -> dict[str, int]:
+        return {"size": len(await request.body())}
+
+    cast(FastAPI, rooted_client.app).add_api_route("/api/other", other, methods=["POST"])
+    big = b"x" * (CAP + 10)
+    assert rooted_client.post("/x/api/other", content=big).json() == {"size": CAP + 10}
 
 
 def test_other_paths_keep_default_validation_errors(client: TestClient) -> None:
