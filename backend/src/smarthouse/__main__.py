@@ -10,6 +10,11 @@ from smarthouse.drivers.fake import FakeDriver
 from smarthouse.main import create_app
 from smarthouse.settings import Settings, get_settings
 
+# uvicorn waits for open connections before the app's shutdown, and an SSE stream never
+# ends by itself. After this many seconds it cancels them so Ctrl+C returns and the
+# lifespan (which closes the event bus) runs.
+GRACEFUL_SHUTDOWN_SECONDS = 3
+
 
 def build_parser(settings: Settings) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="smarthouse", description="Smarthouse backend")
@@ -28,7 +33,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     seed_demo_lamps(driver)
     store = ConfigStore.from_settings(get_settings())
     app = create_app(driver, store, known_devices=driver.device_ids)
-    uvicorn.run(app, host=args.host, port=args.port)
+    uvicorn.run(
+        app,
+        host=args.host,
+        port=args.port,
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
+    )
     return 0
 
 

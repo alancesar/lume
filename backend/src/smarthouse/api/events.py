@@ -57,7 +57,6 @@ logger = logging.getLogger(__name__)
 SSE_HEADERS = {
     "Cache-Control": "no-cache",
     "X-Accel-Buffering": "no",
-    "Connection": "keep-alive",
 }
 
 

@@ -434,3 +434,17 @@ async def test_shutdown_ends_open_streams(driver: FakeDriver, store: ConfigStore
 
 def replace_online(state: LampState) -> LampState:
     return replace(state, online=True)
+
+
+async def test_first_state_seen_for_a_device_is_not_an_online_flip(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    # The bridge has seen nothing yet (no lifespan load), so even an offline first
+    # state must produce lamp.updated only, never lamp.online.
+    app = make_app(driver, store)
+    bus = app.state.event_bus
+    sub = bus.subscribe()
+    state_store = app.state.state_store
+    state_store._set("dev-a", LampState(False, 100, 50, None, "white", online=False))
+    assert (await sub.get()).name == "lamp.updated"
+    assert sub.pending == 0

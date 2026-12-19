@@ -16,10 +16,9 @@ calls its listeners there). Code running in a worker thread (sync routes) must u
 `publish_threadsafe`, which hops onto the loop that served the first subscriber.
 
 Shutdown: `close()` ends every open stream (and any later `subscribe`), which the
-app calls from its lifespan so SSE connections do not outlive the app. Caveat: uvicorn
-waits for open connections *before* it runs the lifespan shutdown, so on Ctrl+C an
-idle SSE client keeps the server waiting until it disconnects (a second Ctrl+C
-forces it). Fixing that needs `timeout_graceful_shutdown` in `uvicorn.run`.
+app calls from its lifespan so SSE connections do not outlive the app. `__main__` also passes
+`timeout_graceful_shutdown` to uvicorn, which otherwise waits for open SSE
+connections before running the lifespan shutdown.
 """
 
 import asyncio

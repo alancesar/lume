@@ -43,7 +43,7 @@ def test_fake_runs_uvicorn_with_demo_driver(
     tmp_path = isolated_settings
     calls: list[tuple[object, str, int]] = []
 
-    def fake_run(app: object, *, host: str, port: int) -> None:
+    def fake_run(app: object, *, host: str, port: int, **_: object) -> None:
         calls.append((app, host, port))
 
     monkeypatch.setattr("smarthouse.__main__.uvicorn.run", fake_run)
@@ -53,3 +53,17 @@ def test_fake_runs_uvicorn_with_demo_driver(
     assert "fake-teto" in app.state.driver.device_ids()  # type: ignore[attr-defined]
     assert "fake-teto" in app.state.known_devices()  # type: ignore[attr-defined]
     assert app.state.config_store.path == tmp_path / "config.yaml"  # type: ignore[attr-defined]
+
+
+def test_uvicorn_gets_a_graceful_shutdown_timeout_so_sse_streams_cannot_hang_it(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    kwargs: dict[str, object] = {}
+
+    def fake_run(app: object, **options: object) -> None:
+        kwargs.update(options)
+
+    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", fake_run)
+    assert main(["--fake"]) == 0
+    timeout = kwargs["timeout_graceful_shutdown"]
+    assert isinstance(timeout, int | float) and 0 < timeout <= 5
