@@ -124,3 +124,35 @@ def test_unsafe_python_tags_are_rejected_not_executed() -> None:
     with pytest.raises(ConfigSyntaxError) as exc:
         parse_config(text)
     assert exc.value.line == 1
+
+
+def test_parse_config_schema_issues_carry_positions() -> None:
+    issues = schema_issues("rooms:\n  - id: Sala\n    name: Sala\n")
+    assert [(i.path, i.line, i.column) for i in issues] == [(("rooms", 0, "id"), 2, 9)]
+
+
+@pytest.mark.parametrize("blank", ["' '", "'   '", '"\t"'])
+def test_whitespace_only_values_are_rejected(blank: str) -> None:
+    text = room_with(
+        f"    lamps:\n      - id: teto\n        name: {blank}\n        device: {blank}\n"
+    )
+    paths = {i.path for i in schema_issues(text)}
+    assert ("rooms", 0, "lamps", 0, "name") in paths
+    assert ("rooms", 0, "lamps", 0, "device") in paths
+    assert ("rooms", 0, "name") in {
+        i.path for i in schema_issues(f"rooms:\n  - id: sala\n    name: {blank}\n")
+    }
+
+
+def test_surrounding_whitespace_is_stripped_from_name_and_device() -> None:
+    text = room_with(
+        "    lamps:\n      - id: teto\n        name: ' Teto '\n        device: ' d1 '\n"
+    )
+    lamp = parse_config(text).rooms[0].lamps[0]
+    assert (lamp.name, lamp.device) == ("Teto", "d1")
+
+
+def test_duplicate_keys_raise_schema_error_with_position() -> None:
+    issues = schema_issues("rooms: []\nrooms: []\n")
+    assert [(i.path, i.line, i.column) for i in issues] == [(("rooms",), 2, 1)]
+    assert "duplicate" in issues[0].message
