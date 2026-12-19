@@ -7,13 +7,13 @@ Legenda: `[ ]` pendente · `[x]` concluído
 ## Etapa 1: Design no Paper
 Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua no Paper antes de qualquer código de front.
 
-- [ ] Home: lista de cômodos com botão de cômodo e lâmpadas
-- [ ] Controle da lâmpada: toggle Branco | Cor, brilho e temperatura em 5 degraus cada e roda de cores HSV
-- [ ] Editor de YAML: texto cru, "Validar e sincronizar", erros com linha e coluna, painel de lâmpadas não atribuídas
-- [ ] Estados: lâmpada offline, YAML inválido, carregando
-- [ ] Onboarding: importação via Tuya Cloud e cadastro manual
-- [ ] Versão desktop derivada do mobile
-- [ ] Aprovação final do design
+- [x] Home: lista de cômodos com botão de cômodo e lâmpadas
+- [x] Controle da lâmpada: toggle Branco | Cor, brilho e temperatura em 5 degraus cada e roda de cores HSV
+- [x] Editor de YAML: texto cru, "Validar e sincronizar", erros com linha e coluna, painel de lâmpadas não atribuídas
+- [x] Estados: lâmpada offline, YAML inválido, carregando
+- [x] Onboarding: importação via Tuya Cloud e cadastro manual
+- [x] Versão desktop derivada do mobile
+- [x] Aprovação final do design
 
 ## Etapa 2: Backend
 Python, FastAPI e `uv`, com pytest.
@@ -68,4 +68,5 @@ React, Vite e shadcn, fiel ao design aprovado, consumindo a API do backend em `-
 ## Fora da v1
 - **v2:** autenticação OIDC com o Pocket ID
 - **Fase 2:** Docker
+- **Futuro:** widgets de iOS e macOS para ligar e apagar um cômodo com um toque (pequeno, médio e tela de bloqueio). Exige um app nativo em Swift (WidgetKit e App Intents, iOS 17 e macOS 14 ou mais novos) e acesso do app à API na rede local. O backend já cobre isso com `POST /rooms/{id}/command`. Design de referência na página "Widgets" do Paper.
 - **Depois:** outros dispositivos (tomadas, sensores), cenas, automações, agendamento, múltiplos usuários, Home Assistant Discovery e i18n

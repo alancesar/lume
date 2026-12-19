@@ -11,3 +11,4 @@ Registro das decisões aceitas. Leia antes de propor mudanças estruturais, nova
 | **ADR-05** | **Sem autenticação na v1** | Uso só na LAN por uma pessoa; OIDC (Pocket ID) fica para a v2. |
 | **ADR-06** | **YAML como fonte da configuração de cômodos/lâmpadas, com escrita atômica e backup da última versão válida** | Edição simples pelo usuário sem arriscar config corrompida. |
 | **ADR-07** | **Canonical `.agents/` com symlinks em `.claude/`** | Uma única fonte da verdade para skills e subagentes. |
+| **ADR-08** | **Ícones da Lucide (`lucide-react` no front), sem SVG desenhado à mão** | É a biblioteca padrão do shadcn. O design no Paper usa os mesmos desenhos, e o campo `icon` do YAML (ex.: `sofa`) aceita os nomes dela. Adicionar a dependência ainda exige aprovação explícita na Etapa 3. |

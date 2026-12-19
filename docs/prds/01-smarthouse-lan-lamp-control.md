@@ -12,7 +12,7 @@ Controlar lâmpadas Tuya pela rede local (LAN) com uma UI simples, só com botõ
 | Controle | LAN com `tinytuya` (o SDK oficial da Tuya é só para a nuvem). Interface `Driver`, com `TinyTuyaDriver` e `FakeDriver`. |
 | Descoberta | Broadcast UDP por `device_id`, re-descoberta a cada 60 s. O IP é fallback opcional. |
 | Backend | Python, FastAPI e `uv`, num único processo. Serve a API e o SPA compilado. |
-| Frontend | React, Vite e shadcn, mobile-first, tema escuro por padrão (claro opcional), em pt-BR. |
+| Frontend | React, Vite e shadcn, ícones da Lucide, mobile-first, tema escuro por padrão (claro opcional), em pt-BR. |
 | Execução v1 | Servidor Linux AMD64, `systemd`, sem Docker. |
 | Repositório | Monorepo com `backend/` e `frontend/`. Código, API e YAML em inglês. |
 | Tempo real | Estado em cache no backend, com push por SSE. Os sliders e a roda de cores têm debounce. |
