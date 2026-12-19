@@ -39,6 +39,7 @@ Estado em 2026-12-19: Etapa 1 (design) aprovada. Etapas 2.1 (fundação) e 2.2 (
 **Decisões de produto já tomadas (fonte: PRD, seções 5 e 6)**
 - Brilho em 5 degraus (1 Noturna, 25 Repouso, 50 Ambiente, 75 Leitura, 100 Atividade); 0 é lâmpada apagada (`power:false`, mantém o último degrau).
 - Temperatura em 5 degraus (0 Quente, 25 Acolhedora, 50 Neutra, 75 Fresca, 100 Fria). Os nomes existem só no front; a API troca números e responde 422 para os outros. O Kelvin de cada degrau fica a cargo do Driver.
+- No modo cor, o slider de brilho usa o matiz e a saturação escolhidos, mas com luminosidade (HSL) limitada a 60%–75%, para continuar legível sobre o fundo escuro com qualquer cor. A roda e a bolinha de preview mostram a cor real. O front real precisa da mesma conversão.
 - Com a lâmpada apagada, os sliders continuam editáveis (esmaecidos). O backend guarda os valores desejados e envia energia, brilho e temperatura juntos ao acender.
 
 **Experimento de shaders (página Experimentos, decisão adiada)**
