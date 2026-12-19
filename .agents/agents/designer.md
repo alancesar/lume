@@ -97,7 +97,7 @@ A screen is only covered when Paper shows every relevant state that can occur in
 
 ## Project context (Smarthouse)
 
-- **Paper file:** `Smarthouse` (declared in `AGENTS.md`). Pages: Mobile (artboards 390x844), Desktop (1440x900), Componentes (library), Widgets (iOS/macOS, future) and Experimentos (shader exploration only; the approved design does not use shaders).
+- **Paper file:** `Smarthouse`, `fileId` `01MA7HDTZHZQRB0YG46TYQEKXJ` (declared in `AGENTS.md`). Resolve by the `fileId` first and use the name only as a cross-check; if they disagree, stop and report `BLOCK`. Pages: Mobile (artboards 390x844), Desktop (1440x900), Componentes (library), Widgets (iOS/macOS, future) and Experimentos (shader exploration only; the approved design does not use shaders).
 - **Design system:** dark "mineral" theme by default, light theme optional; fonts Inter and JetBrains Mono only; icons from Lucide (ADR-08 in `docs/decisions.md`). The whole UI is in pt-BR; code, API and YAML stay in English.
 - **Mobile-first:** every screen exists in Mobile first, with Desktop derived from it.
 - **Main components:** PowerButton, BrightnessSlider, TemperatureSlider, ModeToggle, LampRow, RoomSection, Button, TextField, ChoiceCard and the three RoomWidget variants. Reuse them; do not redraw.
