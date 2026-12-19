@@ -198,3 +198,44 @@ def test_recursive_yaml_alias_does_not_hang() -> None:
     result = run("rooms: &a [*a]\n", [])
     assert result.config is None
     assert result.issues
+
+
+def billion_laughs(levels: int) -> str:
+    lines = ["l0: &l0 [x]"]
+    for n in range(1, levels):
+        refs = ", ".join([f"*l{n - 1}"] * 4)
+        lines.append(f"l{n}: &l{n} [{refs}]")
+    return "rooms: []\n" + "\n".join(lines) + "\n"
+
+
+def test_alias_fan_out_is_not_walked_exponentially() -> None:
+    import time
+
+    start = time.monotonic()
+    result = run(billion_laughs(25), [])
+    assert time.monotonic() - start < 2.0
+    assert result.config is None
+    assert result.issues  # the extra keys are schema errors; the point is it returns
+
+
+def test_alias_walk_visits_each_node_once() -> None:
+    from smarthouse.config import positions
+
+    walked = positions.compose_positions(billion_laughs(10))
+    # each aliased level is recorded but not re-descended: far fewer than 4**9 paths
+    assert len(walked.values) < 200
+
+
+def test_deeply_nested_input_is_an_issue_not_a_crash() -> None:
+    result = run("rooms: " + "[" * 3000, [])
+    assert result.config is None
+    assert len(result.issues) == 1
+    assert "nested too deeply" in result.issues[0].message
+    assert (result.issues[0].line, result.issues[0].column) == (1, 1)
+
+
+def test_multiple_documents_message_is_explicit() -> None:
+    result = run("rooms: []\n---\nrooms: []\n", [])
+    assert result.config is None
+    assert result.issues[0].message.startswith("multiple YAML documents are not supported")
+    assert result.issues[0].line == 2

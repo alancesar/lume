@@ -8,6 +8,8 @@ from pydantic import ValidationError
 from smarthouse.config.positions import Positions, compose_positions
 from smarthouse.config.schema import Config
 
+_SECOND_DOC = "but found another document"
+
 
 class ConfigSyntaxError(Exception):
     """The text is not valid YAML. Line and column are 1-based."""
@@ -46,10 +48,14 @@ def load_with_positions(text: str) -> tuple[Config, Positions]:
     try:
         positions = compose_positions(text)
         data = yaml.safe_load(text)
+    except RecursionError as exc:
+        raise ConfigSyntaxError("document is nested too deeply", 1, 1) from exc
     except yaml.MarkedYAMLError as exc:
         mark = exc.problem_mark or exc.context_mark
         line, column = (mark.line + 1, mark.column + 1) if mark else (1, 1)
         message = exc.problem or exc.context or "invalid YAML"
+        if isinstance(exc, yaml.composer.ComposerError) and exc.problem == _SECOND_DOC:
+            message = "multiple YAML documents are not supported"
         raise ConfigSyntaxError(message, line, column) from exc
     except yaml.YAMLError as exc:
         raise ConfigSyntaxError(str(exc), 1, 1) from exc

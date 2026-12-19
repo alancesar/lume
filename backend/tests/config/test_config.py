@@ -156,3 +156,16 @@ def test_duplicate_keys_raise_schema_error_with_position() -> None:
     issues = schema_issues("rooms: []\nrooms: []\n")
     assert [(i.path, i.line, i.column) for i in issues] == [(("rooms",), 2, 1)]
     assert "duplicate" in issues[0].message
+
+
+def test_parse_config_deep_nesting_raises_syntax_error() -> None:
+    with pytest.raises(ConfigSyntaxError) as exc:
+        parse_config("rooms: " + "[" * 3000)
+    assert "nested too deeply" in exc.value.message
+    assert (exc.value.line, exc.value.column) == (1, 1)
+
+
+def test_parse_config_multiple_documents_is_a_syntax_error() -> None:
+    with pytest.raises(ConfigSyntaxError) as exc:
+        parse_config("rooms: []\n---\nrooms: []\n")
+    assert "multiple YAML documents are not supported" in exc.value.message

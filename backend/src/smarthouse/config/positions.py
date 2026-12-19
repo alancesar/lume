@@ -8,6 +8,12 @@ Convention: a path resolves to the position of its *value* node. Where the
 problem is the key itself (unknown or duplicate key) use ``key_position``.
 A path with no node falls back to the nearest ancestor that has one (a missing
 field points at the mapping that lacks it). The empty path has no position.
+
+Aliases: an aliased node reports the position of its anchor, and is walked only
+the first time it is reached (so alias fan-out stays linear); paths below later
+references have no entries and fall back to the alias itself. Merge keys (``<<``)
+are not expanded, so errors inside merged content fall back to the nearest
+ancestor.
 """
 
 from dataclasses import dataclass, field
@@ -58,26 +64,25 @@ def compose_positions(text: str) -> Positions:
     return positions
 
 
-def _walk(node: yaml.Node, path: Path, out: Positions, active: set[int]) -> None:
+def _walk(node: yaml.Node, path: Path, out: Positions, seen: set[int]) -> None:
     out.values[path] = _pos(node)
-    if id(node) in active:  # alias cycle: positions recorded, do not recurse
+    if id(node) in seen:  # alias (shared or cyclic): do not descend again
         return
-    active.add(id(node))
+    seen.add(id(node))
     if isinstance(node, yaml.MappingNode):
-        seen: dict[tuple[str, str], Position] = {}
+        first_seen: dict[tuple[str, str], Position] = {}
         for key_node, value_node in node.value:
             if not isinstance(key_node, yaml.ScalarNode):
                 continue
             key = str(key_node.value)
             child = (*path, key)
             ident = (key_node.tag, key)
-            if ident in seen:
-                out.duplicates.append(DuplicateKey(path, key, _pos(key_node), seen[ident]))
+            if ident in first_seen:
+                out.duplicates.append(DuplicateKey(path, key, _pos(key_node), first_seen[ident]))
                 continue
-            seen[ident] = _pos(key_node)
+            first_seen[ident] = _pos(key_node)
             out.keys[child] = _pos(key_node)
-            _walk(value_node, child, out, active)
+            _walk(value_node, child, out, seen)
     elif isinstance(node, yaml.SequenceNode):
         for index, item in enumerate(node.value):
-            _walk(item, (*path, index), out, active)
-    active.discard(id(node))
+            _walk(item, (*path, index), out, seen)
