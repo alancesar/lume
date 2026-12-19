@@ -2,6 +2,7 @@ from collections.abc import Callable, Sequence
 
 from fastapi import FastAPI
 
+from smarthouse.api.config import install_config_errors
 from smarthouse.api.config import router as config_router
 from smarthouse.config import ConfigStore
 from smarthouse.drivers import Driver
@@ -26,5 +27,6 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    install_config_errors(app)
     app.include_router(config_router, prefix="/api")
     return app

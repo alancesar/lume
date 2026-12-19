@@ -8,17 +8,27 @@ errors from the store are deliberately not caught: they surface as 500.
 from collections.abc import Callable, Sequence
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from smarthouse.config import ConfigDecodeError, ConfigIssue, ConfigStore, validate_config
 
-MAX_TEXT_LENGTH = 256 * 1024
+MAX_BODY_BYTES = 256 * 1024
+CONFIG_PREFIX = "/api/config"
+BAD_BODY_MESSAGE = "request body must be JSON with a 'text' string"
+TOO_LARGE_MESSAGE = "request body too large (max 256 KiB)"
 
 
 class ConfigText(BaseModel):
-    text: Annotated[str, Field(max_length=MAX_TEXT_LENGTH)]
+    text: str
+
+
+class ConfigTextOut(BaseModel):
+    text: str
 
 
 class IssueModel(BaseModel):
@@ -45,6 +55,83 @@ def _report(issues: Sequence[ConfigIssue], unassigned: Sequence[str]) -> ConfigR
     )
 
 
+def _error_response(status: int, message: str, path: Sequence[str | int] = ()) -> JSONResponse:
+    issue = ConfigIssue(tuple(path), message)
+    return JSONResponse(_report([issue], []).model_dump(), status_code=status)
+
+
+def _is_config_path(path: str) -> bool:
+    return path == CONFIG_PREFIX or path.startswith(CONFIG_PREFIX + "/")
+
+
+async def config_validation_handler(request: Request, exc: Exception) -> Response:
+    assert isinstance(exc, RequestValidationError)
+    if not _is_config_path(request.url.path):
+        return await request_validation_exception_handler(request, exc)
+    loc = exc.errors()[0].get("loc", ()) if exc.errors() else ()
+    path = [p for p in loc[1:] if isinstance(p, str | int)]
+    return _error_response(422, BAD_BODY_MESSAGE, path)
+
+
+class BodyLimitMiddleware:
+    """Reject config request bodies above ``MAX_BODY_BYTES`` before they are parsed.
+
+    A declared ``Content-Length`` over the cap is refused at once. Otherwise the
+    body is read (at most cap + 1 bytes are kept, so chunked uploads and lying
+    headers are covered) and replayed to the app.
+    """
+
+    def __init__(self, app: ASGIApp, max_bytes: int = MAX_BODY_BYTES) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not _is_config_path(scope["path"]):
+            await self.app(scope, receive, send)
+            return
+        too_large = _error_response(413, TOO_LARGE_MESSAGE)
+        declared = _content_length(scope["headers"])
+        if declared is not None and declared > self.max_bytes:
+            await too_large(scope, receive, send)
+            return
+        chunks: list[bytes] = []
+        size = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body = message.get("body", b"")
+            size += len(body)
+            if size > self.max_bytes:
+                await too_large(scope, receive, send)
+                return
+            chunks.append(body)
+            if not message.get("more_body", False):
+                break
+        replay: list[Message] = [{"type": "http.request", "body": b"".join(chunks)}]
+
+        async def replayed() -> Message:
+            return replay.pop(0) if replay else await receive()
+
+        await self.app(scope, replayed, send)
+
+
+def _content_length(headers: Sequence[tuple[bytes, bytes]]) -> int | None:
+    for name, value in headers:
+        if name == b"content-length":
+            try:
+                return int(value)
+            except ValueError:
+                return None
+    return None
+
+
+def install_config_errors(app: FastAPI) -> None:
+    """Wire the size cap and the config-scoped error shape into ``app``."""
+    app.add_middleware(BodyLimitMiddleware)
+    app.add_exception_handler(RequestValidationError, config_validation_handler)
+
+
 def _store(request: Request) -> ConfigStore:
     store: ConfigStore = request.app.state.config_store
     return store
@@ -58,8 +145,15 @@ def _known(request: Request) -> Sequence[str]:
 router = APIRouter()
 
 
-@router.get("/config", responses={404: {}, 422: {"model": ConfigReport}})
-def get_config(store: Annotated[ConfigStore, Depends(_store)]) -> JSONResponse:
+@router.get(
+    "/config",
+    response_model=ConfigTextOut,
+    responses={
+        404: {"description": "No config file yet"},
+        422: {"model": ConfigReport, "description": "The stored file is not valid UTF-8"},
+    },
+)
+def get_config(store: Annotated[ConfigStore, Depends(_store)]) -> Response:
     try:
         text = store.read_text()
     except ConfigDecodeError as exc:
@@ -67,16 +161,18 @@ def get_config(store: Annotated[ConfigStore, Depends(_store)]) -> JSONResponse:
         return JSONResponse(_report([issue], []).model_dump(), status_code=422)
     if text is None:
         raise HTTPException(status_code=404, detail="config not found")
-    return JSONResponse({"text": text})
+    return JSONResponse(ConfigTextOut(text=text).model_dump())
 
 
-@router.post("/config/validate")
+@router.post(
+    "/config/validate", responses={413: {"model": ConfigReport}, 422: {"model": ConfigReport}}
+)
 def validate(body: ConfigText, request: Request) -> ConfigReport:
     result = validate_config(body.text, _known(request))
     return _report(result.issues, result.unassigned)
 
 
-@router.put("/config", responses={422: {"model": ConfigReport}})
+@router.put("/config", responses={413: {"model": ConfigReport}, 422: {"model": ConfigReport}})
 def put_config(
     body: ConfigText, request: Request, store: Annotated[ConfigStore, Depends(_store)]
 ) -> JSONResponse:
