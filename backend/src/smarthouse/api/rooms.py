@@ -27,9 +27,15 @@ Errors (nothing is sent in the first three):
 - 502 ``{"detail": "room command failed"}``: no lamp succeeded and at least one
   failed with another driver error.
 - 503 when the app has no state store.
+
+On 502 and 409 ``room offline`` some lamps may have been marked offline and
+others may have changed before failing (see ``CommandService``), so the client
+should refresh with ``GET /api/state``. Any other exception from one lamp is
+logged and counted as ``failed``.
 """
 
 import asyncio
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -52,6 +58,8 @@ from smarthouse.drivers import (
 )
 from smarthouse.state import StateStore
 from smarthouse.state.commands import CommandService
+
+logger = logging.getLogger(__name__)
 
 
 class RoomCommandIn(BaseModel):
@@ -108,6 +116,9 @@ async def post_room_command(
         except (DeviceOfflineError, UnknownDeviceError):
             return "offline"
         except DriverError:
+            return "failed"
+        except Exception:  # one odd lamp must not hide the report of the others
+            logger.exception("unexpected error commanding lamp %s", lamp.id)
             return "failed"
         return "ok"
 
