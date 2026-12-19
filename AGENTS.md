@@ -46,4 +46,5 @@ Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` 
 - **Hardware nos testes.** Testes usam `FakeDriver`; nada de lâmpadas reais fora do smoke test manual (Etapa 4).
 - **Layout de agentes.** Skills e subagentes ficam em `.agents/{skills,agents}` com symlinks em `.claude/`.
 - **Independent reviewer.** `@reviewer` (somente leitura) revisa diffs de Cleanup-undo.
+- **Design gate.** Antes de qualquer código visual no `frontend/` (e de novo antes de dar a tarefa por pronta), rode `@designer`. Ele confere o Paper, desenha o que faltar e audita a deriva do código; nunca edita código da aplicação. Paper file: Smarthouse (fileId `01MA7HDTZHZQRB0YG46TYQEKXJ`).
 - **Commits.** Conventional commits (`feat:`, `fix:`, `docs:`...), com o porquê no corpo; commits pequenos.
