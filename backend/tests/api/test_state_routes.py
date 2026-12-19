@@ -168,3 +168,71 @@ def test_state_reflects_config_changes_without_restart(
         assert len(client.get("/api/state").json()["rooms"]) == 3
         store.path.write_text("rooms:\n  - id: only\n    name: Only\n")
         assert [r["id"] for r in client.get("/api/state").json()["rooms"]] == ["only"]
+
+
+def _lamp(lamp_id: str, device: str) -> str:
+    return f"      - id: {lamp_id}\n        name: L\n        device: {device}\n"
+
+
+def _room(room_id: str, *lamps: str) -> str:
+    return f"  - id: {room_id}\n    name: R\n    lamps:\n{''.join(lamps)}"
+
+
+@pytest.mark.parametrize(
+    ("text", "path", "line"),
+    [
+        (
+            "rooms:\n" + _room("a", _lamp("x", "d1")) + _room("b", _lamp("x", "d2")),
+            ["rooms", 1, "lamps", 0, "id"],
+            11,
+        ),
+        (
+            "rooms:\n" + _room("a", _lamp("x", "d1")) + _room("a", _lamp("y", "d2")),
+            ["rooms", 1, "id"],
+            8,
+        ),
+        (
+            "rooms:\n" + _room("a", _lamp("x", "d1")) + _room("b", _lamp("y", "d1")),
+            ["rooms", 1, "lamps", 0, "device"],
+            13,
+        ),
+        (
+            "rooms:\n" + _room("a", _lamp("x", "d1"), _lamp("y", "d1")),
+            ["rooms", 0, "lamps", 1, "device"],
+            10,
+        ),
+    ],
+)
+def test_consistency_errors_are_422(
+    driver: FakeDriver, store: ConfigStore, text: str, path: list[str | int], line: int
+) -> None:
+    store.path.write_text(text)
+    with make_client(driver, store, []) as client:
+        response = client.get("/api/state")
+    assert response.status_code == 422
+    body = response.json()
+    assert body["valid"] is False
+    assert [i["path"] for i in body["issues"]] == [path]
+    assert body["issues"][0]["line"] == line
+    assert not any("unknown device" in i["message"] for i in body["issues"])
+
+
+def test_off_lamp_in_color_mode_keeps_its_color(driver: FakeDriver, store: ConfigStore) -> None:
+    asyncio.run(driver.apply("dev-c", LampCommand(power=True, color=Color(h=200, s=40))))
+    asyncio.run(driver.apply("dev-c", LampCommand(power=False)))
+    store.path.write_text(YAML)
+    with make_client(driver, store, ["dev-a", "dev-b", "dev-c"]) as client:
+        bed = lamps_by_id(client.get("/api/state").json())["bed"]
+    assert bed["power"] is False
+    assert bed["mode"] == "color"
+    assert bed["color"] == {"h": 200, "s": 40}
+
+
+def test_missing_state_store_is_503(driver: FakeDriver, store: ConfigStore) -> None:
+    store.path.write_text(YAML)
+    app = create_app(driver, store, known_devices=lambda: ["dev-a"])
+    del app.state.state_store
+    with TestClient(app) as client:
+        response = client.get("/api/state")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "state store unavailable"}

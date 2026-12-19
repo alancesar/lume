@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 StateListener = Callable[[str, LampState], None]
 
-_OFFLINE_DEFAULT = LampState(
+OFFLINE_DEFAULT = LampState(
     power=False, brightness=100, color_temp=50, color=None, mode="white", online=False
 )
 
@@ -65,7 +65,7 @@ class StateStore:
         if self._versions.get(device_id, 0) != version:
             return  # record()/mark_offline() happened meanwhile; keep the newer data
         if state is None:
-            last = self._states.get(device_id, _OFFLINE_DEFAULT)
+            last = self._states.get(device_id, OFFLINE_DEFAULT)
             self._set(device_id, replace(last, online=False))
         else:
             self._set(device_id, self._merge(device_id, state))
@@ -103,7 +103,7 @@ class StateStore:
     def _merge(self, device_id: str, state: LampState) -> LampState:
         # A lamp reporting brightness 0 is off; keep the desired brightness.
         if state.brightness == 0:
-            previous = self._states.get(device_id, _OFFLINE_DEFAULT)
+            previous = self._states.get(device_id, OFFLINE_DEFAULT)
             return replace(state, brightness=previous.brightness)
         return state
 

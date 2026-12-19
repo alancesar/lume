@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from smarthouse.api.deps import ConfigReport, get_config_store, report
 from smarthouse.config import ConfigDecodeError, ConfigIssue, ConfigStore, validate_config
 
 MAX_BODY_BYTES = 64 * 1024
@@ -31,33 +32,9 @@ class ConfigTextOut(BaseModel):
     text: str
 
 
-class IssueModel(BaseModel):
-    path: list[str | int]
-    message: str
-    line: int | None
-    column: int | None
-
-
-class ConfigReport(BaseModel):
-    valid: bool
-    issues: list[IssueModel]
-    unassigned: list[str]
-
-
-def _report(issues: Sequence[ConfigIssue], unassigned: Sequence[str]) -> ConfigReport:
-    return ConfigReport(
-        valid=not issues,
-        issues=[
-            IssueModel(path=list(i.path), message=i.message, line=i.line, column=i.column)
-            for i in issues
-        ],
-        unassigned=list(unassigned),
-    )
-
-
 def _error_response(status: int, message: str, path: Sequence[str | int] = ()) -> JSONResponse:
     issue = ConfigIssue(tuple(path), message)
-    return JSONResponse(_report([issue], []).model_dump(), status_code=status)
+    return JSONResponse(report([issue], []).model_dump(), status_code=status)
 
 
 def _is_config_path(scope: Scope) -> bool:
@@ -143,11 +120,6 @@ def install_config_errors(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, config_validation_handler)
 
 
-def _store(request: Request) -> ConfigStore:
-    store: ConfigStore = request.app.state.config_store
-    return store
-
-
 def _known(request: Request) -> Sequence[str]:
     provider: Callable[[], Sequence[str]] = request.app.state.known_devices
     return provider()
@@ -164,12 +136,12 @@ router = APIRouter()
         422: {"model": ConfigReport, "description": "The stored file is not valid UTF-8"},
     },
 )
-def get_config(store: Annotated[ConfigStore, Depends(_store)]) -> Response:
+def get_config(store: Annotated[ConfigStore, Depends(get_config_store)]) -> Response:
     try:
         text = store.read_text()
     except ConfigDecodeError as exc:
         issue = ConfigIssue((), str(exc), exc.line, exc.column)
-        return JSONResponse(_report([issue], []).model_dump(), status_code=422)
+        return JSONResponse(report([issue], []).model_dump(), status_code=422)
     if text is None:
         raise HTTPException(status_code=404, detail="config not found")
     return JSONResponse(ConfigTextOut(text=text).model_dump())
@@ -180,13 +152,13 @@ def get_config(store: Annotated[ConfigStore, Depends(_store)]) -> Response:
 )
 def validate(body: ConfigText, request: Request) -> ConfigReport:
     result = validate_config(body.text, _known(request))
-    return _report(result.issues, result.unassigned)
+    return report(result.issues, result.unassigned)
 
 
 @router.put("/config", responses={413: {"model": ConfigReport}, 422: {"model": ConfigReport}})
 def put_config(
-    body: ConfigText, request: Request, store: Annotated[ConfigStore, Depends(_store)]
+    body: ConfigText, request: Request, store: Annotated[ConfigStore, Depends(get_config_store)]
 ) -> JSONResponse:
     result = store.write(body.text, _known(request))
-    report = _report(result.issues, result.unassigned)
-    return JSONResponse(report.model_dump(), status_code=200 if report.valid else 422)
+    body_out = report(result.issues, result.unassigned)
+    return JSONResponse(body_out.model_dump(), status_code=200 if body_out.valid else 422)

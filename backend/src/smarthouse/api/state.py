@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from smarthouse.api.config import ConfigReport, _report, _store
+from smarthouse.api.deps import ConfigReport, get_config_store, report
 from smarthouse.config import (
     Config,
     ConfigDecodeError,
@@ -20,16 +20,11 @@ from smarthouse.config import (
     ConfigStore,
     ConfigSyntaxError,
     parse_config,
+    validate_config,
 )
 from smarthouse.drivers import LampState, UnknownDeviceError
 from smarthouse.drivers.models import Mode
-from smarthouse.state import StateStore
-
-# Shown for a YAML lamp whose device the store does not know (same as StateStore's
-# offline default).
-_UNKNOWN = LampState(
-    power=False, brightness=100, color_temp=50, color=None, mode="white", online=False
-)
+from smarthouse.state import OFFLINE_DEFAULT, StateStore
 
 
 class ColorOut(BaseModel):
@@ -63,7 +58,7 @@ def _lamp_state(store: StateStore, device: str) -> LampState:
     try:
         return store.get(device)
     except UnknownDeviceError:
-        return _UNKNOWN
+        return OFFLINE_DEFAULT
 
 
 def build_state(config: Config, store: StateStore) -> StateOut:
@@ -90,7 +85,7 @@ def build_state(config: Config, store: StateStore) -> StateOut:
 
 
 def _invalid(issue: ConfigIssue) -> JSONResponse:
-    return JSONResponse(_report([issue], []).model_dump(), status_code=422)
+    return JSONResponse(report([issue], []).model_dump(), status_code=422)
 
 
 router = APIRouter()
@@ -104,9 +99,12 @@ router = APIRouter()
         422: {"model": ConfigReport, "description": "The stored config is not valid"},
     },
 )
-def get_state(request: Request, config_store: Annotated[ConfigStore, Depends(_store)]) -> Response:
-    # Device ids are not checked against the known ones here: a lamp whose device
-    # is unknown still shows up, as offline.
+def get_state(
+    request: Request, config_store: Annotated[ConfigStore, Depends(get_config_store)]
+) -> Response:
+    state_store: StateStore | None = getattr(request.app.state, "state_store", None)
+    if state_store is None:
+        raise HTTPException(status_code=503, detail="state store unavailable")
     try:
         text = config_store.read_text()
         if text is None:
@@ -117,6 +115,12 @@ def get_state(request: Request, config_store: Annotated[ConfigStore, Depends(_st
     except ConfigSyntaxError as exc:
         return _invalid(ConfigIssue((), exc.message, exc.line, exc.column))
     except ConfigSchemaError as exc:
-        return JSONResponse(_report(exc.issues, []).model_dump(), status_code=422)
-    state_store: StateStore = request.app.state.state_store
+        return JSONResponse(report(exc.issues, []).model_dump(), status_code=422)
+    # Consistency rules (duplicate ids or devices) still apply, but a device the
+    # store does not know is allowed and shown offline, so the known devices are
+    # the ones the YAML itself uses and "unknown device" can never fire.
+    used = [lamp.device for room in config.rooms for lamp in room.lamps]
+    result = validate_config(text, used)
+    if result.issues:
+        return JSONResponse(report(result.issues, []).model_dump(), status_code=422)
     return JSONResponse(build_state(config, state_store).model_dump())
