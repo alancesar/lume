@@ -7,21 +7,12 @@ shapes: 404 ``{"detail": "config not found"}`` and 422 ``ConfigReport``.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from smarthouse.api.deps import ConfigReport, get_config_store, report
-from smarthouse.config import (
-    Config,
-    ConfigDecodeError,
-    ConfigIssue,
-    ConfigSchemaError,
-    ConfigStore,
-    ConfigSyntaxError,
-    parse_config,
-    validate_config,
-)
+from smarthouse.api.deps import ConfigReport, get_config_store, get_state_store, load_config
+from smarthouse.config import Config, ConfigStore, Lamp
 from smarthouse.drivers import LampState, UnknownDeviceError
 from smarthouse.drivers.models import Mode
 from smarthouse.state import OFFLINE_DEFAULT, StateStore
@@ -61,31 +52,27 @@ def _lamp_state(store: StateStore, device: str) -> LampState:
         return OFFLINE_DEFAULT
 
 
+def lamp_out(lamp: Lamp, state_store: StateStore) -> LampOut:
+    s = _lamp_state(state_store, lamp.device)
+    color = ColorOut(h=s.color.h, s=s.color.s) if s.color else None
+    return LampOut(
+        id=lamp.id,
+        name=lamp.name,
+        online=s.online,
+        power=s.power,
+        brightness=s.brightness,
+        color_temp=s.color_temp,
+        color=color,
+        mode=s.mode,
+    )
+
+
 def build_state(config: Config, store: StateStore) -> StateOut:
     rooms = []
     for room in config.rooms:
-        lamps = []
-        for lamp in room.lamps:
-            s = _lamp_state(store, lamp.device)
-            color = ColorOut(h=s.color.h, s=s.color.s) if s.color else None
-            lamps.append(
-                LampOut(
-                    id=lamp.id,
-                    name=lamp.name,
-                    online=s.online,
-                    power=s.power,
-                    brightness=s.brightness,
-                    color_temp=s.color_temp,
-                    color=color,
-                    mode=s.mode,
-                )
-            )
+        lamps = [lamp_out(lamp, store) for lamp in room.lamps]
         rooms.append(RoomOut(id=room.id, name=room.name, icon=room.icon, lamps=lamps))
     return StateOut(rooms=rooms)
-
-
-def _invalid(issue: ConfigIssue) -> JSONResponse:
-    return JSONResponse(report([issue], []).model_dump(), status_code=422)
 
 
 router = APIRouter()
@@ -100,27 +87,10 @@ router = APIRouter()
     },
 )
 def get_state(
-    request: Request, config_store: Annotated[ConfigStore, Depends(get_config_store)]
+    state_store: Annotated[StateStore, Depends(get_state_store)],
+    config_store: Annotated[ConfigStore, Depends(get_config_store)],
 ) -> Response:
-    state_store: StateStore | None = getattr(request.app.state, "state_store", None)
-    if state_store is None:
-        raise HTTPException(status_code=503, detail="state store unavailable")
-    try:
-        text = config_store.read_text()
-        if text is None:
-            raise HTTPException(status_code=404, detail="config not found")
-        config = parse_config(text)
-    except ConfigDecodeError as exc:
-        return _invalid(ConfigIssue((), str(exc), exc.line, exc.column))
-    except ConfigSyntaxError as exc:
-        return _invalid(ConfigIssue((), exc.message, exc.line, exc.column))
-    except ConfigSchemaError as exc:
-        return JSONResponse(report(exc.issues, []).model_dump(), status_code=422)
-    # Consistency rules (duplicate ids or devices) still apply, but a device the
-    # store does not know is allowed and shown offline, so the known devices are
-    # the ones the YAML itself uses and "unknown device" can never fire.
-    used = [lamp.device for room in config.rooms for lamp in room.lamps]
-    result = validate_config(text, used)
-    if result.issues:
-        return JSONResponse(report(result.issues, []).model_dump(), status_code=422)
+    config = load_config(config_store)
+    if isinstance(config, Response):
+        return config
     return JSONResponse(build_state(config, state_store).model_dump())

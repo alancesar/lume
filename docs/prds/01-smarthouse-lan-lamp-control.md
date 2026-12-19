@@ -78,6 +78,7 @@ O 0 é a luz mais quente, não "apagada". Os nomes são só de apresentação (v
 - `GET /events` é um SSE com `lamp.updated`, `lamp.online` e `config.reloaded`.
 - `POST /lamps/{id}/command` recebe `{power?, brightness?(0, 1, 25, 50, 75 ou 100), color_temp?(0, 25, 50, 75 ou 100), color?{h:0–360, s:0–100}}`. O modo é deduzido dos campos enviados. `brightness: 0` equivale a `power: false` e mantém o último degrau para quando a lâmpada for religada. Outros valores são rejeitados com 422; `color_temp` segue a mesma regra de degraus, sem o caso especial do 0.
 - **Ajuste com a lâmpada apagada:** como nem toda lâmpada Tuya aceita (ou aceita sem acender) brilho e temperatura desligada, o backend guarda os valores desejados no estado em cache e não envia nada à lâmpada enquanto `power` for falso. Ao ligar, ele manda `power`, brilho e temperatura juntos. O `GET /state` expõe esses valores também para lâmpadas apagadas, e o estado persiste só enquanto o backend roda.
+- **Erros 422:** todo 422 sob `/api` usa o formato `ConfigReport` (`{valid: false, issues: [{path, message, line, column}], unassigned: []}`); em erros de corpo, `path` é o campo e `line`/`column` são nulos.
 - `POST /rooms/{id}/command` recebe `{power}`.
 - `GET /config`, `POST /config/validate` e `PUT /config` cuidam do YAML.
 - `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices` cuidam do onboarding e do cadastro manual.

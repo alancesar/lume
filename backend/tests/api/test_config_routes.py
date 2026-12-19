@@ -272,11 +272,25 @@ def test_other_paths_keep_default_validation_errors(client: TestClient) -> None:
     def probe(n: int) -> int:
         return n
 
+    cast(FastAPI, client.app).add_api_route("/probe", probe)
+
+    response = client.get("/probe?n=x")
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
+def test_other_api_paths_use_the_report_shape(client: TestClient) -> None:
+    def probe(n: int) -> int:
+        return n
+
     cast(FastAPI, client.app).add_api_route("/api/probe", probe)
 
     response = client.get("/api/probe?n=x")
     assert response.status_code == 422
-    assert "detail" in response.json()
+    body = response.json()
+    assert body["valid"] is False and body["unassigned"] == []
+    assert body["issues"][0]["path"] == ["n"]
+    assert body["issues"][0]["line"] is None
 
 
 def test_body_of_exactly_the_cap_is_accepted(client: TestClient, store: ConfigStore) -> None:
