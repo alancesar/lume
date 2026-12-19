@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import replace
 from typing import Any
 
@@ -21,6 +22,7 @@ class FakeDriver:
     def __init__(self) -> None:
         self._states: dict[str, LampState] = {}
         self._failures: dict[str, int] = {}
+        self._hangs: dict[str, int] = {}
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.connected: set[str] = set()
 
@@ -40,6 +42,21 @@ class FakeDriver:
         self._get(device_id)
         self._failures[device_id] = n
 
+    def hang_next(self, device_id: str, n: int = 1) -> None:
+        """Make the next `n` connect/get_state/apply calls never answer.
+
+        Simulates a lamp that accepts the connection and then goes silent, so
+        timeouts can be tested without real delays or sleeping.
+        """
+        self._get(device_id)
+        self._hangs[device_id] = n
+
+    async def _maybe_hang(self, device_id: str) -> None:
+        remaining = self._hangs.get(device_id, 0)
+        if remaining > 0:
+            self._hangs[device_id] = remaining - 1
+            await asyncio.Event().wait()
+
     def _get(self, device_id: str) -> LampState:
         try:
             return self._states[device_id]
@@ -54,6 +71,7 @@ class FakeDriver:
 
     async def connect(self, device_id: str) -> None:
         self._get(device_id)
+        await self._maybe_hang(device_id)
         self.connected.add(device_id)
 
     async def disconnect(self, device_id: str) -> None:
@@ -64,9 +82,13 @@ class FakeDriver:
         return self._get(device_id).online
 
     async def get_state(self, device_id: str) -> LampState:
+        self._get(device_id)
+        await self._maybe_hang(device_id)
         return self._online_state(device_id)
 
     async def apply(self, device_id: str, command: LampCommand) -> LampState:
+        self._get(device_id)
+        await self._maybe_hang(device_id)
         state = self._online_state(device_id)
         remaining = self._failures.get(device_id, 0)
         if remaining > 0:
