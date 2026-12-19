@@ -34,3 +34,13 @@ def test_create_app_serves_health(tmp_path: Path) -> None:
     response = TestClient(make_app(tmp_path)).get("/api/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_create_app_exposes_state_store_built_from_driver_and_known_devices(
+    tmp_path: Path,
+) -> None:
+    driver = FakeDriver()
+    driver.register("x")
+    app = create_app(driver, ConfigStore(tmp_path / "config.yaml"), known_devices=lambda: ["x"])
+    with TestClient(app):
+        assert app.state.state_store.get("x").online is True

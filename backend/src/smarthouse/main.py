@@ -1,4 +1,5 @@
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -6,6 +7,7 @@ from smarthouse.api.config import install_config_errors
 from smarthouse.api.config import router as config_router
 from smarthouse.config import ConfigStore
 from smarthouse.drivers import Driver
+from smarthouse.state import StateStore
 
 
 def create_app(
@@ -17,8 +19,19 @@ def create_app(
 
     `driver` and `config_store` are kept in `app.state`. `known_devices` is a
     provider called on every request (the real ids come from SQLite in Stage 2.4).
+    `app.state.state_store` caches lamp state; it is loaded in the lifespan, so tests
+    must use `with TestClient(app)`. Ids added or removed after startup need
+    another `state_store.load()`.
     """
-    app = FastAPI(title="Smarthouse")
+    state_store = StateStore(driver, known_devices)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await state_store.load()
+        yield
+
+    app = FastAPI(title="Smarthouse", lifespan=lifespan)
+    app.state.state_store = state_store
     app.state.driver = driver
     app.state.config_store = config_store
     app.state.known_devices = known_devices
