@@ -7,18 +7,24 @@ up with the desired values. A lamp that is already on gets only the changed
 fields. Step validation stays in `LampCommand` (ADR-09); nothing is duplicated here.
 
 Commands to the same device run one at a time (a per-device lock), so the
-read-modify-write on the store never interleaves. There are no timeouts or
-retries here (Stage 2.7).
+read-modify-write on the store never interleaves. The background reconnect
+(`Reconnector`) takes the same lock through `reconnect`. Timeouts and retries
+are not here: the `Driver` given to this service is expected to be a
+`ResilientDriver` (3 s timeout, 1 retry, then `DeviceOfflineError`).
 
 Cancellation: the locked read-apply-record step runs as its own task behind
 `asyncio.shield`, so a cancelled caller (client disconnect, shutdown) neither
 abandons the store half-updated nor releases the lock early.
 
-Known limitations (belong to the retry/real-driver work, #25 and TinyTuya):
-- On a generic `DriverError` during `apply` the real lamp may have changed
-  even though the store was not updated, so the store can drift until the next
-  successful read or command.
-- Drivers must normalize what they report to the allowed steps. A stored
+Drift after a failed command: when `apply` fails with a generic `DriverError`
+the real lamp may have changed anyway (a lost reply). The service then does a
+best-effort resync (one `get_state`, recorded like the offline probe, failure
+ignored) so the store stops drifting; the error still reaches the caller
+unchanged (502). When `apply` ends in `DeviceOfflineError` (including a final
+timeout) the lamp is marked offline and no resync is tried (it would just time
+out again); the `Reconnector` reads the real state when the lamp answers again.
+
+Known limitation: drivers must normalize what they report to the allowed steps. A stored
   brightness that is not a step cannot be turned into a `LampCommand`; that is
   reported as a `DriverError` (502) and logged, never as a 500.
 """
@@ -56,8 +62,9 @@ class CommandService:
         be reached (the lamp is then marked offline in the store) and any other
         `DriverError` when the driver fails. Desired values are never changed on
         failure, but the store is not strictly untouched: the offline probe
-        records the refreshed driver state (online) before the apply, and a
-        partial write by the lamp is not detected (see module docstring).
+        records the refreshed driver state (online) before the apply, and after
+        a generic `DriverError` the store is resynced with the lamp (see module
+        docstring).
         """
         task = asyncio.ensure_future(self._locked(device_id, command))
         self._tasks.add(task)
@@ -69,9 +76,41 @@ class CommandService:
         if not task.cancelled():
             task.exception()  # mark retrieved when the caller was cancelled
 
+    async def reconnect(self, device_id: str) -> bool:
+        """Read an offline lamp again and record it; True when it answered.
+
+        Used by the `Reconnector`. Runs under the per-device lock. Does nothing
+        (True) when the store already has the lamp online, and never marks
+        anything offline: any driver failure just returns False.
+        """
+        async with self._lock(device_id):
+            if self._store.get(device_id).online:
+                return True
+            try:
+                await self._refresh(device_id)
+            except DriverError:
+                return False
+            return True
+
+    def _lock(self, device_id: str) -> asyncio.Lock:
+        return self._locks.setdefault(device_id, asyncio.Lock())
+
+    async def _refresh(self, device_id: str) -> None:
+        """Read the lamp and record it; an off lamp keeps the stored desired values."""
+        probed = await self._driver.get_state(device_id)
+        if not probed.power:  # an off lamp does not hold the desired values
+            probed = _with_desired(probed, self._store.get(device_id))
+        self._store.record(device_id, probed)
+
+    async def _resync(self, device_id: str) -> None:
+        """Best effort after a failed command: any failure here is ignored."""
+        try:
+            await self._refresh(device_id)
+        except Exception as exc:
+            logger.debug("resync of %s after a failed command failed: %r", device_id, exc)
+
     async def _locked(self, device_id: str, command: LampCommand) -> LampState:
-        lock = self._locks.setdefault(device_id, asyncio.Lock())
-        async with lock:
+        async with self._lock(device_id):
             return await self._execute(device_id, command)
 
     async def _execute(self, device_id: str, command: LampCommand) -> LampState:
@@ -79,10 +118,7 @@ class CommandService:
         try:
             if not current.online:
                 # Power is unknown while offline: refresh instead of guessing.
-                probed = await self._driver.get_state(device_id)
-                if not probed.power:  # an off lamp does not hold the desired values
-                    probed = _with_desired(probed, current)
-                self._store.record(device_id, probed)
+                await self._refresh(device_id)
                 current = self._store.get(device_id)
             desired = _desired(current, command)
             if not desired.power and not current.power:
@@ -98,7 +134,13 @@ class CommandService:
                         exc,
                     )
                     raise DriverError(f"stored state of {device_id} is not valid") from exc
-                reported = await self._driver.apply(device_id, to_send)
+                try:
+                    reported = await self._driver.apply(device_id, to_send)
+                except (DeviceOfflineError, UnknownDeviceError):
+                    raise
+                except DriverError:
+                    await self._resync(device_id)
+                    raise
                 if not reported.power:
                     reported = _with_desired(reported, desired)
         except (DeviceOfflineError, UnknownDeviceError):

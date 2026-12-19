@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 
@@ -12,9 +14,11 @@ from smarthouse.api.rooms import router as rooms_router
 from smarthouse.api.state import router as state_router
 from smarthouse.config import ConfigStore
 from smarthouse.drivers import Driver
+from smarthouse.drivers.resilient import DEFAULT_TIMEOUT, ResilientDriver
 from smarthouse.events import DEFAULT_KEEPALIVE_SECONDS, DEFAULT_MAX_QUEUE, EventBus
 from smarthouse.state import StateStore
 from smarthouse.state.commands import CommandService
+from smarthouse.state.reconnect import DEFAULT_TICK, Reconnector, Sleep
 
 
 def create_app(
@@ -24,6 +28,9 @@ def create_app(
     *,
     sse_keepalive: float = DEFAULT_KEEPALIVE_SECONDS,
     sse_max_queue: int = DEFAULT_MAX_QUEUE,
+    driver_timeout: float = DEFAULT_TIMEOUT,
+    reconnect_sleep: Sleep = asyncio.sleep,
+    reconnect_tick: float = DEFAULT_TICK,
 ) -> FastAPI:
     """Build the API.
 
@@ -36,24 +43,39 @@ def create_app(
     `app.state.event_bus` feeds `GET /api/events`; the lifespan closes it on shutdown
     so open SSE streams end. `sse_keepalive` (seconds) and `sse_max_queue` (events per
     client) are injectable for tests.
+
+    Resilience (ADR-03): the state store, commands and reconnect supervisor use
+    `driver` wrapped in a `ResilientDriver` (`driver_timeout` seconds per call, 1
+    retry); `app.state.driver` stays the raw driver. The lifespan also runs a
+    `Reconnector` task (`app.state.reconnect_task`) that retries offline lamps with
+    backoff 1 s to 30 s and is cancelled on shutdown. `reconnect_sleep` and
+    `reconnect_tick` (seconds per tick) are injectable for tests.
     """
-    state_store = StateStore(driver, known_devices)
+    resilient = ResilientDriver(driver, timeout=driver_timeout)
+    state_store = StateStore(resilient, known_devices)
+    commands = CommandService(resilient, state_store)
+    reconnector = Reconnector(state_store, commands, sleep=reconnect_sleep, tick=reconnect_tick)
     event_bus = EventBus(sse_max_queue)
     bridge_state_events(event_bus, state_store, config_store)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await state_store.load()
+        task = asyncio.ensure_future(reconnector.run())
+        app.state.reconnect_task = task
         try:
             yield
         finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
             event_bus.close()
 
     app = FastAPI(title="Smarthouse", lifespan=lifespan)
     app.state.state_store = state_store
     app.state.event_bus = event_bus
     app.state.sse_keepalive = sse_keepalive
-    app.state.command_service = CommandService(driver, state_store)
+    app.state.command_service = commands
     app.state.driver = driver
     app.state.config_store = config_store
     app.state.known_devices = known_devices
