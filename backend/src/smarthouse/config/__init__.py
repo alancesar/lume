@@ -8,12 +8,13 @@ from smarthouse.config.loader import (
     parse_config,
 )
 from smarthouse.config.schema import Config, Lamp, Room
-from smarthouse.config.store import ConfigStore
+from smarthouse.config.store import ConfigDecodeError, ConfigStore
 
 __all__ = [
     "Config",
     "ConfigIssue",
     "ConfigSchemaError",
+    "ConfigDecodeError",
     "ConfigStore",
     "ConfigSyntaxError",
     "Lamp",
