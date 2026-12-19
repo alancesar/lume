@@ -1,0 +1,73 @@
+from pathlib import Path
+
+import pytest
+
+from smarthouse.settings import Settings, get_settings
+
+
+def load_settings() -> Settings:
+    # `_env_file=None` keeps tests from reading a real `.env`.
+    return Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    for key in list(os.environ):
+        if key.startswith("SMARTHOUSE_"):
+            monkeypatch.delenv(key)
+
+
+def test_defaults() -> None:
+    settings = load_settings()
+    assert settings.host == "0.0.0.0"
+    assert settings.port == 8000
+    assert settings.data_dir == Path("data")
+    assert settings.mqtt_enabled is False
+    assert settings.mqtt_host == "localhost"
+    assert settings.mqtt_port == 1883
+    assert settings.mqtt_username is None
+    assert settings.mqtt_password is None
+    assert settings.mqtt_topic_prefix == "smarthouse"
+
+
+def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SMARTHOUSE_HOST", "127.0.0.1")
+    monkeypatch.setenv("SMARTHOUSE_PORT", "9000")
+    monkeypatch.setenv("SMARTHOUSE_DATA_DIR", "/tmp/sh")
+    monkeypatch.setenv("SMARTHOUSE_MQTT_ENABLED", "true")
+    monkeypatch.setenv("SMARTHOUSE_MQTT_HOST", "broker.lan")
+    monkeypatch.setenv("SMARTHOUSE_MQTT_PORT", "8883")
+    monkeypatch.setenv("SMARTHOUSE_MQTT_USERNAME", "user")
+    monkeypatch.setenv("SMARTHOUSE_MQTT_PASSWORD", "hunter2")
+    monkeypatch.setenv("SMARTHOUSE_MQTT_TOPIC_PREFIX", "home")
+    settings = load_settings()
+    assert settings.host == "127.0.0.1"
+    assert settings.port == 9000
+    assert settings.data_dir == Path("/tmp/sh")
+    assert settings.mqtt_enabled is True
+    assert settings.mqtt_host == "broker.lan"
+    assert settings.mqtt_port == 8883
+    assert settings.mqtt_username == "user"
+    assert settings.mqtt_password is not None
+    assert settings.mqtt_password.get_secret_value() == "hunter2"
+    assert settings.mqtt_topic_prefix == "home"
+
+
+def test_unknown_env_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SMARTHOUSE_UNKNOWN", "x")
+    assert load_settings().port == 8000
+
+
+def test_mqtt_password_not_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SMARTHOUSE_MQTT_PASSWORD", "hunter2")
+    settings = load_settings()
+    assert "hunter2" not in repr(settings)
+    assert "hunter2" not in str(settings)
+
+
+def test_get_settings_is_cached() -> None:
+    get_settings.cache_clear()
+    assert get_settings() is get_settings()
+    get_settings.cache_clear()
