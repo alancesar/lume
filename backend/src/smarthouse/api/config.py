@@ -17,10 +17,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from smarthouse.config import ConfigDecodeError, ConfigIssue, ConfigStore, validate_config
 
-MAX_BODY_BYTES = 256 * 1024
+MAX_BODY_BYTES = 64 * 1024
 CONFIG_PREFIX = "/api/config"
 BAD_BODY_MESSAGE = "request body must be JSON with a 'text' string"
-TOO_LARGE_MESSAGE = "request body too large (max 256 KiB)"
+TOO_LARGE_MESSAGE = "request body too large (max 64 KiB)"
 
 
 class ConfigText(BaseModel):

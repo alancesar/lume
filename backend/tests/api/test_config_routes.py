@@ -177,7 +177,7 @@ def test_put_invalid_creates_no_file(client: TestClient, store: ConfigStore) -> 
     assert not store.path.exists()
 
 
-CAP = 256 * 1024
+CAP = 64 * 1024
 MARKER = "SECRET-MARKER-XYZ"
 JSON_HEADERS = {"content-type": "application/json"}
 
@@ -251,7 +251,7 @@ def test_protections_apply_under_root_path(
 ) -> None:
     method = "PUT" if path.endswith("config") else "POST"
     big = rooted_client.request(method, path, content=padded_body(CAP + 1), headers=JSON_HEADERS)
-    assert_report_error(big, 413, "request body too large (max 256 KiB)")
+    assert_report_error(big, 413, "request body too large (max 64 KiB)")
     bad = rooted_client.request(
         method, path, content=json.dumps({"other": MARKER}), headers=JSON_HEADERS
     )
@@ -294,7 +294,7 @@ def test_one_byte_over_the_cap_is_413(client: TestClient, store: ConfigStore, me
     response = client.request(
         method.upper(), url, content=padded_body(CAP + 1), headers=JSON_HEADERS
     )
-    assert_report_error(response, 413, "request body too large (max 256 KiB)")
+    assert_report_error(response, 413, "request body too large (max 64 KiB)")
     assert not store.path.exists()
 
 
