@@ -1,0 +1,71 @@
+# Roadmap
+
+Referência de design: [docs/prds/01-smarthouse-lan-lamp-control.md](docs/prds/01-smarthouse-lan-lamp-control.md)
+
+Legenda: `[ ]` pendente · `[x]` concluído
+
+## Etapa 1: Design no Paper
+Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua no Paper antes de qualquer código de front.
+
+- [ ] Home: lista de cômodos com botão de cômodo e lâmpadas
+- [ ] Controle da lâmpada: toggle Branco | Cor, brilho, temperatura e roda de cores HSV
+- [ ] Editor de YAML: texto cru, "Validar e sincronizar", erros com linha e coluna, painel de lâmpadas não atribuídas
+- [ ] Estados: lâmpada offline, YAML inválido, carregando
+- [ ] Onboarding: importação via Tuya Cloud e cadastro manual
+- [ ] Versão desktop derivada do mobile
+- [ ] Aprovação final do design
+
+## Etapa 2: Backend
+Python, FastAPI e `uv`, com pytest.
+
+### 2.1 Fundação
+- [ ] Monorepo (`backend/`, `frontend/`) e projeto `uv`
+- [ ] Configuração via `.env`
+- [ ] Interface `Driver` e `FakeDriver` (estado em memória e falhas simuladas)
+- [ ] Modo `--fake`
+
+### 2.2 Configuração YAML
+- [ ] Schema Pydantic (`rooms`, `lamps`, `id` em slug, `device`)
+- [ ] Regras de consistência (device desconhecido, lâmpada duplicada, ids únicos)
+- [ ] Leitura, escrita atômica e backup da última versão válida
+- [ ] `GET /config`, `POST /config/validate` (com linha e coluna) e `PUT /config`
+
+### 2.3 Estado e controle
+- [ ] Estado em cache e modelo normalizado (brilho e temperatura de 0 a 100, cor em HSV)
+- [ ] `GET /state`
+- [ ] `POST /lamps/{id}/command` e `POST /rooms/{id}/command` (semântica do botão de cômodo)
+- [ ] `GET /events` (SSE: `lamp.updated`, `lamp.online`, `config.reloaded`)
+- [ ] Resiliência: timeout de 3 s com 1 retry, reconexão com backoff de 1 s a 30 s
+
+### 2.4 Driver real e onboarding
+- [ ] `TinyTuyaDriver`: descoberta por broadcast (re-descoberta a cada 60 s), conexão e conversão para a escala Tuya (v1 e v2)
+- [ ] SQLite com `local_key` criptografada e chave mestra local (permissão 600)
+- [ ] Importação via Tuya Cloud (credenciais não persistidas) e cadastro manual
+- [ ] `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices`
+- [ ] Geração do YAML inicial (cômodo "Casa" com todas as lâmpadas importadas)
+
+### 2.5 MQTT opcional
+- [ ] Publicação de `smarthouse/<lamp_id>/state` (retain) e escuta de `.../set`
+- [ ] `smarthouse/status` com Last Will, prefixo configurável
+- [ ] `docs/mqtt.md` com `docker-compose` e `mosquitto.conf`
+
+## Etapa 3: Frontend
+React, Vite e shadcn, fiel ao design aprovado, consumindo a API do backend em `--fake`. Testes com Vitest.
+
+- [ ] Projeto base, tema escuro e claro, cliente da API e SSE
+- [ ] Home com cômodos e lâmpadas
+- [ ] Controle da lâmpada com debounce, atualização otimista e rollback com toast
+- [ ] Editor de YAML com validação, sync e painel de lâmpadas não atribuídas
+- [ ] Estados de offline, erro e carregamento
+- [ ] Onboarding
+- [ ] Build servido pelo FastAPI
+
+## Etapa 4: Integração e entrega da v1
+- [ ] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
+- [ ] Unit do `systemd` e instruções de instalação
+- [ ] README do projeto
+
+## Fora da v1
+- **v2:** autenticação OIDC com o Pocket ID
+- **Fase 2:** Docker
+- **Depois:** outros dispositivos (tomadas, sensores), cenas, automações, agendamento, múltiplos usuários, Home Assistant Discovery e i18n
