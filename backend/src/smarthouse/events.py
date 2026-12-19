@@ -16,13 +16,16 @@ calls its listeners there). Code running in a worker thread (sync routes) must u
 `publish_threadsafe`, which hops onto the loop that served the first subscriber.
 
 Shutdown: `close()` ends every open stream (and any later `subscribe`), which the
-app calls from its lifespan so SSE connections do not outlive the app.
+app calls from its lifespan so SSE connections do not outlive the app. Caveat: uvicorn
+waits for open connections *before* it runs the lifespan shutdown, so on Ctrl+C an
+idle SSE client keeps the server waiting until it disconnects (a second Ctrl+C
+forces it). Fixing that needs `timeout_graceful_shutdown` in `uvicorn.run`.
 """
 
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -135,7 +138,7 @@ def format_sse(event: Event) -> str:
     return f"event: {event.name}\ndata: {data}\n\n"
 
 
-async def event_stream(bus: EventBus, keepalive: float) -> AsyncIterator[str]:
+async def event_stream(bus: EventBus, keepalive: float) -> AsyncGenerator[str, None]:
     """SSE body: ``retry:`` hint, a ``: connected`` comment, events, idle keep-alives.
 
     Ends when the bus closes or the client is dropped for being slow. The

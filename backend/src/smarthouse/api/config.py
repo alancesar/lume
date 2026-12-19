@@ -7,6 +7,7 @@ errors from the store are deliberately not caught: they surface as 500.
 """
 
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -23,6 +24,7 @@ from smarthouse.api.deps import (
     validation_report_response,
 )
 from smarthouse.config import ConfigDecodeError, ConfigIssue, ConfigStore, validate_config
+from smarthouse.events import Event
 
 MAX_BODY_BYTES = 64 * 1024
 API_PREFIX = "/api"
@@ -174,4 +176,9 @@ def put_config(
 ) -> JSONResponse:
     result = store.write(body.text, _known(request))
     body_out = report(result.issues, result.unassigned)
+    if body_out.valid:
+        # This route is sync, so it runs in a worker thread: hop onto the event loop.
+        # No YAML and no secrets in the event; clients refetch GET /api/state.
+        event = Event("config.reloaded", {"at": datetime.now(UTC).isoformat()})
+        request.app.state.event_bus.publish_threadsafe(event)
     return JSONResponse(body_out.model_dump(), status_code=200 if body_out.valid else 422)
