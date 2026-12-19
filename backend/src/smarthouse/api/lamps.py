@@ -5,11 +5,11 @@ updated lamp in the shape of a lamp in ``GET /state``.
 
 Errors:
 - 404 ``{"detail": "config not found"}`` or ``{"detail": "lamp not found"}``.
-- 422 for a bad body, in FastAPI's own shape
-  ``{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}``. Wrong types,
-  unknown fields and ADR-09 / step errors (``InvalidCommandError``, type
-  ``invalid_command``) all use it. An invalid stored config answers 422 with the
-  ``ConfigReport`` of ``GET /state``.
+- 422 is always a ``ConfigReport`` (the single 422 shape of ``/api``). A bad body
+  gives one issue per error with ``path`` being the field (``["color", "h"]``)
+  and ``message`` pydantic's text; ADR-09 and step errors
+  (``InvalidCommandError``) give one issue with ``path`` ``[]`` and the error
+  message. An invalid stored config gives the report of ``GET /state``.
 - 409 ``{"detail": "lamp offline"}``: the lamp cannot be reached; it is marked
   offline and its desired values are kept.
 - 502 ``{"detail": "lamp command failed"}``: any other driver failure (including
@@ -26,9 +26,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
-from smarthouse.api.deps import ConfigReport, get_config_store, get_state_store, load_config
+from smarthouse.api.deps import (
+    ConfigReport,
+    get_config_store,
+    get_state_store,
+    load_config,
+    report,
+)
 from smarthouse.api.state import LampOut, lamp_out
-from smarthouse.config import ConfigStore
+from smarthouse.config import ConfigIssue, ConfigStore
 from smarthouse.drivers import (
     Color,
     DeviceOfflineError,
@@ -60,8 +66,7 @@ class CommandIn(BaseModel):
 
 
 def _bad_command(message: str) -> JSONResponse:
-    detail = [{"loc": ["body"], "msg": message, "type": "invalid_command"}]
-    return JSONResponse({"detail": detail}, status_code=422)
+    return JSONResponse(report([ConfigIssue((), message)], []).model_dump(), status_code=422)
 
 
 router = APIRouter()
@@ -73,13 +78,7 @@ router = APIRouter()
     responses={
         404: {"description": "No config file yet, or unknown lamp id"},
         409: {"description": "The lamp is offline"},
-        422: {
-            "model": ConfigReport,
-            "description": (
-                "Union: a bad body answers FastAPI's `{detail: [{loc, msg, type}]}`; "
-                "an invalid stored config answers a ConfigReport (the model shown)"
-            ),
-        },
+        422: {"model": ConfigReport, "description": "Invalid body or invalid stored config"},
         502: {"description": "The driver failed"},
     },
 )

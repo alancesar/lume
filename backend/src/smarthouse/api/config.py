@@ -1,7 +1,8 @@
 """Config routes (PRD 01, sections 4 and 6).
 
 Every content problem is reported in one shape (``ConfigReport``), including
-the 422 of ``GET``/``PUT``, so clients handle a single error format. I/O
+the 422 of ``GET``/``PUT``, so clients handle a single error format. The same
+shape is used for every 422 under ``/api`` (see ``validation_report_response``). I/O
 errors from the store are deliberately not caught: they surface as 500.
 """
 
@@ -15,10 +16,16 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from smarthouse.api.deps import ConfigReport, get_config_store, report
+from smarthouse.api.deps import (
+    ConfigReport,
+    get_config_store,
+    report,
+    validation_report_response,
+)
 from smarthouse.config import ConfigDecodeError, ConfigIssue, ConfigStore, validate_config
 
 MAX_BODY_BYTES = 64 * 1024
+API_PREFIX = "/api"
 CONFIG_PREFIX = "/api/config"
 BAD_BODY_MESSAGE = "request body must be JSON with a 'text' string"
 TOO_LARGE_MESSAGE = "request body too large (max 64 KiB)"
@@ -37,8 +44,8 @@ def _error_response(status: int, message: str, path: Sequence[str | int] = ()) -
     return JSONResponse(report([issue], []).model_dump(), status_code=status)
 
 
-def _is_config_path(scope: Scope) -> bool:
-    """True for ``/api/config*``, ignoring the ``root_path`` prefix of the scope.
+def _is_under(scope: Scope, prefix: str) -> bool:
+    """True for ``prefix`` and ``prefix/*``, ignoring the ``root_path`` of the scope.
 
     Starlette keeps ``root_path`` inside ``scope["path"]``, so it is stripped
     (only when the path really starts with it) before matching.
@@ -47,12 +54,18 @@ def _is_config_path(scope: Scope) -> bool:
     root: str = scope.get("root_path", "")
     if root and path.startswith(root):
         path = path[len(root) :]
-    return path == CONFIG_PREFIX or path.startswith(CONFIG_PREFIX + "/")
+    return path == prefix or path.startswith(prefix + "/")
+
+
+def _is_config_path(scope: Scope) -> bool:
+    return _is_under(scope, CONFIG_PREFIX)
 
 
 async def config_validation_handler(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, RequestValidationError)
     if not _is_config_path(request.scope):
+        if _is_under(request.scope, API_PREFIX):
+            return validation_report_response(exc)
         return await request_validation_exception_handler(request, exc)
     first = exc.errors()[0] if exc.errors() else {}
     # A malformed JSON body has a character offset as loc, which is no field path.

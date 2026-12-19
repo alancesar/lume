@@ -207,23 +207,58 @@ def test_invalid_body_is_422_and_changes_nothing(
     before = lamp_in_state(client)
     response = post(client, body)
     assert response.status_code == 422
-    detail = response.json()["detail"]
-    assert isinstance(detail, list) and detail
-    assert all({"loc", "msg", "type"} <= set(item) for item in detail)
+    assert_report(response.json())
     assert lamp_in_state(client) == before
     assert driver.sent == []
 
 
-def test_adr09_error_uses_invalid_command_type(client: TestClient) -> None:
+def assert_report(body: dict[str, Any]) -> dict[str, Any]:
+    assert set(body) == {"valid", "issues", "unassigned"}
+    assert body["valid"] is False and body["unassigned"] == [] and body["issues"]
+    for issue in body["issues"]:
+        assert set(issue) == {"path", "message", "line", "column"}
+        assert issue["line"] is None and issue["column"] is None
+        assert isinstance(issue["message"], str) and issue["message"]
+    return body["issues"][0]  # type: ignore[no-any-return]
+
+
+def test_adr09_error_is_report_with_empty_path(client: TestClient) -> None:
     response = post(client, {"power": True, "brightness": 0})
-    assert response.json()["detail"][0]["type"] == "invalid_command"
-    assert "brightness 0" in response.json()["detail"][0]["msg"]
+    issue = assert_report(response.json())
+    assert issue["path"] == []
+    assert "brightness 0" in issue["message"]
+
+
+def test_schema_error_path_is_the_field_without_loc_source(client: TestClient) -> None:
+    assert assert_report(post(client, {"color": {"h": 1.5, "s": 1}}).json())["path"] == [
+        "color",
+        "h",
+    ]
+    assert assert_report(post(client, {"power": "yes"}).json())["path"] == ["power"]
+    assert assert_report(post(client, {"unknown": 1}).json())["path"] == ["unknown"]
+
+
+def test_malformed_json_has_empty_path(client: TestClient) -> None:
+    response = client.post(URL, content="{", headers={"content-type": "application/json"})
+    assert response.status_code == 422
+    assert assert_report(response.json())["path"] == []
 
 
 def test_non_object_body_is_422(client: TestClient) -> None:
     headers = {"content-type": "application/json"}
     assert client.post(URL, content="[1]", headers=headers).status_code == 422
     assert client.post(URL, content="{", headers=headers).status_code == 422
+
+
+def test_openapi_and_non_api_routes_unaffected(client: TestClient) -> None:
+    schema = client.get("/openapi.json")
+    assert schema.status_code == 200
+    op = schema.json()["paths"]["/api/lamps/{lamp_id}/command"]["post"]
+    assert op["responses"]["422"]["content"]["application/json"]["schema"]["$ref"].endswith(
+        "/ConfigReport"
+    )
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/docs").status_code == 200
 
 
 def test_unknown_lamp_is_404(client: TestClient) -> None:
@@ -251,6 +286,15 @@ def test_invalid_config_is_422_report(driver: FakeDriver, store: ConfigStore) ->
         response = post(c, {"power": True})
     assert response.status_code == 422
     assert response.json()["valid"] is False
+    assert response.json()["issues"][0]["line"] == 1
+    assert response.json() == client_state_422(driver, store)
+
+
+def client_state_422(driver: FakeDriver, store: ConfigStore) -> dict[str, Any]:
+    app = create_app(driver, store, known_devices=lambda: ["dev-a"])
+    with TestClient(app) as c:
+        body: dict[str, Any] = c.get("/api/state").json()
+    return body
 
 
 def test_missing_state_store_is_503(driver: FakeDriver, store: ConfigStore) -> None:

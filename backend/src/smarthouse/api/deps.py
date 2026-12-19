@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from fastapi import HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
@@ -86,3 +87,21 @@ def load_config(config_store: ConfigStore) -> Config | Response:
     if result.issues:
         return JSONResponse(report(result.issues, []).model_dump(), status_code=422)
     return config
+
+
+def validation_report_response(exc: RequestValidationError) -> JSONResponse:
+    """Turn FastAPI request validation errors into the single 422 shape.
+
+    One issue per error: ``message`` is pydantic's ``msg`` and line/column are
+    null. ``path`` is ``loc`` without its first segment, which is always the
+    source ("body", "path", "query"), so a body field called "body" cannot be
+    confused with it: ``("body", "color", "h")`` becomes ``["color", "h"]`` and
+    ``("body",)`` becomes ``[]``. A malformed JSON body has a character offset
+    as ``loc``, which is no field, so its path is ``[]``.
+    """
+    issues = []
+    for error in exc.errors():
+        loc = () if error.get("type") == "json_invalid" else tuple(error.get("loc", ()))[1:]
+        path = tuple(p for p in loc if isinstance(p, str | int))
+        issues.append(ConfigIssue(path, str(error.get("msg", "invalid request"))))
+    return JSONResponse(report(issues, []).model_dump(), status_code=422)
