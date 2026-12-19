@@ -187,3 +187,10 @@ async def test_brightness_zero_with_color_temp_while_on_sends_only_power_off(
     assert state.brightness == 50
     assert state.color_temp == 75
     assert driver.sent == [(DEV, {"power": False})]
+
+
+def test_device_ids_in_registration_order() -> None:
+    driver = FakeDriver()
+    driver.register("b")
+    driver.register("a")
+    assert driver.device_ids() == ["b", "a"]
