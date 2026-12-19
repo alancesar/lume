@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -360,3 +361,69 @@ def test_offline_error_marks_offline_via_store(driver: FakeDriver, store: Config
     with TestClient(app) as c:
         assert post(c, {"power": True}).status_code == 409
         assert lamp_in_state(c)["online"] is False
+
+
+def test_probe_then_apply_failure_is_502_with_probed_state(
+    client: TestClient, driver: FakeDriver
+) -> None:
+    post(client, {"brightness": 25, "color_temp": 75})
+    driver.set_online("dev-a", False)
+    assert post(client, {"power": True}).status_code == 409  # marked offline
+    driver.set_online("dev-a", True)
+    driver.fail_next("dev-a")
+    # get_state (probe) succeeds, then apply raises a generic DriverError
+    response = post(client, {"power": True})
+    assert response.status_code == 502
+    lamp = lamp_in_state(client)
+    assert (lamp["online"], lamp["power"]) == (True, False)
+    assert (lamp["brightness"], lamp["color_temp"]) == (25, 75)
+
+
+def test_non_step_stored_brightness_is_502_not_500(driver: FakeDriver, store: ConfigStore) -> None:
+    class OddDriver(FakeDriver):
+        async def get_state(self, device_id: str) -> LampState:
+            return replace(await super().get_state(device_id), brightness=37)
+
+    odd = OddDriver()
+    odd.register("dev-a")
+    odd.register("dev-b")
+    app = create_app(odd, store, known_devices=lambda: odd.device_ids())
+    with TestClient(app, raise_server_exceptions=False) as c:
+        response = post(c, {"power": True})
+        assert response.status_code == 502
+        assert response.json() == {"detail": "lamp command failed"}
+    assert odd.sent == []
+
+
+def test_cancelled_request_still_records_and_releases_lock(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    app = create_app(driver, store, known_devices=lambda: driver.device_ids())
+    real_apply = driver.apply
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_apply(device_id: str, command: LampCommand) -> LampState:
+        started.set()
+        await release.wait()
+        return await real_apply(device_id, command)
+
+    driver.apply = slow_apply  # type: ignore[method-assign]
+
+    async def run() -> None:
+        state_store = app.state.state_store
+        await state_store.load()
+        service = app.state.command_service
+        caller = asyncio.ensure_future(service.execute("dev-a", LampCommand(power=True)))
+        await started.wait()
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await caller
+        assert state_store.get("dev-a").power is False  # apply still running
+        assert service._locks["dev-a"].locked()
+        release.set()
+        await asyncio.gather(*list(service._tasks))
+        assert state_store.get("dev-a").power is True
+        assert not service._locks["dev-a"].locked()
+
+    asyncio.run(run())

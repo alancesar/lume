@@ -12,8 +12,11 @@ Errors:
   ``ConfigReport`` of ``GET /state``.
 - 409 ``{"detail": "lamp offline"}``: the lamp cannot be reached; it is marked
   offline and its desired values are kept.
-- 502 ``{"detail": "lamp command failed"}``: any other driver failure; the store
-  is left untouched.
+- 502 ``{"detail": "lamp command failed"}``: any other driver failure (including
+  a stored brightness that is not a step; drivers must normalize). Desired values
+  are kept, but the store is not strictly untouched: the offline probe may have
+  refreshed it first, and a lamp that changed before failing is not detected
+  (known limitation, #25/TinyTuya).
 - 503 when the app has no state store.
 """
 
@@ -70,7 +73,13 @@ router = APIRouter()
     responses={
         404: {"description": "No config file yet, or unknown lamp id"},
         409: {"description": "The lamp is offline"},
-        422: {"model": ConfigReport, "description": "Invalid body, or invalid stored config"},
+        422: {
+            "model": ConfigReport,
+            "description": (
+                "Union: a bad body answers FastAPI's `{detail: [{loc, msg, type}]}`; "
+                "an invalid stored config answers a ConfigReport (the model shown)"
+            ),
+        },
         502: {"description": "The driver failed"},
     },
 )

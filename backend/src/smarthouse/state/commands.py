@@ -9,20 +9,37 @@ fields. Step validation stays in `LampCommand` (ADR-09); nothing is duplicated h
 Commands to the same device run one at a time (a per-device lock), so the
 read-modify-write on the store never interleaves. There are no timeouts or
 retries here (Stage 2.7).
+
+Cancellation: the locked read-apply-record step runs as its own task behind
+`asyncio.shield`, so a cancelled caller (client disconnect, shutdown) neither
+abandons the store half-updated nor releases the lock early.
+
+Known limitations (belong to the retry/real-driver work, #25 and TinyTuya):
+- On a generic `DriverError` during `apply` the real lamp may have changed
+  even though the store was not updated, so the store can drift until the next
+  successful read or command.
+- Drivers must normalize what they report to the allowed steps. A stored
+  brightness that is not a step cannot be turned into a `LampCommand`; that is
+  reported as a `DriverError` (502) and logged, never as a 500.
 """
 
 import asyncio
+import logging
 from dataclasses import replace
 
 from smarthouse.drivers import (
     Color,
     DeviceOfflineError,
     Driver,
+    DriverError,
+    InvalidCommandError,
     LampCommand,
     LampState,
     UnknownDeviceError,
 )
 from smarthouse.state.store import StateStore
+
+logger = logging.getLogger(__name__)
 
 
 class CommandService:
@@ -30,15 +47,29 @@ class CommandService:
         self._driver = driver
         self._store = store
         self._locks: dict[str, asyncio.Lock] = {}
+        self._tasks: set[asyncio.Task[LampState]] = set()
 
     async def execute(self, device_id: str, command: LampCommand) -> LampState:
         """Apply `command` and return the stored state.
 
         Raises `UnknownDeviceError` or `DeviceOfflineError` when the lamp cannot
         be reached (the lamp is then marked offline in the store) and any other
-        `DriverError` when the driver fails. On failure the stored desired values
-        are left as they were.
+        `DriverError` when the driver fails. Desired values are never changed on
+        failure, but the store is not strictly untouched: the offline probe
+        records the refreshed driver state (online) before the apply, and a
+        partial write by the lamp is not detected (see module docstring).
         """
+        task = asyncio.ensure_future(self._locked(device_id, command))
+        self._tasks.add(task)
+        task.add_done_callback(self._done)
+        return await asyncio.shield(task)
+
+    def _done(self, task: "asyncio.Task[LampState]") -> None:
+        self._tasks.discard(task)
+        if not task.cancelled():
+            task.exception()  # mark retrieved when the caller was cancelled
+
+    async def _locked(self, device_id: str, command: LampCommand) -> LampState:
         lock = self._locks.setdefault(device_id, asyncio.Lock())
         async with lock:
             return await self._execute(device_id, command)
@@ -48,15 +79,26 @@ class CommandService:
         try:
             if not current.online:
                 # Power is unknown while offline: refresh instead of guessing.
-                self._store.record(device_id, await self._driver.get_state(device_id))
+                probed = await self._driver.get_state(device_id)
+                if not probed.power:  # an off lamp does not hold the desired values
+                    probed = _with_desired(probed, current)
+                self._store.record(device_id, probed)
                 current = self._store.get(device_id)
             desired = _desired(current, command)
             if not desired.power and not current.power:
                 reported = desired  # off before and after: store only, send nothing
             else:
-                reported = await self._driver.apply(
-                    device_id, _driver_command(current, desired, command)
-                )
+                try:
+                    to_send = _driver_command(current, desired, command)
+                except InvalidCommandError as exc:
+                    logger.error(
+                        "cannot command %s: stored state is not a valid step (brightness=%r): %s",
+                        device_id,
+                        desired.brightness,
+                        exc,
+                    )
+                    raise DriverError(f"stored state of {device_id} is not valid") from exc
+                reported = await self._driver.apply(device_id, to_send)
                 if not reported.power:
                     reported = _with_desired(reported, desired)
         except (DeviceOfflineError, UnknownDeviceError):
