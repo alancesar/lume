@@ -129,7 +129,7 @@ describe('onboarding gate', () => {
     replyStatus(reply)
     renderApp()
     const alert = await screen.findByRole('alert')
-    expect(within(alert).getByRole('heading', { name: ERROR_TITLE })).toBeTruthy()
+    expect(within(alert).getByRole('heading', { level: 1, name: ERROR_TITLE })).toBeTruthy()
     expect(within(alert).getByText(ERROR_BODY)).toBeTruthy()
     expect(screen.getByText('Smarthouse')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
@@ -177,6 +177,15 @@ describe('onboarding gate', () => {
     expect(button.getAttribute('aria-busy')).toBe('true')
     await userEvent.click(button)
     expect(statusCalls()).toBe(2)
+  })
+
+  it('mobile: the error screen header is the brand name with 12 px on top (Paper)', async () => {
+    replyStatus(networkDown)
+    renderApp()
+    await screen.findByRole('alert')
+    const header = screen.getByRole('banner')
+    expect(within(header).getByText('Smarthouse')).toBeTruthy()
+    expect(header.className).toMatch(/\bpt-3\b/)
   })
 
   it('desktop: the error screen has a top bar with the brand only', async () => {

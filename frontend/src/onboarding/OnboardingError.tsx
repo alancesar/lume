@@ -15,7 +15,7 @@ export function OnboardingError({ retrying, onRetry }: OnboardingErrorProps) {
   return (
     <OnboardingLayout
       mobileHeader={
-        <header className="flex items-center px-6 pt-[30px]">
+        <header className="flex items-center px-6 pt-3">
           <span className="text-title leading-[22px] font-semibold text-foreground">
             Smarthouse
           </span>
@@ -26,9 +26,9 @@ export function OnboardingError({ retrying, onRetry }: OnboardingErrorProps) {
         <div role="alert" className="flex flex-col items-start gap-3 rounded-md bg-surface p-6">
           <WifiOff size={24} strokeWidth={2} className="text-danger" aria-hidden />
           <div className="flex flex-col gap-1">
-            <h2 className="text-title leading-[22px] font-semibold text-foreground">
+            <h1 className="text-title leading-[22px] font-semibold text-foreground">
               Não foi possível verificar a instalação
-            </h2>
+            </h1>
             <p className="text-body leading-5 text-muted">
               Sem conexão com o Smarthouse. Confira a rede e tente de novo.
             </p>
