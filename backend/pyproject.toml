@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Smarthouse backend: LAN control of Tuya lamps"
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=51.0.1",
     "fastapi>=0.168.3",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.5",

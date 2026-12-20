@@ -1,0 +1,235 @@
+"""SQLite storage of imported devices, with the ``local_key`` encrypted (ADR-04).
+
+Design choices:
+
+- One table, ``devices``; ``PRAGMA user_version = 1`` marks the schema so later
+  versions can migrate. A database with a newer version is refused.
+- The database file is pre-created with ``O_CREAT | O_EXCL`` and forced to mode
+  600 with ``fchmod`` (umask-independent); SQLite journals inherit that mode.
+- ``local_key`` is encrypted with Fernet under the master key in
+  ``master.key`` (see ``master_key``). The key is created only by the first
+  ``add`` into an empty database: a missing key file while devices exist is
+  ``MasterKeyMissingError``, never a silent new key that would orphan them.
+- ``Device`` never carries the key. Only ``local_key_for_driver`` returns it,
+  and nothing here logs it or puts it in an error message.
+- The constructor does no I/O. ``verify()`` decrypts one stored key so a wrong
+  master key fails at startup instead of at the first command.
+- Synchronous on purpose: every call opens a short-lived connection and runs in
+  one transaction, so it is safe from any thread. Calls take well under a
+  millisecond on local disk; async code may call them directly or through
+  ``asyncio.to_thread``. ``known_devices`` fits the ``create_app`` provider.
+- No update/upsert yet: adding an existing id is ``DuplicateDeviceError``.
+"""
+
+import builtins
+import contextlib
+import os
+import sqlite3
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from cryptography.fernet import Fernet, InvalidToken
+
+from smarthouse.devices.errors import (
+    DeviceNotFoundError,
+    DeviceStoreError,
+    DuplicateDeviceError,
+    InvalidDeviceError,
+    MasterKeyInvalidError,
+    MasterKeyMissingError,
+)
+from smarthouse.devices.master_key import create_master_key, load_master_key
+from smarthouse.settings import Settings
+
+DB_FILENAME = "smarthouse.db"
+MASTER_KEY_FILENAME = "master.key"
+SCHEMA_VERSION = 1
+DB_FILE_MODE = 0o600
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    ip TEXT NULL,
+    version TEXT NULL,
+    local_key_enc BLOB NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)
+"""
+_COLUMNS = "id, name, ip, version, created_at, updated_at"
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class Device:
+    """A stored device, without its local_key."""
+
+    id: str
+    name: str
+    ip: str | None
+    version: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+def _require(value: str, field: str) -> None:
+    if not value.strip():
+        raise InvalidDeviceError(f"{field} must not be empty")
+
+
+def _device(row: tuple[str, str, str | None, str | None, str, str]) -> Device:
+    device_id, name, ip, version, created_at, updated_at = row
+    return Device(
+        id=device_id,
+        name=name,
+        ip=ip,
+        version=version,
+        created_at=datetime.fromisoformat(created_at),
+        updated_at=datetime.fromisoformat(updated_at),
+    )
+
+
+class DeviceRepository:
+    def __init__(
+        self, db_path: Path, key_path: Path, *, now: Callable[[], datetime] = utc_now
+    ) -> None:
+        self.db_path = db_path
+        self.key_path = key_path
+        self._now = now
+        self._fernet: Fernet | None = None
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "DeviceRepository":
+        return cls(settings.data_dir / DB_FILENAME, settings.data_dir / MASTER_KEY_FILENAME)
+
+    def __repr__(self) -> str:
+        return f"DeviceRepository(db_path={self.db_path!r}, key_path={self.key_path!r})"
+
+    def add(
+        self,
+        device_id: str,
+        name: str,
+        local_key: str,
+        *,
+        ip: str | None = None,
+        version: str | None = None,
+    ) -> Device:
+        _require(device_id, "device id")
+        _require(name, "name")
+        _require(local_key, "local_key")
+        stamp = self._now().astimezone(UTC).isoformat()
+        with self._transaction() as conn:
+            if conn.execute("SELECT 1 FROM devices WHERE id = ?", (device_id,)).fetchone():
+                raise DuplicateDeviceError(device_id)
+            token = self._cipher(conn, create=True).encrypt(local_key.encode())
+            try:
+                conn.execute(
+                    "INSERT INTO devices (id, name, ip, version, local_key_enc, created_at,"
+                    " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (device_id, name, ip, version, token, stamp, stamp),
+                )
+            except sqlite3.IntegrityError:
+                raise DuplicateDeviceError(device_id) from None
+        return self.get(device_id)
+
+    def get(self, device_id: str) -> Device:
+        with self._transaction() as conn:
+            row = conn.execute(
+                f"SELECT {_COLUMNS} FROM devices WHERE id = ?", (device_id,)
+            ).fetchone()
+        if row is None:
+            raise DeviceNotFoundError(device_id)
+        return _device(row)
+
+    def list(self) -> builtins.list[Device]:
+        """All devices, oldest first."""
+        with self._transaction() as conn:
+            rows = conn.execute(f"SELECT {_COLUMNS} FROM devices ORDER BY created_at, id")
+            return [_device(row) for row in rows]
+
+    def remove(self, device_id: str) -> None:
+        with self._transaction() as conn:
+            cursor = conn.execute("DELETE FROM devices WHERE id = ?", (device_id,))
+            if cursor.rowcount == 0:
+                raise DeviceNotFoundError(device_id)
+
+    def known_devices(self) -> builtins.list[str]:
+        """Device ids, oldest first. Usable as the ``create_app`` provider."""
+        return [device.id for device in self.list()]
+
+    def local_key_for_driver(self, device_id: str) -> str:
+        """The decrypted local_key. For the driver only: never log or return it."""
+        with self._transaction() as conn:
+            row = conn.execute(
+                "SELECT local_key_enc FROM devices WHERE id = ?", (device_id,)
+            ).fetchone()
+            if row is None:
+                raise DeviceNotFoundError(device_id)
+            return self._decrypt(conn, row[0])
+
+    def verify(self) -> None:
+        """Check that the master key decrypts a stored key. No-op when empty."""
+        with self._transaction() as conn:
+            row = conn.execute("SELECT local_key_enc FROM devices LIMIT 1").fetchone()
+            if row is not None:
+                self._decrypt(conn, row[0])
+
+    def _decrypt(self, conn: sqlite3.Connection, token: bytes) -> str:
+        cipher = self._cipher(conn, create=False)
+        try:
+            return cipher.decrypt(token).decode()
+        except InvalidToken:
+            raise MasterKeyInvalidError(
+                f"master key {self.key_path} does not decrypt the stored keys"
+            ) from None
+
+    def _cipher(self, conn: sqlite3.Connection, *, create: bool) -> Fernet:
+        if self._fernet is not None:
+            return self._fernet
+        if not self.key_path.exists():
+            has_devices = conn.execute("SELECT 1 FROM devices LIMIT 1").fetchone() is not None
+            if has_devices or not create:
+                raise MasterKeyMissingError(
+                    f"master key file {self.key_path} is missing but {self.db_path} holds devices"
+                )
+            create_master_key(self.key_path)
+        try:
+            self._fernet = load_master_key(self.key_path)
+        except FileNotFoundError:
+            raise MasterKeyMissingError(f"master key file {self.key_path} is missing") from None
+        return self._fernet
+
+    @contextlib.contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
+        self._create_db_file()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn, conn:
+            self._ensure_schema(conn)
+            yield conn
+
+    def _create_db_file(self) -> None:
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(self.db_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, DB_FILE_MODE)
+        except FileExistsError:
+            return
+        try:
+            os.fchmod(fd, DB_FILE_MODE)
+        finally:
+            os.close(fd)
+
+    def _ensure_schema(self, conn: sqlite3.Connection) -> None:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > SCHEMA_VERSION:
+            raise DeviceStoreError(
+                f"{self.db_path} has schema version {version}; "
+                f"this build supports up to {SCHEMA_VERSION}"
+            )
+        if version < SCHEMA_VERSION:
+            conn.execute(_SCHEMA)
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
