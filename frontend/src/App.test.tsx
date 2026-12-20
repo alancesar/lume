@@ -967,9 +967,11 @@ function report(...issues: { message: string; line: number | null }[]) {
 }
 
 describe('Home loading skeleton', () => {
-  it('mobile: header and room placeholders, busy, no rooms yet', () => {
+  it('mobile: header and room placeholders, busy, no rooms yet', async () => {
     stateReply = deferred().reply
     render(<App now={() => NOW} />)
+    // Past the gate (its checking skeleton looks the same): the Home's own skeleton.
+    await homeMounted()
     const main = screen.getByRole('main', { name: 'Carregando a casa' })
     expect(main.getAttribute('aria-busy')).toBe('true')
     expect(main.querySelectorAll('[data-skeleton="lamp-row"]').length).toBeGreaterThan(0)
@@ -983,9 +985,11 @@ describe('Home loading skeleton', () => {
     )
   })
 
-  it('lamp rows, header, room headers and caption match Paper', () => {
+  it('lamp rows, header, room headers and caption match Paper', async () => {
     stateReply = deferred().reply
     render(<App now={() => NOW} />)
+    // Past the gate (its checking skeleton looks the same): the Home's own skeleton.
+    await homeMounted()
     const main = screen.getByRole('main', { name: 'Carregando a casa' })
     const rows = [...main.querySelectorAll<HTMLElement>('[data-skeleton="lamp-row"]')]
     expect(rows).toHaveLength(5)
