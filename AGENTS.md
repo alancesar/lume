@@ -39,6 +39,15 @@ Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` 
 - **Decisões arquiteturais aceitas (leia antes de mudanças estruturais)** → `docs/decisions.md`
 - **Guardrails do agente e decay check** → `docs/agent-harness.md`
 
+## Memória do projeto (Bear)
+
+A memória persistente deste projeto está no Bear, na nota "Memória — Smarthouse" (tag `#projects/smarthouse`). Siga a nota "Protocolo de memória para LLMs" no Bear. Acesse pela CLI `bearcli` (`/Applications/Bear.app/Contents/MacOS/bearcli`; `search`, `cat`, `edit`), não pelo banco do Bear, que o macOS bloqueia. Em resumo:
+- No início de cada tarefa: leia a nota inteira.
+- Se a nota contradiz o código, o código vence: avise e corrija a nota.
+- Ao concluir uma unidade de trabalho: reescreva "## Estado atual", atualize "## Próximos passos", acrescente em "## Decisões" (com data e motivo) e uma linha no topo de "## Log".
+- Edite por seção; nunca reescreva a nota toda.
+- Não registre o que o código ou o git já dizem, nem segredos.
+
 ## Always-On Invariants
 
 - **Linters win over prose.** Quando existirem, lint, tipos e testes são a fonte da verdade.
