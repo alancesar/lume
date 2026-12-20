@@ -19,6 +19,10 @@ import { LampControl, LampControlSkeleton } from './lamp/LampControl'
 import { useLampCommand } from './lamp/useLampCommand'
 import { connectionSummary } from './lib/summary'
 import { DESKTOP_QUERY, useMediaQuery } from './lib/useMediaQuery'
+import { OnboardingError } from './onboarding/OnboardingError'
+import { OnboardingTopBar } from './onboarding/OnboardingLayout'
+import { useOnboardingGate } from './onboarding/useOnboardingGate'
+import { WelcomeScreen } from './onboarding/WelcomeScreen'
 
 export interface AppProps {
   /** Injectable clock for the header date (tests). */
@@ -36,7 +40,25 @@ function findLamp(rooms: Room[], id: string | null): { lamp: Lamp; room: Room } 
   return null
 }
 
-export default function App({ now = systemClock }: AppProps) {
+// The onboarding gate (useOnboardingGate) decides first; the Home, with its
+// state fetch and event stream, mounts only once the backend is onboarded.
+export default function App(props: AppProps) {
+  const gate = useOnboardingGate()
+  const desktop = useMediaQuery(DESKTOP_QUERY)
+  switch (gate.state) {
+    case 'home':
+      return <HomeApp {...props} />
+    case 'onboarding':
+      return <WelcomeScreen />
+    case 'error':
+      return <OnboardingError retrying={gate.retrying} onRetry={gate.retry} />
+    case 'checking':
+      // The Home skeleton, so an onboarded house does not flash another layout.
+      return <HomeSkeleton topBar={desktop && <OnboardingTopBar />} />
+  }
+}
+
+function HomeApp({ now = systemClock }: AppProps) {
   const home = useHomeState()
   const roomCommand = useRoomCommand(home)
   const lampCommand = useLampCommand(home)

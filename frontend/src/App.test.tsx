@@ -99,6 +99,11 @@ function stateCalls(): number {
   return fetchMock.mock.calls.filter(([input]) => String(input) === '/api/state').length
 }
 
+/** The onboarding gate settles first; this waits until the Home asked for the state. */
+async function homeMounted() {
+  await waitFor(() => expect(stateCalls()).toBe(1))
+}
+
 function result(room: Room, patch: Partial<RoomCommandResult> = {}): RoomCommandResult {
   return { room, skipped_offline: [], failed: [], ...patch }
 }
@@ -163,7 +168,13 @@ beforeEach(() => {
     }
     throw new Error(`unexpected request ${url}`)
   })
-  vi.stubGlobal('fetch', fetchMock)
+  // The onboarding gate (onboarding/gate.test.tsx) answers "onboarded" outside
+  // fetchMock, so these Home tests and their call counts stay as they were.
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/api/onboarding/status'
+      ? Promise.resolve(json({ device_count: 1, has_config: true, onboarded: true }))
+      : fetchMock(input, init),
+  )
 })
 
 afterEach(() => {
@@ -561,6 +572,7 @@ describe('lamp control on mobile', () => {
     let release: (response: Response) => void = () => {}
     fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve)))
     render(<App now={() => NOW} />)
+    await homeMounted()
     expect(screen.getByText('Lendo a lâmpada…')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Voltar' })).toBeTruthy()
     await act(async () => release(json(state)))
@@ -1017,6 +1029,7 @@ describe('Home loading skeleton', () => {
     const { reply, release } = deferred()
     stateReply = reply
     render(<App now={() => NOW} />)
+    await homeMounted()
     const panel = document.querySelector('[data-skeleton="panel"]')
     expect(panel).toBeTruthy()
     expect(panel!.className).toMatch(/border-dashed/)
@@ -1061,6 +1074,7 @@ describe('Home error screens', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     stateReply = (init) => hang(init)
     render(<App now={() => NOW} />)
+    await homeMounted()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000)
     })
