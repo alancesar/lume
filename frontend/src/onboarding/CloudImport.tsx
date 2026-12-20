@@ -126,7 +126,7 @@ export function CloudImport({ onBack, onDone }: CloudImportProps) {
               spellCheck={false}
               value={values.access_id}
               onChange={(e) => set('access_id')(e.target.value)}
-              className={fieldControl(errors.access_id, true)}
+              className={fieldControl(errors.access_id, { mono: true })}
             />
           </Field>
           <Field
@@ -147,7 +147,7 @@ export function CloudImport({ onBack, onDone }: CloudImportProps) {
               autoComplete="off"
               value={values.secret}
               onChange={(e) => set('secret')(e.target.value)}
-              className={fieldControl(errors.secret, true)}
+              className={fieldControl(errors.secret, { mono: true })}
             />
           </Field>
           <Field id="cloud-region" label="Região" error={errors.region} disabled={importing}>
@@ -157,11 +157,11 @@ export function CloudImport({ onBack, onDone }: CloudImportProps) {
                 disabled={importing}
                 value={values.region}
                 onChange={(e) => set('region')(e.target.value as TuyaRegion | '')}
-                className={`${fieldControl(errors.region)} appearance-none pr-11`}
+                className={`${fieldControl(errors.region, { empty: values.region === '' })} appearance-none pr-[46px]`}
               >
                 <option value="">Escolha a região</option>
                 {REGIONS.map(([code, label]) => (
-                  <option key={code} value={code}>
+                  <option key={code} value={code} className="text-foreground">
                     {label}
                   </option>
                 ))}

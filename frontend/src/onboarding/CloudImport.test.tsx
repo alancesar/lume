@@ -79,6 +79,7 @@ describe('credentials form', () => {
 
     expect(accessId().getAttribute('type')).toBe('text')
     expect(accessId().className).toMatch(/font-mono/)
+    expect(accessId().className).toMatch(/(^|\s)text-foreground(\s|$)/)
     expect(secret().getAttribute('type')).toBe('password')
     expect(secret().className).toMatch(/font-mono/)
     expect(screen.getByText('Encontre os dois no seu projeto em iot.tuya.com.')).toBeTruthy()
@@ -105,6 +106,16 @@ describe('credentials form', () => {
       ['sg', 'Singapura'],
     ])
     expect((region() as HTMLSelectElement).value).toBe('')
+  })
+
+  it('the region placeholder is muted at 70% until one is chosen; the chevron has 46px', async () => {
+    renderForm()
+    expect(region().className).toMatch(/(^|\s)text-muted\/70(\s|$)/)
+    expect(region().className).not.toMatch(/(^|\s)text-foreground(\s|$)/)
+    expect(region().className).toMatch(/(^|\s)pr-\[46px\](\s|$)/)
+    await userEvent.selectOptions(region(), 'eu')
+    expect(region().className).not.toMatch(/(^|\s)text-muted\/70(\s|$)/)
+    expect(region().className).toMatch(/(^|\s)text-foreground(\s|$)/)
   })
 
   it('"Voltar" goes back', async () => {

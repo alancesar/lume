@@ -2,6 +2,7 @@
 // surface control with radius 14, then the error (danger) or the hint. The
 // control comes from the caller with `fieldControl` classes and these ids.
 
+import { clsx } from 'clsx'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -24,12 +25,24 @@ export function fieldAria(id: string, error?: string | null, hint?: string) {
   } as const
 }
 
-export function fieldControl(error?: string | null, mono = false) {
-  return cn(
-    'h-[52px] w-full min-w-0 rounded-[14px] border-[1.5px] bg-surface px-4 text-foreground outline-none',
+export interface ControlOptions {
+  mono?: boolean
+  /** No value yet (a select on its placeholder): muted at 70% like Paper. */
+  empty?: boolean
+}
+
+// clsx, not cn: tailwind-merge takes the custom `text-body` size for a color
+// and would drop the text color.
+export function fieldControl(
+  error?: string | null,
+  { mono = false, empty = false }: ControlOptions = {},
+) {
+  return clsx(
+    'h-[52px] w-full min-w-0 rounded-[14px] border-[1.5px] bg-surface px-4 outline-none',
     'placeholder:text-muted placeholder:opacity-70 focus-visible:border-accent',
     error ? 'border-danger' : 'border-transparent',
     mono ? 'font-mono text-[14px]' : 'text-body',
+    empty ? 'text-muted/70' : 'text-foreground',
   )
 }
 
