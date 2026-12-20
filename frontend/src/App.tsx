@@ -56,8 +56,9 @@ export default function App({ now = systemClock }: AppProps) {
   // The Home error screen shows only without rooms (a 404/422 drops them; a
   // network/5xx/timeout failure keeps the rooms and the banner tells).
   const errorKind = !rooms && home.error ? homeErrorKind(home.error) : null
+  // Polls only while that screen is shown: not under the editor.
   useAutoRetry(
-    errorKind !== null && isTransient(errorKind),
+    views.view === 'home' && errorKind !== null && isTransient(errorKind),
     () => void home.refetch(),
     home.isRefetching,
   )

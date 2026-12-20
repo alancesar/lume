@@ -1183,6 +1183,27 @@ describe('Home auto-retry', () => {
     expect(stateCalls()).toBe(before)
   })
 
+  it('pauses while the editor is open and resumes back on Home', async () => {
+    await renderFailed(() => Promise.reject(new TypeError('Failed to fetch')))
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Configuração' })))
+    await settle()
+    expect(screen.getByRole('textbox', { name: 'Editor de YAML' })).toBeTruthy()
+    const before = stateCalls()
+    await advanceBy(30_000)
+    expect(stateCalls()).toBe(before)
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Voltar' })))
+    // history.back() pops on a jsdom task (real time), not on the fake clock.
+    await act(async () => {
+      await vi.waitFor(() => expect(window.history.state?.view ?? null).toBeNull())
+    })
+    await settle()
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
+    await advanceBy(9_999)
+    expect(stateCalls()).toBe(before)
+    await advanceBy(1)
+    expect(stateCalls()).toBe(before + 1)
+  })
+
   it('stops on unmount', async () => {
     await renderFailed(() => Promise.reject(new TypeError('Failed to fetch')))
     expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
