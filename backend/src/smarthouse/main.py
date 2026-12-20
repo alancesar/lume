@@ -7,15 +7,19 @@ from fastapi import FastAPI
 
 from smarthouse.api.config import install_config_errors
 from smarthouse.api.config import router as config_router
+from smarthouse.api.devices import router as devices_router
 from smarthouse.api.events import bridge_state_events
 from smarthouse.api.events import router as events_router
 from smarthouse.api.lamps import router as lamps_router
+from smarthouse.api.onboarding import router as onboarding_router
 from smarthouse.api.rooms import router as rooms_router
 from smarthouse.api.state import router as state_router
 from smarthouse.config import ConfigStore
+from smarthouse.devices import DeviceRepository
 from smarthouse.drivers import Driver
 from smarthouse.drivers.resilient import DEFAULT_TIMEOUT, ResilientDriver
 from smarthouse.events import DEFAULT_KEEPALIVE_SECONDS, DEFAULT_MAX_QUEUE, EventBus
+from smarthouse.onboarding import CLOUD_TIMEOUT_SECONDS, CloudClient, CloudImportRunner
 from smarthouse.state import StateStore
 from smarthouse.state.commands import CommandService
 from smarthouse.state.reconnect import DEFAULT_TICK, Reconnector, Sleep
@@ -31,6 +35,9 @@ def create_app(
     driver_timeout: float = DEFAULT_TIMEOUT,
     reconnect_sleep: Sleep = asyncio.sleep,
     reconnect_tick: float = DEFAULT_TICK,
+    device_repository: DeviceRepository | None = None,
+    cloud_client: CloudClient | None = None,
+    cloud_timeout: float = CLOUD_TIMEOUT_SECONDS,
 ) -> FastAPI:
     """Build the API.
 
@@ -50,6 +57,15 @@ def create_app(
     `Reconnector` task (`app.state.reconnect_task`) that retries offline lamps with
     backoff 1 s to 30 s and is cancelled on shutdown. `reconnect_sleep` and
     `reconnect_tick` (seconds per tick) are injectable for tests.
+
+    Onboarding (PRD 01, section 3): `device_repository` backs `GET
+    /api/onboarding/status`, `POST /api/onboarding/import` and `POST /api/devices`
+    (503 without it); `cloud_client` lists the Tuya Cloud devices for the import
+    (503 without it; tests pass a fake). Both are kept in `app.state`; the client
+    runs through `app.state.cloud_runner`, which waits `cloud_timeout` seconds at
+    most and allows one cloud call at a time (see `CloudImportRunner`). Callers
+    usually pass `known_devices=device_repository.known_devices`; adds reload the
+    state store so new ids appear at once.
     """
     resilient = ResilientDriver(driver, timeout=driver_timeout)
     state_store = StateStore(resilient, known_devices)
@@ -79,6 +95,11 @@ def create_app(
     app.state.driver = driver
     app.state.config_store = config_store
     app.state.known_devices = known_devices
+    app.state.device_repository = device_repository
+    app.state.cloud_client = cloud_client
+    app.state.cloud_runner = (
+        CloudImportRunner(cloud_client, timeout=cloud_timeout) if cloud_client is not None else None
+    )
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -90,4 +111,6 @@ def create_app(
     app.include_router(lamps_router, prefix="/api")
     app.include_router(rooms_router, prefix="/api")
     app.include_router(events_router, prefix="/api")
+    app.include_router(onboarding_router, prefix="/api")
+    app.include_router(devices_router, prefix="/api")
     return app
