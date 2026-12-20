@@ -56,8 +56,8 @@ The author of a change does not pick its tier: risky paths are listed in `.githu
 - <Hidden dependency, e.g. "the API must be running for the web tests; `make dev` starts both">
 - <Authoritative source, e.g. "`openapi.yaml` is the contract; regenerate clients with `make gen`, never edit them by hand">
 - <Architectural boundary and the linter rule that enforces it>
-- Subagents: `@reviewer` (read-only) for Cleanup-undo diffs; <`@explorer`, `@designer` (`Paper file: <name>`), `@editor` — keep only those installed>.
+- Subagents: `@reviewer` (read-only) for Cleanup-undo diffs; <`@explorer`, `@designer` (`Paper file: <name> (<URL or fileId>)`), `@editor` — keep only those installed>.
 
 ## Commits and PRs
 
-Conventional commits explaining *why* in the body. PRs include check output, decisions made, risk, and a revert plan. A human merges.
+Conventional commits explaining *why* in the body. One commit per logical change, each green on the check command with its test alongside the code; dependency and lockfile, refactors without behavior change, each behavior slice, and review fixes go in separate commits. Budget: about 300–400 changed lines per commit and 800 per PR (lockfiles and fixtures excluded); above that, slice or add a `Size-exception:` line to the commit body. After review, add new commits instead of `--amend`. PRs include check output, decisions made, risk, and a revert plan. A human merges.

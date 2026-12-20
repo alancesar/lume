@@ -14,6 +14,7 @@ Before creating `PROGRESS.md`, verify it is ignored by git (`git check-ignore -q
 - **Mode**: `milestone` | `label` | `issues` | `range` | `file`
 - **Selector**: `<URL / --label ... / #2,#3,#5 / #2..#5 / TODO.md[#Section]>`
 - **Base branch**: `<main>`
+- **Stack**: `off` | `cap N` (with `--stack`, add a `Parent` column to the log; see [stack-mode.md](./stack-mode.md))
 
 ## Approved Upfront Decisions
 - Dirty working tree: <discarded / committed / clean>
@@ -62,6 +63,9 @@ Closes #<N>   # or: Source: <path>:<line> — <item title>
 ## Summary
 - <concise bullet of what changed and why>
 - <key architectural / interface / config changes>
+
+## Commits
+- `<sha>` <what this commit does>
 
 ## Verification
 - `<exact_verification_command>` passed (<linters, test counts, race/integration, builds>).
