@@ -65,6 +65,9 @@ beforeEach(() => {
       return reply(init)
     }
     if (url === '/api/state') return json(STATE)
+    if (url === '/api/onboarding/import') {
+      return json({ imported: [], skipped: [], initial_config: 'created' })
+    }
     throw new Error(`unexpected request ${url}`)
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -96,6 +99,22 @@ describe('onboarding gate', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Importar da Tuya Cloud/ }))
     expect(screen.getByRole('button', { name: 'Importar lâmpadas' })).toBeTruthy()
     expect(statusCalls()).toBe(1)
+  })
+
+  it('after an import, "Ir para a casa" checks the status again and shows the Home', async () => {
+    replyStatus(
+      () => json(PENDING),
+      () => json(ONBOARDED),
+    )
+    renderApp()
+    await userEvent.click(await screen.findByRole('button', { name: /Importar da Tuya Cloud/ }))
+    await userEvent.type(screen.getByLabelText('Access ID'), 'id')
+    await userEvent.type(screen.getByLabelText('Access Secret'), 'secret')
+    await userEvent.selectOptions(screen.getByLabelText('Região'), 'us')
+    await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ir para a casa' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(statusCalls()).toBe(2)
   })
 
   it('onboarded: shows the Home', async () => {

@@ -335,3 +335,43 @@ describe('import errors', () => {
     expect(importCalls()).toHaveLength(2)
   })
 })
+
+describe('provisional summary', () => {
+  const device = (id: string) => ({
+    id,
+    name: `Lâmpada ${id}`,
+    ip: null,
+    version: null,
+    created_at: '2026-12-20T10:00:00Z',
+    // Never part of the API; a sentinel to prove nothing like it is rendered.
+    local_key: 'LOCAL-KEY-SENTINEL',
+  })
+
+  it.each([
+    [2, '2 lâmpadas importadas'],
+    [1, '1 lâmpada importada'],
+  ])(
+    '%i imported: the title, no "Voltar", and "Ir para a casa" ends the flow',
+    async (n, title) => {
+      const imported = Array.from({ length: n }, (_, i) => device(`dev-${i}`))
+      fetchMock.mockImplementation(async () =>
+        json({ ...NONE, imported, initial_config: 'created' }),
+      )
+      renderForm()
+      await fill()
+      await userEvent.click(submit())
+      const header = await screen.findByRole('banner')
+      expect(within(header).getByRole('heading', { level: 1, name: 'Lâmpadas encontradas' }))
+      expect(within(header).getByText('Passo 2 de 2 · resultado')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
+      expect(screen.getByRole('heading', { level: 2, name: title }).className).toMatch(
+        /text-headline/,
+      )
+      expect(document.body.innerHTML).not.toContain('LOCAL-KEY-SENTINEL')
+      expect(screen.queryByLabelText('Access Secret')).toBeNull()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Ir para a casa' }))
+      expect(onDone).toHaveBeenCalledTimes(1)
+    },
+  )
+})

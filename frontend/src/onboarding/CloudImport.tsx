@@ -5,7 +5,7 @@
 import { ChevronDown, LoaderCircle, Lock } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { importFromCloud } from '@/api/client'
-import type { TuyaRegion } from '@/api/types'
+import type { CloudImportResult, TuyaRegion } from '@/api/types'
 import { PRIMARY_BUTTON } from '@/lib/buttons'
 import { cn } from '@/lib/utils'
 import {
@@ -28,11 +28,36 @@ export interface CloudImportProps {
 
 const EMPTY_FORM: Credentials = { access_id: '', secret: '', region: '' }
 
-export function CloudImport({ onBack }: CloudImportProps) {
+function importedTitle(count: number): string {
+  return count === 1 ? '1 lâmpada importada' : `${count} lâmpadas importadas`
+}
+
+// Provisional result (Paper: Lâmpadas encontradas, title and button only); the
+// full screen with the imported and skipped lists comes in PR 2b.
+function ImportSummary({ result, onDone }: { result: CloudImportResult; onDone: () => void }) {
+  return (
+    <OnboardingLayout>
+      <ScreenHeader title="Lâmpadas encontradas" subtitle="Passo 2 de 2 · resultado" />
+      <div className="px-6 pt-7 pb-2 lg:px-0">
+        <h2 className="text-headline leading-9 font-bold tracking-[-0.02em] text-foreground">
+          {importedTitle(result.imported.length)}
+        </h2>
+      </div>
+      <div className="px-6 pt-6 lg:px-0">
+        <button type="button" onClick={onDone} className={PRIMARY_BUTTON}>
+          Ir para a casa
+        </button>
+      </div>
+    </OnboardingLayout>
+  )
+}
+
+export function CloudImport({ onBack, onDone }: CloudImportProps) {
   const [values, setValues] = useState<Credentials>(EMPTY_FORM)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [alert, setAlert] = useState<InlineAlertProps | null>(null)
   const [importing, setImporting] = useState(false)
+  const [result, setResult] = useState<CloudImportResult | null>(null)
   // Synchronous guard: a second submit before the re-render must not re-send.
   const inFlight = useRef(false)
   const live = useRef(true)
@@ -58,10 +83,11 @@ export function CloudImport({ onBack }: CloudImportProps) {
     // Exactly these three keys, built here: nothing else rides along.
     const body = { access_id: values.access_id, secret: values.secret, region: values.region }
     importFromCloud(body).then(
-      () => {
+      (imported) => {
         if (!live.current) return
         inFlight.current = false
         setImporting(false)
+        setResult(imported)
       },
       (error: unknown) => {
         if (!live.current) return
@@ -73,6 +99,8 @@ export function CloudImport({ onBack }: CloudImportProps) {
       },
     )
   }
+
+  if (result) return <ImportSummary result={result} onDone={onDone} />
 
   return (
     <OnboardingLayout>
