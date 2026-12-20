@@ -19,10 +19,10 @@ import { LampControl, LampControlSkeleton } from './lamp/LampControl'
 import { useLampCommand } from './lamp/useLampCommand'
 import { connectionSummary } from './lib/summary'
 import { DESKTOP_QUERY, useMediaQuery } from './lib/useMediaQuery'
+import { Onboarding } from './onboarding/Onboarding'
 import { OnboardingError } from './onboarding/OnboardingError'
 import { OnboardingTopBar } from './onboarding/OnboardingLayout'
 import { useOnboardingGate } from './onboarding/useOnboardingGate'
-import { WelcomeScreen } from './onboarding/WelcomeScreen'
 
 export interface AppProps {
   /** Injectable clock for the header date (tests). */
@@ -49,7 +49,7 @@ export default function App(props: AppProps) {
     case 'home':
       return <HomeApp {...props} />
     case 'onboarding':
-      return <WelcomeScreen />
+      return <Onboarding />
     case 'error':
       return <OnboardingError retrying={gate.retrying} onRetry={gate.retry} />
     case 'checking':

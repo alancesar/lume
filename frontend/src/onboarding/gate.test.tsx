@@ -90,6 +90,14 @@ describe('onboarding gate', () => {
     expect(FakeEventSource.instances).toHaveLength(0)
   })
 
+  it('pending: a welcome choice opens its step inside the app', async () => {
+    replyStatus(() => json(PENDING))
+    renderApp()
+    await userEvent.click(await screen.findByRole('button', { name: /Importar da Tuya Cloud/ }))
+    expect(screen.getByText('Em breve')).toBeTruthy()
+    expect(statusCalls()).toBe(1)
+  })
+
   it('onboarded: shows the Home', async () => {
     renderApp()
     expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
