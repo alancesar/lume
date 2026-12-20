@@ -18,6 +18,7 @@ import type {
   ConfigText,
   Lamp,
   LampCommand,
+  OnboardingStatus,
   RoomCommand,
   RoomCommandResult,
   State,
@@ -135,4 +136,9 @@ export function validateConfig(text: string): Promise<ConfigReport> {
 /** Resolves with the valid report; an invalid text rejects with `ConfigReportError`. */
 export function putConfig(text: string): Promise<ConfigReport> {
   return request<ConfigReport>('/config', 'PUT', { text } satisfies ConfigText)
+}
+
+/** Rejects with `UnavailableError` (503) when the backend has no device store (fake mode). */
+export function getOnboardingStatus(): Promise<OnboardingStatus> {
+  return request<OnboardingStatus>('/onboarding/status')
 }
