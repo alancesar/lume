@@ -1,10 +1,31 @@
 // The Tuya Cloud step (Paper: Onboarding / 2 Tuya Cloud): the credentials form,
 // its client validation (backend limits: 1–128 chars, not blank) and the header.
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CloudImport } from './CloudImport'
+import type { CloudImportResult, ConfigReport } from '../api/types'
+import { hang } from '../test/hang'
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function report(...paths: (string | number)[][]): ConfigReport {
+  return {
+    valid: false,
+    issues: paths.map((path) => ({ path, message: 'backend text', line: null, column: null })),
+    unassigned: [],
+  }
+}
+
+const NONE: CloudImportResult = { imported: [], skipped: [], initial_config: 'skipped' }
+const ID = 'my-access-id'
+const SECRET = 'my-very-secret'
 
 const fetchMock = vi.fn<typeof fetch>()
 let onBack: ReturnType<typeof vi.fn<() => void>>
@@ -36,6 +57,16 @@ const accessId = () => screen.getByLabelText('Access ID')
 const secret = () => screen.getByLabelText('Access Secret')
 const region = () => screen.getByLabelText('Região')
 const submit = () => screen.getByRole('button', { name: 'Importar lâmpadas' })
+
+async function fill() {
+  await userEvent.type(accessId(), ID)
+  await userEvent.type(secret(), SECRET)
+  await userEvent.selectOptions(region(), 'eu')
+}
+
+function importCalls() {
+  return fetchMock.mock.calls.filter(([input]) => String(input) === '/api/onboarding/import')
+}
 
 describe('credentials form', () => {
   it('shows the header, the three fields, the button and the note', () => {
@@ -130,5 +161,177 @@ describe('validation', () => {
     await userEvent.paste('a'.repeat(128))
     await userEvent.click(submit())
     expect(accessId().getAttribute('aria-invalid')).toBeNull()
+  })
+})
+
+describe('import', () => {
+  it('sends exactly {access_id, secret, region} once', async () => {
+    fetchMock.mockImplementation(async () => json(NONE))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    expect(importCalls()).toHaveLength(1)
+    const [, init] = importCalls()[0]!
+    expect(init?.method).toBe('POST')
+    expect(init?.body).toBe(JSON.stringify({ access_id: ID, secret: SECRET, region: 'eu' }))
+  })
+
+  it('while importing: fields and "Voltar" disabled, busy button, the wait note', async () => {
+    fetchMock.mockImplementation((_input, init) => hang(init))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    for (const field of [accessId(), secret(), region()]) {
+      expect((field as HTMLInputElement).disabled).toBe(true)
+    }
+    const back = screen.getByRole('button', { name: 'Voltar' }) as HTMLButtonElement
+    expect(back.disabled).toBe(true)
+    expect(back.className).toMatch(/disabled:opacity-40/)
+    const busy = screen.getByRole('button', { name: 'Importando lâmpadas…' })
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    expect(busy.querySelector('svg.animate-spin')).toBeTruthy()
+    expect(
+      screen.getByText('Buscando suas lâmpadas na Tuya Cloud. Pode levar até 20 segundos.'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/O ID e o Secret não são salvos/)).toBeNull()
+
+    await userEvent.click(busy)
+    expect(importCalls()).toHaveLength(1)
+    await userEvent.click(back)
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it('waits for the 30 s import timeout, not the 10 s one', async () => {
+    fetchMock.mockImplementation((_input, init) => hang(init))
+    renderForm()
+    await fill()
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(submit())
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(29_999)
+      })
+      expect(screen.getByRole('button', { name: 'Importando lâmpadas…' })).toBeTruthy()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Não foi possível falar com o Smarthouse',
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+type Reply = () => Response | Promise<Response>
+
+describe('import errors', () => {
+  const DANGER = /--color-danger\)_14%/
+  const NOTICE = /--color-accent\)_14%/
+
+  it.each([
+    [
+      '422 with a root issue',
+      () => json(report([]), 422),
+      'A Tuya Cloud recusou as credenciais',
+      'Confira o Access ID, o Secret e a região do seu projeto em iot.tuya.com.',
+      DANGER,
+    ],
+    [
+      '422 with an unknown path',
+      () => json(report(['body']), 422),
+      'A Tuya Cloud recusou as credenciais',
+      'Confira o Access ID, o Secret e a região do seu projeto em iot.tuya.com.',
+      DANGER,
+    ],
+    [
+      '502',
+      () => json({ detail: 'tuya cloud request failed' }, 502),
+      'A Tuya Cloud não respondeu',
+      'Pode ser instabilidade da nuvem ou da sua internet. Tente de novo em instantes.',
+      DANGER,
+    ],
+    [
+      '503 import in progress',
+      () => json({ detail: 'cloud import in progress' }, 503),
+      'Uma importação ainda está em andamento',
+      'Espere alguns segundos e tente de novo.',
+      NOTICE,
+    ],
+    [
+      '503 unavailable',
+      () => json({ detail: 'cloud import unavailable' }, 503),
+      'Não foi possível falar com o Smarthouse',
+      'Confira a rede e tente de novo.',
+      DANGER,
+    ],
+    [
+      '500',
+      () => json({ detail: 'boom' }, 500),
+      'Não foi possível falar com o Smarthouse',
+      'Confira a rede e tente de novo.',
+      DANGER,
+    ],
+    [
+      'network',
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      'Não foi possível falar com o Smarthouse',
+      'Confira a rede e tente de novo.',
+      DANGER,
+    ],
+  ] as [string, Reply, string, string, RegExp][])(
+    '%s: the alert, with what was typed kept',
+    async (_, reply, title, message, tone) => {
+      fetchMock.mockImplementation(async () => reply())
+      renderForm()
+      await fill()
+      await userEvent.click(submit())
+      const alert = await screen.findByRole('alert')
+      expect(within(alert).getByText(title)).toBeTruthy()
+      expect(within(alert).getByText(message)).toBeTruthy()
+      expect(alert.className).toMatch(tone)
+      expect(document.body.textContent).not.toMatch(/backend text|tuya cloud|boom|unavailable/)
+      expect((accessId() as HTMLInputElement).value).toBe(ID)
+      expect((secret() as HTMLInputElement).value).toBe(SECRET)
+      expect((region() as HTMLSelectElement).value).toBe('eu')
+      expect((accessId() as HTMLInputElement).disabled).toBe(false)
+      expect(submit().getAttribute('aria-busy')).not.toBe('true')
+    },
+  )
+
+  it('the alert sits above the button', async () => {
+    fetchMock.mockImplementation(async () => json({ detail: 'x' }, 502))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    const alert = await screen.findByRole('alert')
+    expect(alert.compareDocumentPosition(submit()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('422 on fields marks those fields, without the alert nor the backend text', async () => {
+    fetchMock.mockImplementation(async () => json(report(['access_id'], ['secret']), 422))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    await screen.findAllByText('Preencha este campo.')
+    expect(accessId().getAttribute('aria-invalid')).toBe('true')
+    expect(secret().getAttribute('aria-invalid')).toBe('true')
+    expect(region().getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('backend text')).toBeNull()
+  })
+
+  it('a new attempt clears the previous alert', async () => {
+    fetchMock
+      .mockImplementationOnce(async () => json({ detail: 'x' }, 502))
+      .mockImplementation((_input, init) => hang(init))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    await screen.findByRole('alert')
+    await userEvent.click(submit())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(importCalls()).toHaveLength(2)
   })
 })
