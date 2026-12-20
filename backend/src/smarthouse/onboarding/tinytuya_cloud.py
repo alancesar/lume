@@ -18,7 +18,6 @@ tinytuya's quirks handled here:
   discovery finds the lamp by id.
 """
 
-import logging
 import os
 from typing import Any
 
@@ -30,11 +29,12 @@ from smarthouse.onboarding.cloud import (
     CloudDevice,
     CloudUnavailableError,
 )
+from smarthouse.tuya_logging import silence_tinytuya
 
 # tinytuya logs request headers (including the Cloud secret), the token and the
 # full device list (every local_key) at DEBUG. Keep its whole logger tree at
 # WARNING so a DEBUG root logger can never write them (ADR-04).
-logging.getLogger("tinytuya").setLevel(logging.WARNING)
+silence_tinytuya()
 
 
 class TinyTuyaCloudClient:
