@@ -16,11 +16,18 @@ socket is opened; its message carries paths only, never key material.
 
 `--fake` serves the demo lamps of a `FakeDriver`, with no repository and no
 cloud client (onboarding answers 503).
+
+Both modes also serve the built SPA (`smarthouse.spa`) from
+`SMARTHOUSE_FRONTEND_DIST` or, by default, `DEFAULT_FRONTEND_DIST`: the
+repository's `frontend/dist`, located from this file, not from the cwd (right
+for the `uv run` editable install; a non-editable install should set the
+variable). Without a build there, only the API is served.
 """
 
 import argparse
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -39,6 +46,13 @@ from smarthouse.settings import Settings, get_settings
 # lifespan (which closes the event bus and stops discovery) runs.
 GRACEFUL_SHUTDOWN_SECONDS = 3
 
+# backend/src/smarthouse/__main__.py -> the repository root -> frontend/dist.
+DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+
+
+def frontend_dist(settings: Settings) -> Path:
+    return settings.frontend_dist or DEFAULT_FRONTEND_DIST
+
 
 def build_parser(settings: Settings) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="smarthouse", description="Smarthouse backend")
@@ -52,7 +66,9 @@ def build_fake_app(settings: Settings) -> FastAPI:
     driver = FakeDriver()
     seed_demo_lamps(driver)
     store = ConfigStore.from_settings(settings)
-    return create_app(driver, store, known_devices=driver.device_ids)
+    return create_app(
+        driver, store, known_devices=driver.device_ids, frontend_dist=frontend_dist(settings)
+    )
 
 
 def build_real_app(settings: Settings) -> FastAPI:
@@ -67,6 +83,7 @@ def build_real_app(settings: Settings) -> FastAPI:
         device_repository=repository,
         cloud_client=TinyTuyaCloudClient(),
         lifecycle=driver,
+        frontend_dist=frontend_dist(settings),
     )
 
 

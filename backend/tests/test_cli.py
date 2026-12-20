@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from smarthouse.__main__ import build_parser, main
+from smarthouse.__main__ import DEFAULT_FRONTEND_DIST, build_parser, frontend_dist, main
 from smarthouse.devices import DeviceRepository
 from smarthouse.drivers.tinytuya_driver import ClientConfig, Discovered, TinyTuyaDriver, TuyaClient
 from smarthouse.onboarding import CloudCredentials, CloudDevice
@@ -70,6 +70,52 @@ def test_uvicorn_gets_a_graceful_shutdown_timeout_so_sse_streams_cannot_hang_it(
     assert main(["--fake"]) == 0
     timeout = kwargs["timeout_graceful_shutdown"]
     assert isinstance(timeout, int | float) and 0 < timeout <= 5
+
+
+# --- the SPA build dir -----------------------------------------------------------------
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_default_frontend_dist_is_the_repo_build_dir_whatever_the_cwd() -> None:
+    assert DEFAULT_FRONTEND_DIST == REPO_ROOT / "frontend" / "dist"
+    assert DEFAULT_FRONTEND_DIST.is_absolute()
+    assert frontend_dist(Settings(_env_file=None)) == DEFAULT_FRONTEND_DIST  # type: ignore[call-arg]
+
+
+def test_frontend_dist_setting_wins_over_the_default(tmp_path: Path) -> None:
+    settings = Settings(_env_file=None, frontend_dist=tmp_path)  # type: ignore[call-arg]
+    assert frontend_dist(settings) == tmp_path
+
+
+def run_fake(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+    apps: list[FastAPI] = []
+    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", lambda app, **_: apps.append(app))
+    assert main(["--fake"]) == 0
+    return apps[0]
+
+
+def test_fake_serves_the_configured_build(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    dist = isolated_settings / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>built</title>")
+    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", str(dist))
+    with TestClient(run_fake(monkeypatch)) as client:
+        response = client.get("/config")
+        assert response.status_code == 200
+        assert "built" in response.text
+        assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_fake_starts_without_a_build(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", str(isolated_settings / "missing"))
+    with TestClient(run_fake(monkeypatch)) as client:
+        assert client.get("/api/health").json() == {"status": "ok"}
+        assert client.get("/config").json() == {"detail": "Not Found"}
 
 
 # --- real wiring (no --fake): stubs only, never the LAN or the Tuya Cloud -----------------
@@ -227,3 +273,16 @@ def test_real_mode_does_not_swallow_unrelated_startup_errors(
     monkeypatch.setattr(SpyRepository, "verify", broken_verify)
     with pytest.raises(RuntimeError, match="not a device store error"):
         main([])
+
+
+def test_real_mode_serves_the_configured_build(
+    wiring: Wiring, monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    dist = isolated_settings / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>built</title>")
+    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", str(dist))
+    assert main([]) == 0
+    [(app, _)] = wiring.runs
+    with TestClient(app) as client:
+        assert "built" in client.get("/").text
