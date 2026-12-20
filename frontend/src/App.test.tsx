@@ -956,6 +956,47 @@ describe('Home loading skeleton', () => {
     )
   })
 
+  it('lamp rows, header, room headers and caption match Paper', () => {
+    stateReply = deferred().reply
+    render(<App now={() => NOW} />)
+    const main = screen.getByRole('main', { name: 'Carregando a casa' })
+    const rows = [...main.querySelectorAll<HTMLElement>('[data-skeleton="lamp-row"]')]
+    expect(rows).toHaveLength(5)
+    const nameWidths = rows.map((row) => {
+      expect(row.className).toMatch(/\bborder-t\b/)
+      expect(row.className).toMatch(/\bborder-border\b/)
+      expect(row.parentElement!.className).not.toMatch(/\bgap-/)
+      const [dot, name, spacer, value] = [...row.children] as HTMLElement[]
+      expect(dot!.className).toMatch(/size-2\.5/)
+      expect(dot!.className).toMatch(/rounded-full/)
+      expect(name!.className).toMatch(/h-\[15px\]/)
+      expect(spacer!.className).toMatch(/flex-1/)
+      expect(value!.className).toMatch(/h-\[13px\]/)
+      expect(value!.className).toMatch(/w-9\b/)
+      return name!.className.match(/w-\[(\d+)px\]/)?.[1]
+    })
+    expect(nameWidths).toEqual(['150', '136', '122', '120', '140'])
+    const header = main.querySelector<HTMLElement>('[data-skeleton="header"]')!
+    expect(header.className).toMatch(/gap-3/)
+    expect(header.className).toMatch(/pt-\[30px\]/)
+    expect(header.className).toMatch(/pb-7/)
+    expect(header.className).toMatch(/lg:pt-1\.5/)
+    const [date, title, summary] = [...header.children] as HTMLElement[]
+    expect(date!.className).toMatch(/h-\[13px\] w-\[150px\] rounded-\[8px\]/)
+    expect(title!.className).toMatch(/h-\[30px\] w-24 rounded-\[10px\]/)
+    expect(summary!.className).toMatch(/h-3\.5 w-\[180px\] rounded-\[8px\]/)
+    const roomHeads = [...main.querySelectorAll<HTMLElement>('[data-skeleton="room-header"]')]
+    expect(roomHeads.map((h) => h.className.includes('pb-3.5'))).toEqual([true, true])
+    expect(roomHeads[0]!.querySelector('.w-\\[72px\\].h-\\[18px\\]')).toBeTruthy()
+    expect(roomHeads[0]!.querySelector('.w-\\[110px\\].h-\\[13px\\]')).toBeTruthy()
+    expect(roomHeads[1]!.querySelector('.w-16.h-\\[18px\\]')).toBeTruthy()
+    expect(roomHeads[1]!.querySelector('.w-24.h-\\[13px\\]')).toBeTruthy()
+    const caption = screen.getByText('Buscando suas lâmpadas na rede…')
+    expect(caption.className).toMatch(/text-center/)
+    expect(caption.className).toMatch(/text-caption leading-4 text-muted/)
+    expect(caption.parentElement!.className).toMatch(/px-6 pt-3/)
+  })
+
   it('desktop: the 600 px column, a dashed 520×452 outline and no top-bar status', async () => {
     desktop = true
     const { reply, release } = deferred()
@@ -1108,6 +1149,7 @@ describe('Home error screens', () => {
       expect(screen.getByText(location)).toBeTruthy()
       const message = screen.getByText('bad slug')
       expect(message.className).toMatch(/font-mono/)
+      expect(message.parentElement!.className).toMatch(/\bgap-0\.5\b/)
       expect(screen.queryByText('x')).toBeNull()
       await userEvent.click(screen.getByRole('button', { name: 'Abrir configuração' }))
       expect(await editorBox()).toBeTruthy()

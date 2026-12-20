@@ -10,7 +10,11 @@ function Bar({ className }: { className: string }) {
   return <span aria-hidden className={cn('block rounded-[8px] bg-border', className)} />
 }
 
-const ROOMS = [3, 2]
+// Paper bar sizes: room name and summary widths, then one name width per lamp row.
+const ROOMS = [
+  { name: 'w-[72px]', summary: 'w-[110px]', lamps: ['w-[150px]', 'w-[136px]', 'w-[122px]'] },
+  { name: 'w-16', summary: 'w-24', lamps: ['w-[120px]', 'w-[140px]'] },
+]
 
 export function HomeSkeleton({ topBar }: { topBar?: ReactNode }) {
   return (
@@ -26,31 +30,41 @@ export function HomeSkeleton({ topBar }: { topBar?: ReactNode }) {
         />
       }
     >
-      <div className="flex flex-col gap-1.5 px-6 pt-6 pb-5 lg:pt-1.5">
-        <Bar className="h-3 w-[120px]" />
-        <Bar className="h-8 w-24" />
-        <Bar className="h-3.5 w-[180px]" />
+      <div data-skeleton="header" className="flex flex-col gap-3 px-6 pt-[30px] pb-7 lg:pt-1.5">
+        <Bar className="h-[13px] w-[150px] rounded-[8px]" />
+        <Bar className="h-[30px] w-24 rounded-[10px]" />
+        <Bar className="h-3.5 w-[180px] rounded-[8px]" />
       </div>
-      {ROOMS.map((lamps, room) => (
-        <div key={room} aria-hidden className="flex flex-col px-6 pt-2 pb-5">
-          <div className="flex items-center gap-3 pb-1.5">
+      {ROOMS.map((room, index) => (
+        <div key={index} aria-hidden className="flex flex-col px-6 pt-2 pb-5">
+          <div data-skeleton="room-header" className="flex items-center gap-3 pb-3.5">
             <div className="flex flex-1 flex-col gap-2">
-              <Bar className="h-[18px] w-[110px]" />
-              <Bar className="h-3 w-20" />
+              <Bar className={cn('h-[18px]', room.name)} />
+              <Bar className={cn('h-[13px]', room.summary)} />
             </div>
             <span className="size-[52px] shrink-0 rounded-full bg-border" />
           </div>
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: lamps }, (_, lamp) => (
-              <span
+          <div>
+            {room.lamps.map((width, lamp) => (
+              <div
                 key={lamp}
                 data-skeleton="lamp-row"
-                className="block h-[60px] rounded-[8px] bg-border"
-              />
+                className="flex h-[60px] items-center gap-3 border-t border-border"
+              >
+                <span className="size-2.5 shrink-0 rounded-full bg-border" />
+                <Bar className={cn('h-[15px]', width)} />
+                <span className="flex-1" />
+                <Bar className="h-[13px] w-9" />
+              </div>
             ))}
           </div>
         </div>
       ))}
+      <div className="px-6 pt-3">
+        <p className="text-center text-caption leading-4 text-muted">
+          Buscando suas lâmpadas na rede…
+        </p>
+      </div>
     </HomeLayout>
   )
 }

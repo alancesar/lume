@@ -93,7 +93,7 @@ export function HomeError({
             <p className="text-body leading-5 text-muted">{body}</p>
           </div>
           {first && (
-            <div className="flex w-full flex-col gap-1 border-t border-border pt-3">
+            <div className="flex w-full flex-col gap-0.5 border-t border-border pt-3">
               {location && (
                 <p className="text-caption leading-[18px] font-medium text-muted">{location}</p>
               )}
