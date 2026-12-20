@@ -1,5 +1,5 @@
 // Error toast on top of sonner, styled with the Paper tokens. Generic on
-// purpose: the room command uses it here and the lamp commands reuse it (#40).
+// purpose: the room and the lamp commands use it.
 
 import { CircleAlert } from 'lucide-react'
 import type { CSSProperties } from 'react'
@@ -12,6 +12,8 @@ export interface ToastAction {
 }
 
 export interface ErrorToastOptions {
+  /** A stable id replaces the toast with the same id (e.g. one toast per lamp). */
+  id?: string
   title: string
   message?: string
   action?: ToastAction
@@ -42,21 +44,29 @@ function ErrorToastCard({ title, message, action }: ErrorToastOptions) {
 }
 
 /** Shows an error toast; the action (if any) dismisses it unless it returns false. */
-export function showErrorToast({ title, message, action }: ErrorToastOptions): string | number {
-  return toast.custom((id) => (
-    <ErrorToastCard
-      title={title}
-      message={message}
-      action={
-        action && {
-          label: action.label,
-          onClick: () => {
-            if (action.onClick() !== false) toast.dismiss(id)
-          },
+export function showErrorToast({ id, title, message, action }: ErrorToastOptions): string | number {
+  return toast.custom(
+    (toastId) => (
+      <ErrorToastCard
+        title={title}
+        message={message}
+        action={
+          action && {
+            label: action.label,
+            onClick: () => {
+              if (action.onClick() !== false) toast.dismiss(toastId)
+            },
+          }
         }
-      }
-    />
-  ))
+      />
+    ),
+    id === undefined ? undefined : { id },
+  )
+}
+
+/** Dismisses the toast with this id, if it is shown. */
+export function dismissToast(id: string): void {
+  toast.dismiss(id)
 }
 
 /** Placement from Paper: mobile left/right 16, bottom 34; desktop right 48, bottom 32, 440 wide. */

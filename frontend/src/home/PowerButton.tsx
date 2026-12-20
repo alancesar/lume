@@ -2,7 +2,8 @@ import { Power } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export interface PowerButtonProps {
-  roomName: string
+  /** The room or lamp name, for the label ("Apagar Sala"). */
+  name: string
   on: boolean
   disabled: boolean
   /** A command is in flight: clicks are ignored, with no visual change. */
@@ -10,13 +11,13 @@ export interface PowerButtonProps {
   onToggle: () => void
 }
 
-export function PowerButton({ roomName, on, disabled, busy, onToggle }: PowerButtonProps) {
+export function PowerButton({ name, on, disabled, busy, onToggle }: PowerButtonProps) {
   return (
     <button
       type="button"
       aria-pressed={on}
       aria-busy={busy}
-      aria-label={`${on ? 'Apagar' : 'Acender'} ${roomName}`}
+      aria-label={`${on ? 'Apagar' : 'Acender'} ${name}`}
       disabled={disabled}
       onClick={busy ? undefined : onToggle}
       className={cn(

@@ -84,7 +84,9 @@ describe('Paper tokens in index.css', () => {
       '--spacing-5: 20px',
       '--spacing-6: 24px',
       '--radius-sm: 6px',
+      '--radius-md: 16px',
       '--radius-lg: 20px',
+      '--radius-xl: 28px',
       '--radius-pill: 9999px',
     ]) {
       expect(css).toContain(decl)
