@@ -49,7 +49,7 @@ export default function App(props: AppProps) {
     case 'home':
       return <HomeApp {...props} />
     case 'onboarding':
-      return <Onboarding />
+      return <Onboarding onDone={gate.retry} />
     case 'error':
       return <OnboardingError retrying={gate.retrying} onRetry={gate.retry} />
     case 'checking':

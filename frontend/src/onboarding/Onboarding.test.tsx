@@ -34,7 +34,7 @@ function popTo(state: unknown) {
 
 describe('welcome screen', () => {
   it('shows the copy, both choices and the credentials note', () => {
-    render(<Onboarding />)
+    render(<Onboarding onDone={() => {}} />)
     expect(screen.getByText('BEM-VINDO')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: WELCOME })).toBeTruthy()
     expect(screen.getByText('Depois de importar, tudo funciona só na sua rede local.')).toBeTruthy()
@@ -56,18 +56,19 @@ describe('welcome screen', () => {
 
 describe('onboarding steps', () => {
   it.each([
-    ['cloud', CLOUD, 'Importar da Tuya Cloud'],
-    ['manual', MANUAL, 'Cadastrar manualmente'],
-  ] as [string, RegExp, string][])(
+    ['cloud', CLOUD, 'Importar da Tuya Cloud', 'Importar lâmpadas'],
+    ['manual', MANUAL, 'Cadastrar manualmente', null],
+  ] as [string, RegExp, string, string | null][])(
     '%s: the choice opens its step and "Voltar" returns to welcome',
-    async (step, choice, title) => {
-      render(<Onboarding />)
+    async (step, choice, title, action) => {
+      render(<Onboarding onDone={() => {}} />)
       const push = vi.spyOn(window.history, 'pushState')
       const back = vi.spyOn(window.history, 'back').mockImplementation(() => popTo(null))
       await userEvent.click(screen.getByRole('button', { name: choice }))
       expect(push).toHaveBeenCalledWith({ onboarding: step }, '')
       expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy()
-      expect(screen.getByText('Em breve')).toBeTruthy()
+      if (action) expect(screen.getByRole('button', { name: action })).toBeTruthy()
+      else expect(screen.getByText('Em breve')).toBeTruthy()
       expect(screen.queryByRole('heading', { name: WELCOME })).toBeNull()
 
       await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
@@ -77,7 +78,7 @@ describe('onboarding steps', () => {
   )
 
   it('the browser back gesture returns to welcome', async () => {
-    render(<Onboarding />)
+    render(<Onboarding onDone={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: CLOUD }))
     popTo(null)
     expect(screen.getByRole('heading', { name: WELCOME })).toBeTruthy()
@@ -86,7 +87,7 @@ describe('onboarding steps', () => {
   it('after a reload on a step, "Voltar" clears the entry instead of leaving the app', async () => {
     window.history.replaceState({ onboarding: 'manual' }, '')
     const back = vi.spyOn(window.history, 'back')
-    render(<Onboarding />)
+    render(<Onboarding onDone={() => {}} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Cadastrar manualmente' })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
     expect(back).not.toHaveBeenCalled()
@@ -96,7 +97,7 @@ describe('onboarding steps', () => {
 
   it('an unknown history entry shows welcome', () => {
     window.history.replaceState({ onboarding: 'nope' }, '')
-    render(<Onboarding />)
+    render(<Onboarding onDone={() => {}} />)
     expect(screen.getByRole('heading', { name: WELCOME })).toBeTruthy()
   })
 })

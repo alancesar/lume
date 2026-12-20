@@ -94,7 +94,7 @@ describe('onboarding gate', () => {
     replyStatus(() => json(PENDING))
     renderApp()
     await userEvent.click(await screen.findByRole('button', { name: /Importar da Tuya Cloud/ }))
-    expect(screen.getByText('Em breve')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Importar lâmpadas' })).toBeTruthy()
     expect(statusCalls()).toBe(1)
   })
 
