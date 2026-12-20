@@ -24,13 +24,14 @@
   --color-temp-cool: #cfe3ff;
 
   /* Inter ships as @fontsource-variable/inter (imported in main.tsx), whose family is
-     'Inter Variable'; a locally installed 'Inter' wins first. JetBrains Mono has no files yet. */
+     'Inter Variable'; a locally installed 'Inter' wins first. JetBrains Mono likewise ships as
+     @fontsource-variable/jetbrains-mono ('JetBrains Mono Variable'). */
   --font-sans:
     'Inter', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
   --font-mono:
-    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
-    monospace;
+    'JetBrains Mono', 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, 'Liberation Mono', monospace;
 
   --text-caption: 13px;
   --text-body: 15px;

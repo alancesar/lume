@@ -32,6 +32,8 @@ export interface HomeState {
   /** The SSE stream is open. */
   connected: boolean
   refetch: () => void
+  /** Counts config.reloaded events, so the YAML editor (on the same stream) can react. */
+  configReloads: number
   beginRequest: () => RequestTicket
 }
 
@@ -80,6 +82,7 @@ function usePatchLog() {
 export function useHomeState(): HomeState {
   const [rooms, setRooms] = useState<Room[] | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
+  const [configReloads, setConfigReloads] = useState(0)
   const latest = useRef(0)
   const patches = usePatchLog()
 
@@ -140,7 +143,8 @@ export function useHomeState(): HomeState {
     onLampUpdated: (lamp: Lamp) => applyPatch((rs) => mapLamps(rs, lamp.id, () => lamp)),
     onLampOnline: ({ id, online }: LampOnlineEvent) =>
       applyPatch((rs) => mapLamps(rs, id, (lamp) => ({ ...lamp, online }))),
+    onConfigReloaded: () => setConfigReloads((n) => n + 1),
   })
 
-  return { rooms, error, connected, refetch, beginRequest }
+  return { rooms, error, connected, refetch, configReloads, beginRequest }
 }

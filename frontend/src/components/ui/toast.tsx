@@ -1,7 +1,7 @@
-// Error toast on top of sonner, styled with the Paper tokens. Generic on
-// purpose: the room and the lamp commands use it.
+// Toasts on top of sonner, styled with the Paper tokens. Generic on purpose:
+// the room and lamp commands use the error tone, the YAML editor both tones.
 
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { toast, Toaster } from 'sonner'
 
@@ -11,6 +11,8 @@ export interface ToastAction {
   onClick: () => boolean | void
 }
 
+export type ToastTone = 'error' | 'success'
+
 export interface ErrorToastOptions {
   /** A stable id replaces the toast with the same id (e.g. one toast per lamp). */
   id?: string
@@ -19,13 +21,23 @@ export interface ErrorToastOptions {
   action?: ToastAction
 }
 
-function ErrorToastCard({ title, message, action }: ErrorToastOptions) {
+export interface ToastOptions extends ErrorToastOptions {
+  /** error: CircleAlert in danger (default); success: CircleCheck in accent. */
+  tone?: ToastTone
+}
+
+function ToastCard({ title, message, action, tone = 'error' }: ToastOptions) {
+  const Icon = tone === 'success' ? CircleCheck : CircleAlert
   return (
     <div
       role="status"
       className="flex w-full items-center gap-3 rounded-lg border border-border bg-surface py-3 pr-2 pl-4 font-sans"
     >
-      <CircleAlert size={20} className="shrink-0 text-danger" aria-hidden />
+      <Icon
+        size={20}
+        className={tone === 'success' ? 'shrink-0 text-accent' : 'shrink-0 text-danger'}
+        aria-hidden
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-body leading-5 font-medium text-foreground">{title}</p>
         {message && <p className="text-caption leading-[18px] text-muted">{message}</p>}
@@ -43,11 +55,12 @@ function ErrorToastCard({ title, message, action }: ErrorToastOptions) {
   )
 }
 
-/** Shows an error toast; the action (if any) dismisses it unless it returns false. */
-export function showErrorToast({ id, title, message, action }: ErrorToastOptions): string | number {
+/** Shows a toast; the action (if any) dismisses it unless it returns false. */
+export function showToast({ id, title, message, action, tone }: ToastOptions): string | number {
   return toast.custom(
     (toastId) => (
-      <ErrorToastCard
+      <ToastCard
+        tone={tone}
         title={title}
         message={message}
         action={
@@ -62,6 +75,11 @@ export function showErrorToast({ id, title, message, action }: ErrorToastOptions
     ),
     id === undefined ? undefined : { id },
   )
+}
+
+/** Shows an error toast (see `showToast`). */
+export function showErrorToast(options: ErrorToastOptions): string | number {
+  return showToast({ ...options, tone: 'error' })
 }
 
 /** Dismisses the toast with this id, if it is shown. */

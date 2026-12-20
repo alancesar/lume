@@ -1,13 +1,19 @@
 import { useEffect, useMemo } from 'react'
 import type { Lamp, Room } from './api/types'
 import { AppToaster } from './components/ui/toast'
+import { ConfigScreen } from './config/ConfigScreen'
+import { useConfigEditor } from './config/useConfigEditor'
+import { useViewNavigation, type View } from './config/useViewNavigation'
+import { ConfigButton } from './home/ConfigButton'
 import { HomeScreen } from './home/HomeScreen'
 import { useHomeState } from './home/useHomeState'
 import { useLampNavigation } from './home/useLampNavigation'
 import { useRoomCommand } from './home/useRoomCommand'
+import { TopBar } from './home/TopBar'
 import { withOverlays } from './lamp/command'
 import { LampControl, LampControlSkeleton } from './lamp/LampControl'
 import { useLampCommand } from './lamp/useLampCommand'
+import { connectionSummary } from './lib/summary'
 import { DESKTOP_QUERY, useMediaQuery } from './lib/useMediaQuery'
 
 export interface AppProps {
@@ -31,6 +37,10 @@ export default function App({ now = systemClock }: AppProps) {
   const roomCommand = useRoomCommand(home)
   const lampCommand = useLampCommand(home)
   const navigation = useLampNavigation()
+  const views = useViewNavigation()
+  // Above the screen, so the draft survives navigation and reloads are handled
+  // while the editor is closed; it loads the first time the editor opens.
+  const configEditor = useConfigEditor(home.configReloads, views.view === 'config')
   const desktop = useMediaQuery(DESKTOP_QUERY)
 
   // The UI shows the server state with the pending local edits on top.
@@ -41,7 +51,10 @@ export default function App({ now = systemClock }: AppProps) {
   const selected = rooms && findLamp(rooms, navigation.selectedId)
   // A lamp gone from the loaded state (e.g. after a config reload) is forgotten,
   // history entry included, so the next open pushes and it never reopens alone.
-  const gone = rooms !== null && navigation.selectedId !== null && !selected
+  // Only on Home: forgetting rewrites the current history entry, which is the
+  // editor's while it is open; back on Home the lamp entry is current again.
+  const gone =
+    views.view === 'home' && rooms !== null && navigation.selectedId !== null && !selected
   const { forget } = navigation
   useEffect(() => {
     if (gone) forget()
@@ -58,8 +71,24 @@ export default function App({ now = systemClock }: AppProps) {
       />
     )
 
+  const navigate = (view: View) => (view === 'config' ? views.openConfig() : views.closeConfig())
+  const topBar = (active: View) => (
+    <TopBar
+      active={active}
+      onNavigate={navigate}
+      status={home.connected && rooms ? connectionSummary(rooms) : null}
+      className="flex"
+    />
+  )
+
   let content
-  if (rooms && selected && !desktop) {
+  if (views.view === 'config') {
+    content = desktop ? (
+      <ConfigScreen editor={configEditor} variant="desktop" topBar={topBar('config')} />
+    ) : (
+      <ConfigScreen editor={configEditor} variant="mobile" onBack={views.closeConfig} />
+    )
+  } else if (rooms && selected && !desktop) {
     content = <main>{control('mobile')}</main>
   } else if (rooms) {
     content = (
@@ -71,15 +100,23 @@ export default function App({ now = systemClock }: AppProps) {
         selectedLampId={selected ? selected.lamp.id : null}
         onToggleRoom={roomCommand.send}
         onSelectLamp={navigation.open}
+        onOpenConfig={views.openConfig}
         panel={desktop ? control('desktop') : null}
       />
     )
   } else if (home.error) {
-    // TODO(#42): minimal placeholder until the designed error screens.
+    // TODO(#42): minimal placeholder until the designed error screens. The way to
+    // the editor stays, since a missing or broken config is what fails here.
     content = (
-      <main role="alert" className="min-h-dvh p-6 text-body text-muted">
-        Não foi possível carregar a casa.
-      </main>
+      <div className="min-h-dvh bg-background">
+        {desktop && topBar('home')}
+        <main className="flex items-start justify-between gap-3 p-6">
+          <p role="alert" className="text-body text-muted">
+            Não foi possível carregar a casa.
+          </p>
+          {!desktop && <ConfigButton onClick={views.openConfig} />}
+        </main>
+      </div>
     )
   } else if (navigation.selectedId !== null && !desktop) {
     content = <LampControlSkeleton onBack={navigation.close} />

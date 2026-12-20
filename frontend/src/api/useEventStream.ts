@@ -14,6 +14,8 @@ export interface EventStreamHandlers {
   onRefetch: () => void
   onLampUpdated?: (lamp: Lamp) => void
   onLampOnline?: (event: LampOnlineEvent) => void
+  /** Called on config.reloaded, after onRefetch (the YAML editor refetches its text). */
+  onConfigReloaded?: () => void
 }
 
 export const EVENTS_URL = '/api/events'
@@ -53,7 +55,10 @@ export function useEventStream(
         const data = parse(event)
         if (data !== undefined) handlersRef.current.onLampOnline?.(data as LampOnlineEvent)
       },
-      'config.reloaded': () => handlersRef.current.onRefetch(),
+      'config.reloaded': () => {
+        handlersRef.current.onRefetch()
+        handlersRef.current.onConfigReloaded?.()
+      },
       resync: () => handlersRef.current.onRefetch(),
     }
 
