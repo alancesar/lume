@@ -7,10 +7,20 @@
 lists the account's devices once through the app's ``CloudClient`` (in its own
 thread, with a deadline) and stores the lights with their keys through the ``DeviceRepository``.
 The credentials live only for that call: never stored, logged or echoed. It
-answers 200 ``{imported: [device], skipped: [{id, name, reason}]}`` with reasons
-``invalid`` (no id; ``id`` is ``""``), ``not_a_light``, ``sub_device``,
+answers 200 ``{imported: [device], skipped: [{id, name, reason}], initial_config}``
+with reasons ``invalid`` (no id; ``id`` is ``""``), ``not_a_light``, ``sub_device``,
 ``no_local_key`` and ``exists`` (re-import skips
 stored ids, no update). Devices never carry their key.
+
+Then, if there is no config file yet, it writes the initial YAML: one room
+"Casa" with every stored device (manual ones too), ids slugged from the names
+(see ``ensure_initial_config``). ``initial_config`` tells what happened:
+
+- ``created``: the file was written and ``config.reloaded`` was emitted.
+- ``exists``: a config file was already there; it is left untouched, no event.
+- ``failed``: writing it failed (logged without content). Still 200: the
+  devices above are stored; a later import or manual add retries.
+- ``skipped``: the repository is empty, so there is nothing to write.
 
 Errors:
 - 422 is always a ``ConfigReport``. A bad body gives one issue per field
@@ -35,6 +45,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+from smarthouse.api.config import InitialConfig, ensure_initial_config
 from smarthouse.api.deps import (
     ConfigReport,
     get_config_store,
@@ -50,7 +61,6 @@ from smarthouse.onboarding import (
     CloudCredentials,
     CloudImportRunner,
     CloudUnavailableError,
-    ImportResult,
     Region,
     SkippedDevice,
     import_devices,
@@ -84,6 +94,7 @@ class SkippedOut(BaseModel):
 class ImportOut(BaseModel):
     imported: list[DeviceOut]
     skipped: list[SkippedOut]
+    initial_config: InitialConfig
 
 
 def skipped_out(skipped: SkippedDevice) -> SkippedOut:
@@ -95,10 +106,6 @@ def get_cloud_runner(request: Request) -> CloudImportRunner:
     if runner is None:
         raise HTTPException(status_code=503, detail="cloud import unavailable")
     return runner
-
-
-def finish_onboarding(request: Request, result: ImportResult) -> None:
-    """End of an import. #35 generates the initial YAML (room "Casa") here."""
 
 
 router = APIRouter()
@@ -148,9 +155,10 @@ async def import_from_cloud(
     result = await asyncio.to_thread(import_devices, repo, devices)
     if result.imported:
         await reload_state(request)
-    finish_onboarding(request, result)
+    initial_config = await ensure_initial_config(request)
     out = ImportOut(
         imported=[device_out(d) for d in result.imported],
         skipped=[skipped_out(s) for s in result.skipped],
+        initial_config=initial_config,
     )
     return JSONResponse(out.model_dump(mode="json"))

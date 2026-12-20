@@ -1,3 +1,4 @@
+import errno
 import os
 import threading
 from pathlib import Path
@@ -321,3 +322,183 @@ def test_from_settings_uses_data_dir(tmp_path: Path) -> None:
     store = ConfigStore.from_settings(Settings(data_dir=tmp_path))
     assert store.path == tmp_path / "config.yaml"
     assert store.backup_path == tmp_path / "config.yaml.bak"
+
+
+# --- create: initial config, never overwrites (issue #35) -------------------
+
+
+def test_create_writes_a_missing_file_without_backup(tmp_path: Path) -> None:
+    store = ConfigStore(tmp_path / "sub" / "config.yaml")
+    assert store.create(V1, KNOWN) is True
+    assert store.path.read_text() == V1
+    assert not store.backup_path.exists()
+    assert leftovers(store.path.parent) == []
+
+
+@pytest.mark.parametrize("current", [V2, "not: [valid", b"\xff\xfe"])
+def test_create_never_touches_an_existing_file_or_backup(
+    store: ConfigStore, current: str | bytes
+) -> None:
+    raw = current if isinstance(current, bytes) else current.encode()
+    store.path.write_bytes(raw)
+    store.backup_path.write_bytes(b"old backup")
+    os.chmod(store.path, 0o640)
+    before = os.stat(store.path)
+    assert store.create(V1, KNOWN) is False
+    after = os.stat(store.path)
+    assert store.path.read_bytes() == raw
+    assert store.backup_path.read_bytes() == b"old backup"
+    assert (after.st_ino, after.st_mtime_ns, after.st_mode) == (
+        before.st_ino,
+        before.st_mtime_ns,
+        before.st_mode,
+    )
+    assert leftovers(store.path.parent) == []
+
+
+def test_create_with_invalid_text_raises_and_writes_nothing(store: ConfigStore) -> None:
+    with pytest.raises(ValueError):
+        store.create(V1, ["other"])
+    assert not store.path.exists()
+    assert leftovers(store.path.parent) == []
+
+
+def test_create_does_not_clobber_a_file_that_appears_after_the_check(
+    store: ConfigStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hand-made file landing between the existence check and the write survives."""
+
+    def racing(self: ConfigStore) -> None:
+        store.path.write_text(V2)
+        return None
+
+    monkeypatch.setattr(ConfigStore, "_read_current", racing)
+    assert store.create(V1, KNOWN) is False
+    monkeypatch.undo()
+    assert store.path.read_text() == V2
+    assert not store.backup_path.exists()
+    assert leftovers(store.path.parent) == []
+
+
+def test_create_does_not_follow_a_dangling_symlink_over_its_target(tmp_path: Path) -> None:
+    link = tmp_path / "config.yaml"
+    link.symlink_to(tmp_path / "elsewhere.yaml")
+    store = ConfigStore(link)
+    assert store.create(V1, KNOWN) is True
+    assert link.is_symlink()
+    assert (tmp_path / "elsewhere.yaml").read_text() == V1
+
+
+def test_concurrent_put_and_create_never_lose_the_put(
+    store: ConfigStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The in-process lock serializes create against write: create sees the PUT."""
+    entered = threading.Event()
+    release = threading.Event()
+    original = ConfigStore._read_current
+
+    def hooked(self: ConfigStore) -> Any:
+        if threading.current_thread().name == "put":
+            entered.set()
+            release.wait(2)
+        return original(self)
+
+    monkeypatch.setattr(ConfigStore, "_read_current", hooked)
+    put = threading.Thread(target=store.write, args=(V2, KNOWN), name="put")
+    put.start()
+    assert entered.wait(2)
+    outcome: list[bool] = []
+    creator = threading.Thread(target=lambda: outcome.append(store.create(V1, KNOWN)))
+    creator.start()
+    release.set()
+    put.join(2)
+    creator.join(2)
+    monkeypatch.undo()
+    assert outcome == [False]
+    assert store.path.read_text() == V2
+
+
+@pytest.mark.parametrize("err", [errno.EPERM, errno.ENOTSUP, errno.EXDEV, errno.EOPNOTSUPP])
+def test_create_falls_back_to_exclusive_open_when_links_are_unsupported(
+    store: ConfigStore, monkeypatch: pytest.MonkeyPatch, err: int
+) -> None:
+    def no_link(src: Any, dst: Any) -> None:
+        raise OSError(err, os.strerror(err))
+
+    monkeypatch.setattr(os, "link", no_link)
+    assert store.create(V1, KNOWN) is True
+    assert store.path.read_text() == V1
+    assert leftovers(store.path.parent) == []
+
+
+def test_exclusive_fallback_does_not_clobber_either(
+    store: ConfigStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(src: Any, dst: Any) -> None:
+        store.path.write_text(V2)  # appears just before the fallback open
+        raise OSError(errno.EPERM, "nope")
+
+    monkeypatch.setattr(os, "link", no_link)
+    assert store.create(V1, KNOWN) is False
+    monkeypatch.undo()
+    assert store.path.read_text() == V2
+    assert leftovers(store.path.parent) == []
+
+
+def test_create_propagates_other_link_errors_and_leaves_nothing(
+    store: ConfigStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(src: Any, dst: Any) -> None:
+        raise OSError(errno.EIO, "disk")
+
+    monkeypatch.setattr(os, "link", no_link)
+    with pytest.raises(OSError):
+        store.create(V1, KNOWN)
+    monkeypatch.undo()
+    assert not store.path.exists()
+    assert leftovers(store.path.parent) == []
+
+
+def test_create_failure_writing_temp_leaves_nothing(
+    store: ConfigStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fail_nth(monkeypatch, "fsync", 1)
+    with pytest.raises(OSError):
+        store.create(V1, KNOWN)
+    monkeypatch.undo()
+    assert not store.path.exists()
+    assert leftovers(store.path.parent) == []
+
+
+def test_exclusive_fallback_failure_removes_the_partial_file(
+    store: ConfigStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(src: Any, dst: Any) -> None:
+        raise OSError(errno.EPERM, "nope")
+
+    monkeypatch.setattr(os, "link", no_link)
+    fail_nth(monkeypatch, "fsync", 2)  # 1st: temp file; 2nd: the in-place file
+    with pytest.raises(OSError):
+        store.create(V1, KNOWN)
+    monkeypatch.undo()
+    assert not store.path.exists()
+    assert leftovers(store.path.parent) == []
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_created_file_honors_umask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback: bool
+) -> None:
+    if fallback:
+
+        def no_link(src: Any, dst: Any) -> None:
+            raise OSError(errno.EPERM, "nope")
+
+        monkeypatch.setattr(os, "link", no_link)
+    store = ConfigStore(tmp_path / "config.yaml")
+    old = os.umask(0o027)
+    try:
+        assert store.create(V1, KNOWN) is True
+    finally:
+        os.umask(old)
+    assert os.stat(store.path).st_mode & 0o777 == 0o640

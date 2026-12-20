@@ -2,7 +2,9 @@
 
 ``POST /devices`` stores a device and its ``local_key`` through the
 ``DeviceRepository`` (encrypted) and answers 201 with the device, never the key.
-The new id is loaded into the state store at once.
+The new id is loaded into the state store at once. If there is no config file
+yet, the initial YAML (room "Casa", every stored device) is written as at the
+end of a cloud import (``ensure_initial_config``); the 201 body is unchanged.
 
 Errors:
 - 409 ``{"detail": "device already exists"}``: the id is stored already; nothing
@@ -21,6 +23,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, SecretStr, field_validator
 
+from smarthouse.api.config import ensure_initial_config
 from smarthouse.api.deps import ConfigReport, get_device_repository
 from smarthouse.devices import Device, DeviceRepository, DuplicateDeviceError
 from smarthouse.state import StateStore
@@ -104,4 +107,5 @@ async def add_device(
     except DuplicateDeviceError:
         raise HTTPException(status_code=409, detail="device already exists") from None
     await reload_state(request)
+    await ensure_initial_config(request)
     return device_out(device)

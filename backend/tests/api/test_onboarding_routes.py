@@ -110,7 +110,16 @@ def test_status_before_onboarding(client: TestClient) -> None:
 def test_status_counts_devices_and_sees_the_config(
     client: TestClient, config_store: ConfigStore
 ) -> None:
+    assert client.get("/api/onboarding/status").json()["has_config"] is False
+    # The import writes the initial YAML (issue #35), so the config now exists.
     assert client.post("/api/onboarding/import", json=CREDS).status_code == 200
+    assert client.get("/api/onboarding/status").json() == {
+        "device_count": 2,
+        "has_config": True,
+        "onboarded": True,
+    }
+    # Devices without a config are not onboarded.
+    config_store.path.unlink()
     assert client.get("/api/onboarding/status").json() == {
         "device_count": 2,
         "has_config": False,
