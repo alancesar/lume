@@ -30,6 +30,7 @@ def test_defaults() -> None:
     assert settings.mqtt_username is None
     assert settings.mqtt_password is None
     assert settings.mqtt_topic_prefix == "smarthouse"
+    assert settings.frontend_dist is None
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -71,3 +72,14 @@ def test_get_settings_is_cached() -> None:
     get_settings.cache_clear()
     assert get_settings() is get_settings()
     get_settings.cache_clear()
+
+
+def test_frontend_dist_comes_from_the_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", "/srv/smarthouse/dist")
+    assert load_settings().frontend_dist == Path("/srv/smarthouse/dist")
+
+
+def test_an_empty_frontend_dist_means_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `Path("")` is `Path(".")`, which is truthy and would serve the cwd as the build.
+    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", "")
+    assert load_settings().frontend_dist is None

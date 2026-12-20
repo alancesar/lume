@@ -202,6 +202,24 @@ async def test_stream_headers_and_connected_preamble(
         await conn.disconnect()
 
 
+async def test_stream_is_unchanged_with_the_spa_enabled(
+    driver: FakeDriver, store: ConfigStore, tmp_path: Path
+) -> None:
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>")
+    async with running(make_app(driver, store, frontend_dist=dist)) as app:
+        conn = await Conn(app, "GET", "/api/events").started()
+        assert conn.status == 200
+        assert conn.headers["content-type"].startswith("text/event-stream")
+        assert conn.headers["cache-control"] == "no-cache"
+        assert await conn.next_chunk() == "retry: 3000\n\n: connected\n\n"
+        status, _ = await call(app, "POST", "/api/lamps/ceiling/command", {"power": True})
+        assert status == 200
+        await expect_next(conn, app, "lamp.updated")
+        await conn.disconnect()
+
+
 async def test_keepalive_comments_are_sent_when_idle(
     driver: FakeDriver, store: ConfigStore
 ) -> None:
