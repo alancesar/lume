@@ -279,6 +279,23 @@ describe('timeout', () => {
     expect(lastCall().init?.signal?.aborted).toBe(false)
   })
 
+  it('clears the timer when the 200 body is not JSON', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('not json', { status: 200 }))
+    await expect(getState()).rejects.toBeInstanceOf(ApiError)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('times out when the body hangs after the headers', async () => {
+    const body = new ReadableStream<Uint8Array>({ start() {} }) // never closes
+    fetchMock.mockResolvedValueOnce(
+      new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    )
+    const outcome = getState().catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+    expect(await outcome).toBeInstanceOf(TimeoutError)
+    expect(lastCall().init?.signal?.aborted).toBe(true)
+  })
+
   it('a failed fetch before the timeout stays a NetworkError', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(getState()).rejects.toBeInstanceOf(NetworkError)

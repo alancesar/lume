@@ -1256,6 +1256,22 @@ describe('Home error precedence and recovery', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('an older refetch answering 404 after a newer 200 does not drop the rooms', async () => {
+    await renderHome()
+    const older = deferred()
+    stateReply = older.reply
+    act(() => sourceOf().emit('resync', {}))
+    stateReply = null
+    const before = stateCalls()
+    act(() => sourceOf().emit('resync', {}))
+    await waitFor(() => expect(stateCalls()).toBe(before + 1))
+    await act(async () => {})
+    await act(async () => older.release(json({ detail: 'config not found' }, 404)))
+    await act(async () => {})
+    expect(screen.getByRole('region', { name: 'Sala' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Ainda não há configuração' })).toBeNull()
+  })
+
   it('recovers by itself after config.reloaded (a sync made the config valid)', async () => {
     stateReply = () => json(report({ message: 'bad slug', line: 2 }), 422)
     render(<App now={() => NOW} />)
