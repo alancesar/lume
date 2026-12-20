@@ -24,6 +24,7 @@ If something blocks you, say what and stop. Working around a block hides it from
 ## Step 2 — Loop: sensors and rules written twice
 
 - Provide **one** check command, ideally `scripts/check.sh` ([../resources/check-sh-template.md](../resources/check-sh-template.md)), used by developers, agents, the Stop hook, and CI. It covers lint + typecheck + unit and acceptance tests + build, prints `ERROR:` lines and a summary, and has a `--fast` mode.
+- If `AGENTS.md` sets a commit-size budget, add the sensor that enforces it ([../resources/commit-size-template.md](../resources/commit-size-template.md)) to `scripts/check.sh` and CI.
 - Enable race detection and strict type checks where the stack supports them (per-stack table in [checklist.md](./checklist.md)); fix flaky tests so the sensors are trusted.
 - **Write every architectural rule twice:** a short sentence in `AGENTS.md` and a mechanical boundary check in the linter and CI (`depguard`, `eslint`/`dependency-cruiser`, `import-linter`).
 - **Acceptance tests first** for the first real task, plus a `verify` skill ([../resources/verify-skill-template.md](../resources/verify-skill-template.md)).
@@ -45,7 +46,7 @@ If something blocks you, say what and stop. Working around a block hides it from
 - A read-only reviewer ([../resources/reviewer-agent-template.md](../resources/reviewer-agent-template.md), `model: inherit`, no `Edit`/`Write`) for cleanup-undo diffs, with a short `REVIEW.md` ([../resources/review-md-template.md](../resources/review-md-template.md)). The author's context grades its own work leniently, and a weaker model than the implementer misses what the implementer got wrong.
 - Opt-in, only when earned (name the failure each one fixes):
   - `explorer` ([../resources/explorer-agent-template.md](../resources/explorer-agent-template.md), fast tier: `model: haiku` on Claude or `model: flash` on Gemini) when search output floods the main context. Summaries are not evidence: cleanup-undo sign-off still needs the diff and check output.
-  - `designer` ([../resources/designer-agent-template.md](../resources/designer-agent-template.md), `model: inherit`) for UI repos designed in Paper; record `Paper file: <name>` in `AGENTS.md`.
+  - `designer` ([../resources/designer-agent-template.md](../resources/designer-agent-template.md), `model: inherit`) for UI repos designed in Paper; record `Paper file: <name> (<URL or fileId>)` in `AGENTS.md`, because the URL or `fileId` spares the agent a workspace search on every run.
   - `editor` ([../resources/editor-agent-template.md](../resources/editor-agent-template.md), `model: inherit`, explicit invocation) for repos with substantial doc comments or Markdown docs.
 - **Model family selection for subagents.** Ask the user whether the repository runs on **Claude** or **Gemini (Antigravity)** before copying any subagent with a pinned tier into `.agents/agents/`. Keep `reviewer`, `designer`, and `editor` on `model: inherit` so they match the parent session; set `model:` on pinned subagents (such as `explorer`, or any repo-specific override) from this mapping:
 
