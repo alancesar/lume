@@ -94,3 +94,47 @@ export interface StreamEvents {
 }
 
 export type StreamEventName = keyof StreamEvents
+
+// Onboarding (PRD 01 sections 3 and 6). Credentials and local keys never come back.
+
+/** GET /api/onboarding/status. `onboarded`: at least one stored device and a config file. */
+export interface OnboardingStatus {
+  device_count: number
+  has_config: boolean
+  onboarded: boolean
+}
+
+export type TuyaRegion = 'cn' | 'us' | 'us-e' | 'eu' | 'eu-w' | 'in' | 'sg'
+
+/** Body of POST /api/onboarding/import; sent once, never stored client-side. */
+export interface CloudImportRequest {
+  access_id: string
+  secret: string
+  region: TuyaRegion
+}
+
+/** A stored device; deliberately without its key. */
+export interface StoredDevice {
+  id: string
+  name: string
+  ip: string | null
+  version: string | null
+  created_at: string
+}
+
+export type SkipReason = 'invalid' | 'not_a_light' | 'sub_device' | 'no_local_key' | 'exists'
+
+export interface SkippedDevice {
+  id: string
+  name: string
+  reason: SkipReason
+}
+
+export type InitialConfig = 'created' | 'exists' | 'failed' | 'skipped'
+
+/** 200 of POST /api/onboarding/import. */
+export interface CloudImportResult {
+  imported: StoredDevice[]
+  skipped: SkippedDevice[]
+  initial_config: InitialConfig
+}

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   REQUEST_TIMEOUT_MS,
   getConfig,
+  getOnboardingStatus,
   getState,
   putConfig,
   sendLampCommand,
@@ -19,7 +20,7 @@ import {
   UnavailableError,
   UpstreamError,
 } from './errors'
-import type { ConfigReport, Lamp, RoomCommandResult, State } from './types'
+import type { ConfigReport, Lamp, OnboardingStatus, RoomCommandResult, State } from './types'
 import { hang } from '../test/hang'
 
 const lamp: Lamp = {
@@ -130,6 +131,24 @@ describe('endpoints', () => {
     expect(url).toBe('/api/config')
     expect(init?.method).toBe('PUT')
     expect(JSON.parse(String(init?.body))).toEqual({ text: 'rooms: []' })
+  })
+})
+
+describe('onboarding', () => {
+  it('getOnboardingStatus GETs /api/onboarding/status and parses the JSON', async () => {
+    const status: OnboardingStatus = { device_count: 0, has_config: false, onboarded: false }
+    fetchMock.mockResolvedValue(json(200, status))
+    await expect(getOnboardingStatus()).resolves.toEqual(status)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/onboarding/status')
+    expect(init?.method ?? 'GET').toBe('GET')
+  })
+
+  it('getOnboardingStatus maps 503 (no device store) to UnavailableError', async () => {
+    fetchMock.mockResolvedValue(json(503, { detail: 'device store unavailable' }))
+    const error = await getOnboardingStatus().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(UnavailableError)
+    expect((error as UnavailableError).detail).toBe('device store unavailable')
   })
 })
 
