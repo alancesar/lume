@@ -1,0 +1,210 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getConfig,
+  getState,
+  putConfig,
+  sendLampCommand,
+  sendRoomCommand,
+  validateConfig,
+} from './client'
+import {
+  ApiError,
+  ConfigReportError,
+  ConflictError,
+  NetworkError,
+  NotFoundError,
+  PayloadTooLargeError,
+  UnavailableError,
+  UpstreamError,
+} from './errors'
+import type { ConfigReport, Lamp, RoomCommandResult, State } from './types'
+
+const lamp: Lamp = {
+  id: 'ceiling',
+  name: 'Teto',
+  online: true,
+  power: true,
+  brightness: 50,
+  color_temp: 25,
+  color: null,
+  mode: 'white',
+}
+const state: State = { rooms: [{ id: 'living', name: 'Sala', icon: 'sofa', lamps: [lamp] }] }
+const invalidReport: ConfigReport = {
+  valid: false,
+  issues: [{ path: ['rooms', 0, 'id'], message: 'bad slug', line: 2, column: 9 }],
+  unassigned: ['dev-9'],
+}
+const tooLargeReport: ConfigReport = {
+  valid: false,
+  issues: [{ path: [], message: 'request body too large (max 64 KiB)', line: null, column: null }],
+  unassigned: [],
+}
+
+const fetchMock = vi.fn<typeof fetch>()
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function lastCall(): { url: string; init: RequestInit | undefined } {
+  const call = fetchMock.mock.calls.at(-1)
+  if (!call) throw new Error('fetch was not called')
+  return { url: String(call[0]), init: call[1] }
+}
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('endpoints', () => {
+  it('getState GETs /api/state and parses the JSON', async () => {
+    fetchMock.mockResolvedValue(json(200, state))
+    await expect(getState()).resolves.toEqual(state)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/state')
+    expect(init?.method ?? 'GET').toBe('GET')
+  })
+
+  it('sendLampCommand POSTs only the given fields and returns the lamp', async () => {
+    fetchMock.mockResolvedValue(json(200, lamp))
+    await expect(sendLampCommand('ceiling', { brightness: 75 })).resolves.toEqual(lamp)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/lamps/ceiling/command')
+    expect(init?.method).toBe('POST')
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
+    expect(JSON.parse(String(init?.body))).toEqual({ brightness: 75 })
+  })
+
+  it('encodes ids in the path', async () => {
+    fetchMock.mockResolvedValue(json(200, lamp))
+    await sendLampCommand('a/b c', { power: false })
+    expect(lastCall().url).toBe('/api/lamps/a%2Fb%20c/command')
+  })
+
+  it('sendRoomCommand POSTs {power} and returns the room result', async () => {
+    const result: RoomCommandResult = {
+      room: state.rooms[0]!,
+      skipped_offline: ['lamp-2'],
+      failed: [],
+    }
+    fetchMock.mockResolvedValue(json(200, result))
+    await expect(sendRoomCommand('living', false)).resolves.toEqual(result)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/rooms/living/command')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ power: false })
+  })
+
+  it('getConfig GETs /api/config and returns the text', async () => {
+    fetchMock.mockResolvedValue(json(200, { text: 'rooms: []\n' }))
+    await expect(getConfig()).resolves.toEqual({ text: 'rooms: []\n' })
+    expect(lastCall().url).toBe('/api/config')
+  })
+
+  it('validateConfig POSTs the text and returns the report, valid or not (200)', async () => {
+    fetchMock.mockResolvedValue(json(200, invalidReport))
+    await expect(validateConfig('x: 1')).resolves.toEqual(invalidReport)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/config/validate')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ text: 'x: 1' })
+  })
+
+  it('putConfig PUTs the text and returns the valid report', async () => {
+    const ok: ConfigReport = { valid: true, issues: [], unassigned: [] }
+    fetchMock.mockResolvedValue(json(200, ok))
+    await expect(putConfig('rooms: []')).resolves.toEqual(ok)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/config')
+    expect(init?.method).toBe('PUT')
+    expect(JSON.parse(String(init?.body))).toEqual({ text: 'rooms: []' })
+  })
+})
+
+describe('errors', () => {
+  it('422 is a ConfigReportError carrying the typed report', async () => {
+    fetchMock.mockResolvedValue(json(422, invalidReport))
+    const error = await putConfig('bad').catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ConfigReportError)
+    expect(error).toBeInstanceOf(ApiError)
+    const report = (error as ConfigReportError).report
+    expect(report).toEqual(invalidReport)
+    expect((error as ConfigReportError).status).toBe(422)
+  })
+
+  it('422 from a command (ADR-11) is a ConfigReportError too', async () => {
+    const report: ConfigReport = {
+      valid: false,
+      issues: [{ path: [], message: 'brightness must be a step', line: null, column: null }],
+      unassigned: [],
+    }
+    fetchMock.mockResolvedValue(json(422, report))
+    await expect(sendLampCommand('ceiling', { brightness: 33 })).rejects.toMatchObject({
+      name: 'ConfigReportError',
+      report,
+    })
+  })
+
+  it('413 is a PayloadTooLargeError, not a ConfigReportError', async () => {
+    fetchMock.mockResolvedValue(json(413, tooLargeReport))
+    const error = await putConfig('x'.repeat(10)).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(PayloadTooLargeError)
+    expect(error).not.toBeInstanceOf(ConfigReportError)
+    expect((error as PayloadTooLargeError).report).toEqual(tooLargeReport)
+    expect((error as PayloadTooLargeError).message).toBe('request body too large (max 64 KiB)')
+  })
+
+  it.each([
+    [404, 'config not found', NotFoundError],
+    [409, 'lamp offline', ConflictError],
+    [502, 'lamp command failed', UpstreamError],
+    [503, 'state store unavailable', UnavailableError],
+  ] as const)('%i maps to its typed error with the detail', async (status, detail, Type) => {
+    fetchMock.mockResolvedValue(json(status, { detail }))
+    const error = await sendLampCommand('ceiling', { power: true }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Type)
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).status).toBe(status)
+    expect((error as ApiError).detail).toBe(detail)
+    expect((error as ApiError).message).toBe(detail)
+  })
+
+  it('other statuses are a plain ApiError', async () => {
+    fetchMock.mockResolvedValue(new Response('boom', { status: 500 }))
+    const error = await getState().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).not.toBeInstanceOf(UpstreamError)
+    expect((error as ApiError).status).toBe(500)
+    expect((error as ApiError).detail).toBeNull()
+  })
+
+  it('an error body that is not JSON keeps the typed error without detail', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>bad gateway</html>', { status: 502 }))
+    const error = await getState().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(UpstreamError)
+    expect((error as ApiError).detail).toBeNull()
+  })
+
+  it('a rejected fetch is a NetworkError with the cause', async () => {
+    const cause = new TypeError('Failed to fetch')
+    fetchMock.mockRejectedValue(cause)
+    const error = await getState().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(NetworkError)
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as NetworkError).status).toBeNull()
+    expect((error as NetworkError).cause).toBe(cause)
+  })
+
+  it('a 200 whose body is not JSON is an ApiError', async () => {
+    fetchMock.mockResolvedValue(new Response('not json', { status: 200 }))
+    await expect(getState()).rejects.toBeInstanceOf(ApiError)
+  })
+})

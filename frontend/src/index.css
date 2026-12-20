@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Paper tokens (file "Smarthouse"). Dark is the default theme; `.light` on <html> swaps
+   the values. Utilities read the variables, so bg-background, text-accent-text, etc.
+   follow the theme. */
+
+@custom-variant light (&:where(.light, .light *));
+
+@theme static {
+  --color-background: #121517;
+  --color-surface: #1b2023;
+  --color-border: #2a3135;
+  --color-foreground: #e9ece8;
+  --color-muted: #8d9893;
+  --color-accent: #e3a857;
+  --color-accent-text: var(--color-accent);
+  --color-on-accent: #121517;
+  --color-danger: #ee7b6d;
+  --color-temp-warm: #ffb46b;
+  --color-temp-25: #ffcb93;
+  --color-temp-neutral: #ffe2bf;
+  --color-temp-75: #e6e8f4;
+  --color-temp-cool: #cfe3ff;
+
+  /* No font files yet (decision deferred to #39): system fallbacks follow. */
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-mono:
+    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    monospace;
+
+  --text-caption: 13px;
+  --text-body: 15px;
+  --text-title: 18px;
+  --text-headline: 30px;
+  --text-display: 64px;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+
+  --radius-sm: 6px;
+  --radius-lg: 20px;
+  --radius-pill: 9999px;
+}
+
+/* Aliases of the temperature steps: they always follow warm/neutral/cool. */
+@theme inline {
+  --color-temp-0: var(--color-temp-warm);
+  --color-temp-50: var(--color-temp-neutral);
+  --color-temp-100: var(--color-temp-cool);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  :root.light {
+    color-scheme: light;
+    --color-background: #f3f2ee;
+    --color-surface: #fcfbf9;
+    --color-border: #d3d7d1;
+    --color-foreground: #15191b;
+    --color-muted: #5a6460;
+    --color-accent: #b8721f;
+    --color-accent-text: #8f5512;
+    --color-on-accent: #15191b;
+    --color-danger: #b4473a;
+    --color-temp-warm: #f0a055;
+    --color-temp-25: #f2b97f;
+    --color-temp-neutral: #ebcda6;
+    --color-temp-75: #c9d3ec;
+    --color-temp-cool: #a3c2ee;
+  }
+
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+  }
+}

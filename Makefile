@@ -2,6 +2,8 @@
 
 check:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+	cd frontend && npm run lint && npm run typecheck && npm test -- --run && npm run build
 
 fmt:
 	cd backend && uv run ruff check --fix . && uv run ruff format .
+	cd frontend && npm run format
