@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -20,6 +21,7 @@ from smarthouse.drivers import Driver
 from smarthouse.drivers.resilient import DEFAULT_TIMEOUT, ResilientDriver
 from smarthouse.events import DEFAULT_KEEPALIVE_SECONDS, DEFAULT_MAX_QUEUE, EventBus
 from smarthouse.onboarding import CLOUD_TIMEOUT_SECONDS, CloudClient, CloudImportRunner
+from smarthouse.spa import install_spa
 from smarthouse.state import StateStore
 from smarthouse.state.commands import CommandService
 from smarthouse.state.reconnect import DEFAULT_TICK, Reconnector, Sleep
@@ -39,6 +41,7 @@ def create_app(
     cloud_client: CloudClient | None = None,
     cloud_timeout: float = CLOUD_TIMEOUT_SECONDS,
     lifecycle: AbstractAsyncContextManager[object] | None = None,
+    frontend_dist: Path | None = None,
 ) -> FastAPI:
     """Build the API.
 
@@ -77,6 +80,11 @@ def create_app(
     single-use context manager is fine. Lamps that `load()` cannot reach yet (for
     example before the first LAN scan finds them) start offline and the
     reconnector brings them back.
+
+    SPA (PRD 01, section 2): with `frontend_dist`, the Vite build in that directory
+    is served for paths outside `/api` (files, plus `index.html` for client-side
+    routes; see `smarthouse.spa`). Without it, or while the directory has no
+    `index.html`, only the API is served and other paths answer the default 404.
     """
     resilient = ResilientDriver(driver, timeout=driver_timeout)
     state_store = StateStore(resilient, known_devices)
@@ -127,4 +135,6 @@ def create_app(
     app.include_router(events_router, prefix="/api")
     app.include_router(onboarding_router, prefix="/api")
     app.include_router(devices_router, prefix="/api")
+    if frontend_dist is not None:
+        install_spa(app, frontend_dist)
     return app
