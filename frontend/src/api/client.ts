@@ -1,6 +1,7 @@
 // Typed client for the backend API under /api (PRD 01 section 6, ADR-11).
 // Every failure is an `ApiError` subclass; see ./errors. Every call gives up after
-// REQUEST_TIMEOUT_MS (TimeoutError) and aborts its fetch; EventSource is not involved.
+// REQUEST_TIMEOUT_MS (TimeoutError) and aborts its fetch; only the cloud import
+// waits IMPORT_TIMEOUT_MS. EventSource is not involved.
 
 import {
   ApiError,
@@ -14,6 +15,8 @@ import {
   UpstreamError,
 } from './errors'
 import type {
+  CloudImportRequest,
+  CloudImportResult,
   ConfigReport,
   ConfigText,
   Lamp,
@@ -27,6 +30,9 @@ import type {
 const BASE = '/api'
 
 export const REQUEST_TIMEOUT_MS = 10_000
+
+/** The backend gives the Tuya Cloud up to 20 s; this leaves room for the rest. */
+export const IMPORT_TIMEOUT_MS = 30_000
 
 const DETAIL_ERRORS: Record<number, typeof ApiError> = {
   404: NotFoundError,
@@ -88,7 +94,12 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
 
 // A plain timer (not AbortSignal.timeout) so fake timers drive it in tests. The
 // race settles even if fetch ignores the signal; the timer covers the body too.
-async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+async function request<T>(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   const controller = new AbortController()
   const init: RequestInit = { method, signal: controller.signal }
   if (body !== undefined) {
@@ -98,9 +109,9 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new TimeoutError(REQUEST_TIMEOUT_MS))
+      reject(new TimeoutError(timeoutMs))
       controller.abort()
-    }, REQUEST_TIMEOUT_MS)
+    }, timeoutMs)
   })
   try {
     return await Promise.race([send<T>(path, init), timeout])
@@ -141,4 +152,12 @@ export function putConfig(text: string): Promise<ConfigReport> {
 /** Rejects with `UnavailableError` (503) when the backend has no device store (fake mode). */
 export function getOnboardingStatus(): Promise<OnboardingStatus> {
   return request<OnboardingStatus>('/onboarding/status')
+}
+
+/**
+ * Lists the Tuya Cloud account once and stores its lights. The credentials go
+ * only in this request body; the caller must not keep them anywhere else.
+ */
+export function importFromCloud(credentials: CloudImportRequest): Promise<CloudImportResult> {
+  return request<CloudImportResult>('/onboarding/import', 'POST', credentials, IMPORT_TIMEOUT_MS)
 }

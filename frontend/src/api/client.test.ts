@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  IMPORT_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
   getConfig,
+  importFromCloud,
   getOnboardingStatus,
   getState,
   putConfig,
@@ -20,7 +22,15 @@ import {
   UnavailableError,
   UpstreamError,
 } from './errors'
-import type { ConfigReport, Lamp, OnboardingStatus, RoomCommandResult, State } from './types'
+import type {
+  CloudImportRequest,
+  CloudImportResult,
+  ConfigReport,
+  Lamp,
+  OnboardingStatus,
+  RoomCommandResult,
+  State,
+} from './types'
 import { hang } from '../test/hang'
 
 const lamp: Lamp = {
@@ -150,6 +160,18 @@ describe('onboarding', () => {
     expect(error).toBeInstanceOf(UnavailableError)
     expect((error as UnavailableError).detail).toBe('device store unavailable')
   })
+
+  it('importFromCloud POSTs exactly {access_id, secret, region} as JSON', async () => {
+    const result: CloudImportResult = { imported: [], skipped: [], initial_config: 'skipped' }
+    const body: CloudImportRequest = { access_id: 'id-1', secret: 's3cret', region: 'eu' }
+    fetchMock.mockResolvedValue(json(200, result))
+    await expect(importFromCloud(body)).resolves.toEqual(result)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/onboarding/import')
+    expect(init?.method).toBe('POST')
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(init?.body).toBe('{"access_id":"id-1","secret":"s3cret","region":"eu"}')
+  })
 })
 
 describe('errors', () => {
@@ -240,6 +262,7 @@ describe('timeout', () => {
     ['getConfig', () => getConfig()],
     ['validateConfig', () => validateConfig('rooms: []')],
     ['putConfig', () => putConfig('rooms: []')],
+    ['getOnboardingStatus', () => getOnboardingStatus()],
   ]
 
   beforeEach(() => {
@@ -313,6 +336,45 @@ describe('timeout', () => {
     await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
     expect(await outcome).toBeInstanceOf(TimeoutError)
     expect(lastCall().init?.signal?.aborted).toBe(true)
+  })
+
+  describe('the cloud import', () => {
+    const importOnce = () =>
+      importFromCloud({ access_id: 'id-1', secret: 's3cret', region: 'eu' }).catch(
+        (e: unknown) => e,
+      )
+
+    it('is 30 s (the backend gives the cloud up to 20 s)', () => {
+      expect(IMPORT_TIMEOUT_MS).toBe(30_000)
+    })
+
+    it('does not time out at 10 s nor before 29 999 ms', async () => {
+      let settled = false
+      fetchMock.mockImplementation((_input, init) => hang(init))
+      void importOnce().then(() => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(IMPORT_TIMEOUT_MS - 1)
+      expect(settled).toBe(false)
+      expect(lastCall().init?.signal?.aborted).toBe(false)
+    })
+
+    it('rejects with a TimeoutError of 30 000 ms at 30 s and aborts the fetch', async () => {
+      fetchMock.mockImplementation((_input, init) => hang(init))
+      const outcome = importOnce()
+      await vi.advanceTimersByTimeAsync(IMPORT_TIMEOUT_MS)
+      const error = await outcome
+      expect(error).toBeInstanceOf(TimeoutError)
+      expect((error as TimeoutError).ms).toBe(IMPORT_TIMEOUT_MS)
+      expect(lastCall().init?.signal?.aborted).toBe(true)
+    })
+  })
+
+  it('other calls keep the 10 s TimeoutError', async () => {
+    fetchMock.mockImplementation((_input, init) => hang(init))
+    const outcome = getOnboardingStatus().catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+    expect(((await outcome) as TimeoutError).ms).toBe(REQUEST_TIMEOUT_MS)
   })
 
   it('a failed fetch before the timeout stays a NetworkError', async () => {

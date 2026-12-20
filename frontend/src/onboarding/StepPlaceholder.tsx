@@ -1,5 +1,5 @@
-// Stand-in for the Tuya Cloud and manual steps until their forms land
-// (issue #44, slices 2 and 3): the step title and a way back to welcome.
+// Stand-in for the manual step until its form lands
+// (issue #44, slice 3): the step title and a way back to welcome.
 
 import { ChevronLeft } from 'lucide-react'
 import { OnboardingLayout } from './OnboardingLayout'
