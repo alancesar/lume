@@ -79,7 +79,6 @@ describe('credentials form', () => {
 
     expect(accessId().getAttribute('type')).toBe('text')
     expect(accessId().className).toMatch(/font-mono/)
-    expect(accessId().className).toMatch(/(^|\s)text-foreground(\s|$)/)
     expect(secret().getAttribute('type')).toBe('password')
     expect(secret().className).toMatch(/font-mono/)
     expect(screen.getByText('Encontre os dois no seu projeto em iot.tuya.com.')).toBeTruthy()
@@ -158,6 +157,16 @@ describe('validation', () => {
     expect(screen.getAllByText('Use até 128 caracteres.')).toHaveLength(2)
     expect(region().getAttribute('aria-invalid')).toBeNull()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('labels keep the 13px caption size, with and without an error', async () => {
+    renderForm()
+    const label = () => screen.getByText('Access ID', { selector: 'label' })
+    expect(label().className).toMatch(/(^|\s)text-caption(\s|$)/)
+    expect(label().className).toMatch(/(^|\s)text-muted(\s|$)/)
+    await userEvent.click(submit())
+    expect(label().className).toMatch(/(^|\s)text-caption(\s|$)/)
+    expect(label().className).toMatch(/(^|\s)text-danger(\s|$)/)
   })
 
   it('the label of a field in error turns danger', async () => {

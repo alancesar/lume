@@ -31,8 +31,8 @@ export interface ControlOptions {
   empty?: boolean
 }
 
-// clsx, not cn: tailwind-merge takes the custom `text-body` size for a color
-// and would drop the text color.
+// clsx, not cn, wherever a text size meets a text color: tailwind-merge takes
+// the custom sizes (`text-body`, `text-caption`) for colors and drops one.
 export function fieldControl(
   error?: string | null,
   { mono = false, empty = false }: ControlOptions = {},
@@ -51,7 +51,7 @@ export function Field({ id, label, error, hint, disabled = false, children }: Fi
     <div className={cn('flex flex-col gap-2', disabled && 'opacity-50')}>
       <label
         htmlFor={id}
-        className={cn('text-caption font-medium', error ? 'text-danger' : 'text-muted')}
+        className={clsx('text-caption font-medium', error ? 'text-danger' : 'text-muted')}
       >
         {label}
       </label>
