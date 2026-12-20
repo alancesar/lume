@@ -47,6 +47,10 @@ Estado em 2026-12-20: Etapa 1 (design) aprovada. Etapas 2.1 (fundação), 2.2 (c
   - #48: recarregar só as lâmpadas novas depois de um cadastro.
   - #49: erros passageiros da Tuya respondem 502.
   - #51: gravar o IP e a versão descobertos ("sem desfazer"); importar ou cadastrar uma lâmpada deve disparar uma varredura.
+  - #56: erro de chave mestra nas rotas de dispositivos responde 500; mapear para 503.
+  - #57: uma chamada à nuvem que nunca volta deixa a importação em 503 até reiniciar.
+  - #58: `DELETE /api/devices/{id}` para remover um cadastro errado ("sem desfazer").
+  - #59: corrigir no PRD §6 a escala Tuya (tipo A/C 25–255, tipo B 10–1000).
 - O `ConfigStore` e o `StateStore` assumem um processo só: um worker do uvicorn e uma instância por app.
 - Sem replay no SSE: o cliente rebusca `GET /api/state` ao (re)conectar.
 - Custos conhecidos:
@@ -123,8 +127,14 @@ React, Vite e shadcn, fiel ao design aprovado, consumindo a API do backend em `-
 
 ## Etapa 4: Integração e entrega da v1
 - [ ] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
+  - Conferir o timeout de 0,4 s por leitura (inclusive com lâmpada que responde aos poucos), a tabela de Kelvin (2700–6500 K) e os valores de brilho dos tipos A/C.
+  - Conferir cor em lâmpada tipo C (hoje 502) e os modos cena/música (aparecem como branco); decidir se o front precisa saber o tipo da lâmpada.
+  - Confirmar que as lâmpadas começam offline e voltam depois da primeira varredura.
 - [ ] Unit do `systemd` e instruções de instalação
+  - `data/` é relativo ao diretório de trabalho: definir `WorkingDirectory` ou `SMARTHOUSE_DATA_DIR` absoluto, senão o app cria outro banco e outra chave mestra.
+  - Um banco corrompido ou o `data/` sem permissão ainda mostram traceback na inicialização; trocar por uma mensagem de uma linha, como o erro de chave mestra.
 - [ ] README do projeto
+  - Backup de `data/master.key` junto com `data/smarthouse.db`: sem a chave, as `local_key` ficam irrecuperáveis. Recuperação: apagar o banco e reimportar pela Tuya Cloud.
 
 ## Fora da v1
 - **v2:** autenticação OIDC com o Pocket ID
