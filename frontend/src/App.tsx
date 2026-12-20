@@ -4,8 +4,12 @@ import { AppToaster } from './components/ui/toast'
 import { ConfigScreen } from './config/ConfigScreen'
 import { useConfigEditor } from './config/useConfigEditor'
 import { useViewNavigation, type View } from './config/useViewNavigation'
-import { ConfigButton } from './home/ConfigButton'
+import { HomeError } from './home/HomeError'
+import { homeErrorKind, isTransient } from './home/errorKind'
 import { HomeScreen } from './home/HomeScreen'
+import { HomeSkeleton } from './home/HomeSkeleton'
+import { useAutoRetry } from './home/useAutoRetry'
+import { useConnectionStatus } from './home/useConnectionStatus'
 import { useHomeState } from './home/useHomeState'
 import { useLampNavigation } from './home/useLampNavigation'
 import { useRoomCommand } from './home/useRoomCommand'
@@ -49,12 +53,25 @@ export default function App({ now = systemClock }: AppProps) {
     [home.rooms, lampCommand.overlays],
   )
   const selected = rooms && findLamp(rooms, navigation.selectedId)
-  // A lamp gone from the loaded state (e.g. after a config reload) is forgotten,
-  // history entry included, so the next open pushes and it never reopens alone.
+  // The Home error screen shows only without rooms (a 404/422 drops them; a
+  // network/5xx/timeout failure keeps the rooms and the banner tells).
+  const errorKind = !rooms && home.error ? homeErrorKind(home.error) : null
+  useAutoRetry(
+    errorKind !== null && isTransient(errorKind),
+    () => void home.refetch(),
+    home.isRefetching,
+  )
+  const connection = useConnectionStatus(home.connected, home.opened)
+  // A lamp gone from the loaded state (e.g. after a config reload, or with the
+  // config itself gone: 404/422) is forgotten, history entry included, so the
+  // next open pushes and it never reopens alone.
   // Only on Home: forgetting rewrites the current history entry, which is the
   // editor's while it is open; back on Home the lamp entry is current again.
+  const configGone = errorKind === 'missing' || errorKind === 'invalid'
   const gone =
-    views.view === 'home' && rooms !== null && navigation.selectedId !== null && !selected
+    views.view === 'home' &&
+    navigation.selectedId !== null &&
+    (rooms !== null ? !selected : configGone)
   const { forget } = navigation
   useEffect(() => {
     if (gone) forget()
@@ -72,11 +89,15 @@ export default function App({ now = systemClock }: AppProps) {
     )
 
   const navigate = (view: View) => (view === 'config' ? views.openConfig() : views.closeConfig())
+  // Same "down" signal as the banner; a blip under 2 s keeps the summary.
+  const reconnecting = connection === 'reconnecting'
+  const status = rooms && home.opened && !reconnecting ? connectionSummary(rooms) : null
   const topBar = (active: View) => (
     <TopBar
       active={active}
       onNavigate={navigate}
-      status={home.connected && rooms ? connectionSummary(rooms) : null}
+      status={status}
+      reconnecting={reconnecting}
       className="flex"
     />
   )
@@ -95,7 +116,8 @@ export default function App({ now = systemClock }: AppProps) {
       <HomeScreen
         rooms={rooms}
         today={now()}
-        connected={home.connected}
+        status={status}
+        connection={connection}
         pendingRooms={roomCommand.pending}
         selectedLampId={selected ? selected.lamp.id : null}
         onToggleRoom={roomCommand.send}
@@ -105,23 +127,25 @@ export default function App({ now = systemClock }: AppProps) {
       />
     )
   } else if (home.error) {
-    // TODO(#42): minimal placeholder until the designed error screens. The way to
-    // the editor stays, since a missing or broken config is what fails here.
     content = (
-      <div className="min-h-dvh bg-background">
-        {desktop && topBar('home')}
-        <main className="flex items-start justify-between gap-3 p-6">
-          <p role="alert" className="text-body text-muted">
-            Não foi possível carregar a casa.
-          </p>
-          {!desktop && <ConfigButton onClick={views.openConfig} />}
-        </main>
-      </div>
+      <HomeError
+        error={home.error}
+        today={now()}
+        onRetry={home.refetch}
+        onOpenConfig={views.openConfig}
+        topBar={desktop && topBar('home')}
+      />
     )
   } else if (navigation.selectedId !== null && !desktop) {
     content = <LampControlSkeleton onBack={navigation.close} />
   } else {
-    content = <main aria-busy="true" className="min-h-dvh" />
+    content = (
+      <HomeSkeleton
+        topBar={
+          desktop && <TopBar active="home" onNavigate={navigate} status={null} className="flex" />
+        }
+      />
+    )
   }
 
   return (

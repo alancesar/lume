@@ -4,7 +4,7 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { sendRoomCommand } from '@/api/client'
-import { ConflictError } from '@/api/errors'
+import { ConflictError, NetworkError } from '@/api/errors'
 import type { Room, RoomCommandResult } from '@/api/types'
 import { showErrorToast } from '@/components/ui/toast'
 import type { RequestTicket } from './useHomeState'
@@ -69,8 +69,12 @@ export function useRoomCommand({
               showErrorToast({ title: `${room.name} está offline` })
             }
           } else {
+            // Timeouts and 5xx: the backend got it (or may have); network: it never did.
             showErrorToast({
-              title: `${room.name} não respondeu`,
+              title:
+                error instanceof NetworkError
+                  ? 'Sem conexão com o Smarthouse'
+                  : `${room.name} não respondeu`,
               message: 'Nenhuma lâmpada mudou de estado.',
               action: retry,
             })

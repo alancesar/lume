@@ -1,21 +1,26 @@
 // Home (Paper: Mobile 390 and Desktop 1440). Mobile stacks the header and the
 // rooms; from `lg` up there is a 72px top bar and a 600px room column next to
-// the 520px lamp panel, 72px apart.
+// the 520px lamp panel, 72px apart. While the stream is down the header ends
+// with the connection banner.
 
 import type { ReactNode } from 'react'
 import type { Room } from '@/api/types'
-import { formatHeaderDate } from '@/lib/date'
-import { connectionSummary, homeSummary } from '@/lib/summary'
-import { ConfigButton } from './ConfigButton'
+import { homeSummary } from '@/lib/summary'
+import { ConnectionBanner } from './ConnectionBanner'
 import { EmptyPanel } from './EmptyPanel'
+import { HomeHeader } from './HomeHeader'
+import { HomeLayout } from './HomeLayout'
 import { RoomSection } from './RoomSection'
 import { TopBar } from './TopBar'
+import type { ConnectionStatus } from './useConnectionStatus'
 
 export interface HomeScreenProps {
   rooms: Room[]
   today: Date
-  /** The SSE stream is open; the reconnecting look is #42. */
-  connected: boolean
+  /** The desktop top-bar summary; null hides it. */
+  status: string | null
+  /** The shared "stream down" signal (banner and top-bar ring). */
+  connection: ConnectionStatus
   pendingRooms: ReadonlySet<string>
   selectedLampId: string | null
   onToggleRoom: (room: Room, power: boolean) => void
@@ -29,7 +34,8 @@ export interface HomeScreenProps {
 export function HomeScreen({
   rooms,
   today,
-  connected,
+  status,
+  connection,
   pendingRooms,
   selectedLampId,
   onToggleRoom,
@@ -38,40 +44,38 @@ export function HomeScreen({
   panel = null,
 }: HomeScreenProps) {
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <TopBar
-        active="home"
-        onNavigate={(view) => {
-          if (view === 'config') onOpenConfig()
-        }}
-        status={connected ? connectionSummary(rooms) : null}
-        className="hidden lg:flex"
-      />
-      <div className="lg:flex lg:justify-center lg:gap-[72px] lg:px-12 lg:pt-12 lg:pb-[120px]">
-        <main className="lg:w-[600px] lg:shrink-0">
-          <header className="relative flex flex-col gap-1.5 px-6 pt-6 pb-5 lg:pt-0">
-            <ConfigButton onClick={onOpenConfig} className="absolute top-4 right-6 lg:hidden" />
-            <p className="text-caption leading-4 font-medium tracking-[0.02em] text-muted">
-              {formatHeaderDate(today)}
-            </p>
-            <h1 className="text-headline leading-9 font-bold tracking-[-0.02em] text-foreground">
-              Casa
-            </h1>
-            <p className="text-body leading-[18px] text-muted">{homeSummary(rooms)}</p>
-          </header>
-          {rooms.map((room) => (
-            <RoomSection
-              key={room.id}
-              room={room}
-              busy={pendingRooms.has(room.id)}
-              selectedLampId={selectedLampId}
-              onToggle={onToggleRoom}
-              onSelectLamp={onSelectLamp}
-            />
-          ))}
-        </main>
-        <aside className="hidden lg:block lg:shrink-0">{panel ?? <EmptyPanel />}</aside>
-      </div>
-    </div>
+    <HomeLayout
+      topBar={
+        <TopBar
+          active="home"
+          onNavigate={(view) => {
+            if (view === 'config') onOpenConfig()
+          }}
+          status={status}
+          reconnecting={connection === 'reconnecting'}
+          className="hidden lg:flex"
+        />
+      }
+      panel={panel ?? <EmptyPanel />}
+    >
+      <HomeHeader today={today} onOpenConfig={onOpenConfig}>
+        <p className="text-body leading-[18px] text-muted">{homeSummary(rooms)}</p>
+        {connection !== 'idle' && (
+          <div className="pt-[14px]">
+            <ConnectionBanner status={connection} />
+          </div>
+        )}
+      </HomeHeader>
+      {rooms.map((room) => (
+        <RoomSection
+          key={room.id}
+          room={room}
+          busy={pendingRooms.has(room.id)}
+          selectedLampId={selectedLampId}
+          onToggle={onToggleRoom}
+          onSelectLamp={onSelectLamp}
+        />
+      ))}
+    </HomeLayout>
   )
 }

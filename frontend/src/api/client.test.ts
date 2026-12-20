@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  REQUEST_TIMEOUT_MS,
   getConfig,
   getState,
   putConfig,
@@ -14,10 +15,12 @@ import {
   NetworkError,
   NotFoundError,
   PayloadTooLargeError,
+  TimeoutError,
   UnavailableError,
   UpstreamError,
 } from './errors'
 import type { ConfigReport, Lamp, RoomCommandResult, State } from './types'
+import { hang } from '../test/hang'
 
 const lamp: Lamp = {
   id: 'ceiling',
@@ -207,5 +210,77 @@ describe('errors', () => {
   it('a 200 whose body is not JSON is an ApiError', async () => {
     fetchMock.mockResolvedValue(new Response('not json', { status: 200 }))
     await expect(getState()).rejects.toBeInstanceOf(ApiError)
+  })
+})
+
+describe('timeout', () => {
+  const calls: [string, () => Promise<unknown>][] = [
+    ['getState', () => getState()],
+    ['sendLampCommand', () => sendLampCommand('ceiling', { power: true })],
+    ['sendRoomCommand', () => sendRoomCommand('living', true)],
+    ['getConfig', () => getConfig()],
+    ['validateConfig', () => validateConfig('rooms: []')],
+    ['putConfig', () => putConfig('rooms: []')],
+  ]
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('is 10 s', () => {
+    expect(REQUEST_TIMEOUT_MS).toBe(10_000)
+  })
+
+  it.each(calls)(
+    '%s rejects with a TimeoutError after 10 s and aborts the fetch',
+    async (_, call) => {
+      fetchMock.mockImplementation((_input, init) => hang(init))
+      const outcome = call().catch((e: unknown) => e)
+      await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+      const error = await outcome
+      expect(error).toBeInstanceOf(TimeoutError)
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).not.toBeInstanceOf(NetworkError)
+      expect((error as TimeoutError).status).toBeNull()
+      expect(lastCall().init?.signal?.aborted).toBe(true)
+    },
+  )
+
+  it('times out even when fetch ignores the abort signal', async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}))
+    const outcome = getState().catch((e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+    expect(await outcome).toBeInstanceOf(TimeoutError)
+  })
+
+  it('does not time out before 9 999 ms', async () => {
+    let settled = false
+    fetchMock.mockImplementation((_input, init) => hang(init))
+    void getState().catch(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1)
+    expect(settled).toBe(false)
+    expect(lastCall().init?.signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(settled).toBe(true)
+  })
+
+  it('clears the timer after a success (and after a failure)', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, state))
+    await expect(getState()).resolves.toEqual(state)
+    expect(vi.getTimerCount()).toBe(0)
+    fetchMock.mockResolvedValueOnce(json(500, { detail: 'boom' }))
+    await expect(getState()).rejects.toBeInstanceOf(ApiError)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(lastCall().init?.signal?.aborted).toBe(false)
+  })
+
+  it('a failed fetch before the timeout stays a NetworkError', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(getState()).rejects.toBeInstanceOf(NetworkError)
   })
 })

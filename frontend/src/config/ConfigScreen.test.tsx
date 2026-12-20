@@ -183,6 +183,18 @@ describe('loading the config', () => {
     expect(screen.queryByText(/Sem conexão/)).toBeNull()
   })
 
+  it('a timeout (10 s) says the Smarthouse did not answer, like a 5xx', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    getConfig = () => new Promise<Response>(() => {})
+    renderScreen()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(await screen.findByText('Não foi possível abrir a configuração')).toBeTruthy()
+    expect(screen.getByText('O Smarthouse não respondeu. Tente de novo.')).toBeTruthy()
+    expect(screen.queryByText(/Sem conexão/)).toBeNull()
+  })
+
   it('a 422 (file not UTF-8) says the file cannot be read, with the backend message', async () => {
     getConfig = () =>
       json(invalid({ path: [], message: 'file is not valid UTF-8', line: 1, column: 3 }), 422)
@@ -374,6 +386,24 @@ describe('editing and syncing', () => {
     put = () => json(ok())
     await user.click(within(card).getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByText('Configuração sincronizada')).toBeTruthy()
+  })
+})
+
+describe('sync timeout', () => {
+  it('a timeout (10 s) toasts like a 5xx and keeps the edits', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = renderScreen()
+    await loaded()
+    put = () => new Promise<Response>(() => {})
+    await user.type(editor(), '# x')
+    await user.click(syncButton())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    const card = await toastWith('Não foi possível salvar')
+    expect(within(card).getByText('Suas edições continuam aqui.')).toBeTruthy()
+    expect(screen.queryByText('Sem conexão com o Smarthouse')).toBeNull()
+    expect(editor().value).toBe(`${TEXT}# x`)
   })
 })
 

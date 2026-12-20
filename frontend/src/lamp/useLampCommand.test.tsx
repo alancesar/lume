@@ -280,6 +280,22 @@ describe('rollback and toasts', () => {
     expect(result.current.overlays.teto).toBeUndefined()
   })
 
+  it('timeout (10 s): the 502 copy "não respondeu", with retry, not "Sem conexão"', async () => {
+    const { result } = setup()
+    act(() => result.current.edit(teto, { brightness: 25 }))
+    await tick()
+    expect(sent).toHaveLength(1)
+    await tick(10_000)
+    expect(lastToast()).toMatchObject({
+      id: 'teto',
+      title: 'Teto não respondeu',
+      message: 'Voltou ao ajuste anterior.',
+      action: { label: 'Tentar de novo' },
+    })
+    expect(result.current.overlays.teto).toBeUndefined()
+    expect(tickets[0]!.done).toBe(true)
+  })
+
   it('retry resends the failed fields at once, optimistically', async () => {
     const { result } = setup()
     act(() => result.current.edit(teto, { brightness: 25, color_temp: 0 }))

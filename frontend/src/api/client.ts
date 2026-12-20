@@ -1,5 +1,6 @@
 // Typed client for the backend API under /api (PRD 01 section 6, ADR-11).
-// Every failure is an `ApiError` subclass; see ./errors.
+// Every failure is an `ApiError` subclass; see ./errors. Every call gives up after
+// REQUEST_TIMEOUT_MS (TimeoutError) and aborts its fetch; EventSource is not involved.
 
 import {
   ApiError,
@@ -8,6 +9,7 @@ import {
   NetworkError,
   NotFoundError,
   PayloadTooLargeError,
+  TimeoutError,
   UnavailableError,
   UpstreamError,
 } from './errors'
@@ -22,6 +24,8 @@ import type {
 } from './types'
 
 const BASE = '/api'
+
+export const REQUEST_TIMEOUT_MS = 10_000
 
 const DETAIL_ERRORS: Record<number, typeof ApiError> = {
   404: NotFoundError,
@@ -66,12 +70,7 @@ async function toError(response: Response): Promise<ApiError> {
   return new ErrorType(message, status, detail)
 }
 
-async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const init: RequestInit = { method }
-  if (body !== undefined) {
-    init.headers = { 'Content-Type': 'application/json' }
-    init.body = JSON.stringify(body)
-  }
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response
   try {
     response = await fetch(BASE + path, init)
@@ -83,6 +82,29 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     return (await response.json()) as T
   } catch (cause) {
     throw new ApiError('invalid JSON in response', response.status, null, { cause })
+  }
+}
+
+// A plain timer (not AbortSignal.timeout) so fake timers drive it in tests. The
+// race settles even if fetch ignores the signal; the timer covers the body too.
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const controller = new AbortController()
+  const init: RequestInit = { method, signal: controller.signal }
+  if (body !== undefined) {
+    init.headers = { 'Content-Type': 'application/json' }
+    init.body = JSON.stringify(body)
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new TimeoutError(REQUEST_TIMEOUT_MS))
+      controller.abort()
+    }, REQUEST_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([send<T>(path, init), timeout])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
