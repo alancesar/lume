@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1118,72 +1118,79 @@ describe('Home error screens', () => {
   })
 })
 
+/** Pure fake timers: lets pending fetches and their renders settle without moving the clock. */
+async function settle() {
+  for (let i = 0; i < 5; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+}
+
+const advanceBy = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
 describe('Home auto-retry', () => {
-  it('network/server screen: refetches every 10 s until it recovers, then stops', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    stateReply = () => json({ detail: 'boom' }, 503)
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  async function renderFailed(reply: Reply) {
+    stateReply = reply
     render(<App now={() => NOW} />)
-    await screen.findByRole('heading', { name: 'Não foi possível carregar a casa' })
+    await settle()
+  }
+
+  it('network/server screen: refetches every 10 s until it recovers, then stops', async () => {
+    await renderFailed(() => json({ detail: 'boom' }, 503))
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
     const before = stateCalls()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000)
-    })
+    await advanceBy(9_999)
+    expect(stateCalls()).toBe(before)
+    await advanceBy(1)
     expect(stateCalls()).toBe(before + 1)
+    await settle()
     stateReply = null
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000)
-    })
-    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+    await advanceBy(10_000)
+    await settle()
+    expect(screen.getByRole('region', { name: 'Sala' })).toBeTruthy()
     const recovered = stateCalls()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
+    await advanceBy(30_000)
     expect(stateCalls()).toBe(recovered)
   })
 
   it('skips a tick while a refetch is still in flight', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
-    render(<App now={() => NOW} />)
-    await screen.findByRole('heading', { name: 'Não foi possível carregar a casa' })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000)
-    })
+    await renderFailed(() => Promise.reject(new TypeError('Failed to fetch')))
+    await advanceBy(5_000)
     const { reply, release } = deferred()
     stateReply = reply
-    act(() => sourceOf().emit('resync', {})) // in flight from 5 s to (at most) 15 s
+    act(() => sourceOf().emit('resync', {})) // in flight from 5 s (times out at 15 s)
     const before = stateCalls()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6_000) // the 10 s tick
-    })
+    await advanceBy(5_000) // the 10 s tick
     expect(stateCalls()).toBe(before)
     await act(async () => release(json(state)))
-    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+    await settle()
+    expect(screen.getByRole('region', { name: 'Sala' })).toBeTruthy()
   })
 
   it('404 and 422 screens do not poll', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    stateReply = () => json({ detail: 'config not found' }, 404)
-    render(<App now={() => NOW} />)
-    await screen.findByRole('heading', { name: 'Ainda não há configuração' })
+    await renderFailed(() => json({ detail: 'config not found' }, 404))
+    expect(screen.getByRole('heading', { name: 'Ainda não há configuração' })).toBeTruthy()
     const before = stateCalls()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
+    await advanceBy(30_000)
     expect(stateCalls()).toBe(before)
   })
 
   it('stops on unmount', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
-    const view = render(<App now={() => NOW} />)
-    await screen.findByRole('heading', { name: 'Não foi possível carregar a casa' })
-    view.unmount()
+    await renderFailed(() => Promise.reject(new TypeError('Failed to fetch')))
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
+    cleanup()
     const before = stateCalls()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000)
-    })
+    await advanceBy(30_000)
     expect(stateCalls()).toBe(before)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 
@@ -1262,79 +1269,81 @@ describe('Home error precedence and recovery', () => {
 })
 
 describe('connection banner', () => {
+  // Real timers until Home is up, then pure fake timers: exact boundaries.
   async function renderLive() {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
     render(<App now={() => NOW} />)
     await screen.findByRole('heading', { name: 'Casa' })
+    vi.useFakeTimers()
+  }
+  async function open() {
+    act(() => sourceOf().open())
+    await settle()
   }
   const banner = () => screen.queryByText('Os estados podem estar desatualizados.')
-  const advance = (ms: number) =>
-    act(async () => {
-      await vi.advanceTimersByTimeAsync(ms)
-    })
+  const bannerEl = () =>
+    screen
+      .getByText('Os estados podem estar desatualizados.')
+      .closest('[role="status"]') as HTMLElement
 
   it('not before the stream ever opened', async () => {
     await renderLive()
     act(() => sourceOf().fail(true))
-    await advance(5000)
+    await advanceBy(5000)
     expect(screen.queryByText('Reconectando…')).toBeNull()
   })
 
   it('shows after 2 s down, says "Conectado de novo" for 2 s on reconnect, then hides', async () => {
     await renderLive()
-    act(() => sourceOf().open())
+    await open()
     act(() => sourceOf().fail(false))
-    await advance(1500)
+    await advanceBy(1999)
     expect(banner()).toBeNull()
-    await advance(500)
-    const status = screen
-      .getByText('Os estados podem estar desatualizados.')
-      .closest('[role="status"]') as HTMLElement
+    await advanceBy(1)
+    const status = bannerEl()
     expect(status.getAttribute('aria-live')).toBe('polite')
-    expect(within(status).getByText('Os estados podem estar desatualizados.')).toBeTruthy()
+    expect(within(status).getByText('Reconectando…')).toBeTruthy()
     // Placed in the Home header; the page stays usable.
     expect(status.closest('header')).toBeTruthy()
     expect(roomButton('Sala')).toBeTruthy()
-    act(() => sourceOf().open())
+    await open()
     expect(screen.getByText('Conectado de novo')).toBeTruthy()
     expect(banner()).toBeNull()
-    await advance(1500)
+    await advanceBy(1999)
     expect(screen.getByText('Conectado de novo')).toBeTruthy()
-    await advance(500)
+    await advanceBy(1)
     expect(screen.queryByText('Conectado de novo')).toBeNull()
   })
 
   it('a short blip is never shown', async () => {
     await renderLive()
-    act(() => sourceOf().open())
+    await open()
     act(() => sourceOf().fail(false))
-    await advance(1500)
-    act(() => sourceOf().open())
-    await advance(5000)
+    await advanceBy(1999)
+    expect(banner()).toBeNull()
+    await open()
+    expect(banner()).toBeNull()
+    expect(screen.queryByText('Conectado de novo')).toBeNull()
+    await advanceBy(5000)
     expect(screen.queryByText('Reconectando…')).toBeNull()
     expect(screen.queryByText('Conectado de novo')).toBeNull()
   })
 
   it('the spinner spins only without reduced motion', async () => {
     await renderLive()
-    act(() => sourceOf().open())
+    await open()
     act(() => sourceOf().fail(false))
-    await advance(2000)
-    const status = screen
-      .getByText('Os estados podem estar desatualizados.')
-      .closest('[role="status"]') as HTMLElement
-    const icon = status.querySelector('svg')!
+    await advanceBy(2000)
+    const icon = bannerEl().querySelector('svg')!
     expect(icon.getAttribute('class')).toMatch(/\banimate-spin\b/)
     expect(icon.getAttribute('class')).toMatch(/motion-reduce:animate-none/)
   })
 
   it('is not shown on the mobile lamp control', async () => {
     await renderLive()
-    act(() => sourceOf().open())
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    await user.click(lampRow('Teto'))
+    await open()
+    act(() => fireEvent.click(lampRow('Teto')))
     act(() => sourceOf().fail(false))
-    await advance(2000)
+    await advanceBy(2000)
     expect(screen.getByRole('heading', { name: 'Teto' })).toBeTruthy()
     expect(screen.queryByText('Reconectando…')).toBeNull()
   })
@@ -1342,21 +1351,19 @@ describe('connection banner', () => {
   it('desktop: the top bar shows the ring and "Reconectando…" in sync with the banner', async () => {
     desktop = true
     await renderLive()
-    act(() => sourceOf().open())
+    await open()
     const bar = topBarEl()
     expect(within(bar).getByText('Conectado · 3 de 6 online')).toBeTruthy()
     act(() => sourceOf().fail(false))
-    await advance(1500)
+    await advanceBy(1999)
     expect(within(bar).getByText('Conectado · 3 de 6 online')).toBeTruthy()
     expect(banner()).toBeNull()
-    await advance(500)
-    const text = within(bar).getByText('Reconectando…')
-    const dot = text.previousElementSibling as HTMLElement
+    await advanceBy(1)
+    const dot = within(bar).getByText('Reconectando…').previousElementSibling as HTMLElement
     expect(dot.className).toMatch(/border-muted/)
     expect(dot.className).not.toMatch(/bg-accent/)
     expect(banner()).toBeTruthy()
-    act(() => sourceOf().open())
-    await waitFor(() => expect(within(bar).getByText('Conectado · 3 de 6 online')).toBeTruthy())
+    await open()
     const solid = within(bar).getByText('Conectado · 3 de 6 online')
       .previousElementSibling as HTMLElement
     expect(solid.className).toMatch(/bg-accent/)
