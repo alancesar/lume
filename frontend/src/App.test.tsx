@@ -66,6 +66,8 @@ type Reply = () => Response | Promise<Response>
 
 let state: State
 let commandReplies: Reply[]
+let lampReplies: Reply[]
+let desktop: boolean
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
 
 function commandCalls(): { url: string; body: unknown }[] {
@@ -111,11 +113,25 @@ function lampRow(name: string): HTMLElement {
 beforeEach(() => {
   state = makeState()
   commandReplies = []
+  lampReplies = []
+  desktop = false
+  window.history.replaceState(null, '')
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(min-width: 1024px)' && desktop,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
   FakeEventSource.instances = []
   vi.stubGlobal('EventSource', FakeEventSource)
   fetchMock = vi.fn<typeof fetch>(async (input) => {
     const url = String(input)
     if (url === '/api/state') return json(state)
+    if (/^\/api\/lamps\/[^/]+\/command$/.test(url)) {
+      const reply = lampReplies.shift()
+      if (!reply) throw new Error(`unexpected command ${url}`)
+      return reply()
+    }
     if (/^\/api\/rooms\/[^/]+\/command$/.test(url)) {
       const reply = commandReplies.shift()
       if (!reply) throw new Error(`unexpected command ${url}`)
@@ -443,12 +459,201 @@ describe('desktop top bar', () => {
 })
 
 describe('lamp rows', () => {
-  it('select a lamp on tap, offline lamps included', async () => {
+  it('select a lamp on tap, offline lamps included (desktop)', async () => {
+    desktop = true
     const { user } = await renderHome()
     await user.click(lampRow('Canto'))
     expect(lampRow('Canto').getAttribute('aria-current')).toBe('true')
     await user.click(lampRow('Teto'))
     expect(lampRow('Teto').getAttribute('aria-current')).toBe('true')
     expect(lampRow('Canto').getAttribute('aria-current')).toBeNull()
+  })
+})
+
+function lampCalls(): { url: string; body: unknown }[] {
+  return commandCalls().filter((call) => call.url.startsWith('/api/lamps/'))
+}
+
+const sliderText = (name: string) =>
+  screen.getByRole('slider', { name }).getAttribute('aria-valuetext')
+
+describe('lamp control on mobile', () => {
+  it('opens full screen from a lamp row and goes back with Voltar', async () => {
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    expect(screen.getByRole('heading', { name: 'Teto' })).toBeTruthy()
+    expect(screen.getByText('Sala · online')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Casa' })).toBeNull()
+    expect(window.history.state).toMatchObject({ lamp: 'teto' })
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(window.history.state?.lamp ?? null).toBeNull()
+  })
+
+  it('closes on the browser back gesture (popstate)', async () => {
+    const { user } = await renderHome()
+    await user.click(lampRow('Abajur'))
+    act(() => window.history.back())
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+  })
+
+  it('opened from a reload, Voltar clears the selection without leaving the app', async () => {
+    window.history.replaceState({ lamp: 'teto' }, '')
+    const back = vi.spyOn(window.history, 'back')
+    render(<App now={() => NOW} />)
+    expect(await screen.findByRole('heading', { name: 'Teto' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(back).not.toHaveBeenCalled()
+    expect(window.history.state?.lamp ?? null).toBeNull()
+  })
+
+  it('shows the skeleton until the state loads', async () => {
+    window.history.replaceState({ lamp: 'teto' }, '')
+    let release: (response: Response) => void = () => {}
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve)))
+    render(<App now={() => NOW} />)
+    expect(screen.getByText('Lendo a lâmpada…')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Voltar' })).toBeTruthy()
+    await act(async () => release(json(state)))
+    expect(await screen.findByRole('heading', { name: 'Teto' })).toBeTruthy()
+  })
+
+  it('falls back to Home when the lamp is gone, clearing the selection and history', async () => {
+    window.history.replaceState({ lamp: 'gone' }, '')
+    render(<App now={() => NOW} />)
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    await waitFor(() => expect(window.history.state?.lamp ?? null).toBeNull())
+    // The id is forgotten: when it comes back the control does not reopen by itself.
+    state.rooms[0]!.lamps.push(lamp('gone', 'Voltou'))
+    act(() => sourceOf().emit('config.reloaded', { at: '2026-12-20T10:00:00Z' }))
+    await waitFor(() => expect(lampRow('Voltou')).toBeTruthy())
+    expect(screen.getByRole('heading', { name: 'Casa' })).toBeTruthy()
+  })
+
+  it('after a gone lamp, opening another pushes an entry (back gesture stays in the app)', async () => {
+    window.history.replaceState({ lamp: 'gone' }, '')
+    render(<App now={() => NOW} />)
+    await screen.findByRole('heading', { name: 'Casa' })
+    await waitFor(() => expect(window.history.state?.lamp ?? null).toBeNull())
+    const push = vi.spyOn(window.history, 'pushState')
+    const back = vi.spyOn(window.history, 'back')
+    await userEvent.click(lampRow('Teto'))
+    expect(push).toHaveBeenCalledWith({ lamp: 'teto' }, '')
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(back).toHaveBeenCalled()
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+  })
+})
+
+describe('lamp control on desktop', () => {
+  it('fills the right panel and marks the selected row', async () => {
+    desktop = true
+    const push = vi.spyOn(window.history, 'pushState')
+    const replace = vi.spyOn(window.history, 'replaceState')
+    const { user } = await renderHome()
+    expect(screen.getByText('Escolha uma lâmpada')).toBeTruthy()
+    await user.click(lampRow('Teto'))
+    expect(screen.getByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Teto' })).toBeTruthy()
+    expect(screen.queryByText('Escolha uma lâmpada')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
+    expect(lampRow('Teto').getAttribute('aria-current')).toBe('true')
+    await user.click(lampRow('Abajur'))
+    expect(screen.getByRole('heading', { name: 'Abajur' })).toBeTruthy()
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenLastCalledWith({ lamp: 'abajur' }, '')
+  })
+})
+
+describe('lamp commands end to end', () => {
+  it('sends the step after the debounce and keeps it optimistically', async () => {
+    lampReplies.push(() => json(lamp('teto', 'Teto', { power: true, brightness: 100 })))
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    screen.getByRole('slider', { name: 'Brilho' }).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(sliderText('Brilho')).toBe('Atividade')
+    await waitFor(() => expect(lampCalls()).toHaveLength(1))
+    expect(lampCalls()[0]).toEqual({ url: '/api/lamps/teto/command', body: { brightness: 100 } })
+    expect(sliderText('Brilho')).toBe('Atividade')
+  })
+
+  it('502: rolls back, toasts with retry', async () => {
+    lampReplies.push(() => json({ detail: 'lamp command failed' }, 502))
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    screen.getByRole('slider', { name: 'Brilho' }).focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(sliderText('Brilho')).toBe('Ambiente')
+    const toastEl = await screen.findByRole('status')
+    expect(within(toastEl).getByText('Teto não respondeu')).toBeTruthy()
+    expect(within(toastEl).getByText('Voltou ao ajuste anterior.')).toBeTruthy()
+    expect(sliderText('Brilho')).toBe('Leitura')
+    lampReplies.push(() => json(lamp('teto', 'Teto', { power: true, brightness: 50 })))
+    await user.click(within(toastEl).getByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(lampCalls()).toHaveLength(2))
+    expect(lampCalls()[1]!.body).toEqual({ brightness: 50 })
+  })
+
+  it('409: rolls back, refetches and shows the offline state', async () => {
+    lampReplies.push(() => {
+      state.rooms[0]!.lamps[0]!.online = false
+      return json({ detail: 'lamp offline' }, 409)
+    })
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    screen.getByRole('slider', { name: 'Brilho' }).focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(await screen.findByText('Teto ficou offline')).toBeTruthy()
+    expect(await screen.findByText('Lâmpada offline')).toBeTruthy()
+    expect(sliderText('Brilho')).toBe('Leitura')
+  })
+
+  it('an off lamp sends its edits and keeps the notice', async () => {
+    lampReplies.push(() => json(lamp('abajur', 'Abajur', { brightness: 75 })))
+    const { user } = await renderHome()
+    await user.click(lampRow('Abajur'))
+    expect(screen.getByText('Sala · apagada')).toBeTruthy()
+    screen.getByRole('slider', { name: 'Brilho' }).focus()
+    await user.keyboard('{ArrowRight}')
+    await waitFor(() => expect(lampCalls()).toHaveLength(1))
+    expect(lampCalls()[0]!.body).toEqual({ brightness: 75 })
+    expect(screen.getByText(/Eles são aplicados quando a lâmpada acender\./)).toBeTruthy()
+  })
+})
+
+describe('optimistic state vs SSE', () => {
+  it('pending edits win for their fields; SSE wins for the others and after settling', async () => {
+    let release: (response: Response) => void = () => {}
+    lampReplies.push(() => new Promise<Response>((resolve) => (release = resolve)))
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    screen.getByRole('slider', { name: 'Brilho' }).focus()
+    await user.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(lampCalls()).toHaveLength(1))
+    // Another client changes the lamp while our command is in flight.
+    act(() => {
+      sourceOf().emit(
+        'lamp.updated',
+        lamp('teto', 'Teto', { power: true, brightness: 100, color_temp: 0 }),
+      )
+    })
+    expect(sliderText('Brilho')).toBe('Ambiente')
+    expect(sliderText('Temperatura')).toBe('Quente')
+    // Our (older) response must not clobber the newer SSE patch.
+    await act(async () => release(json(lamp('teto', 'Teto', { power: true, brightness: 50 }))))
+    await waitFor(() => expect(sliderText('Brilho')).toBe('Atividade'))
+    expect(sliderText('Temperatura')).toBe('Quente')
+  })
+
+  it('the Home row shows the optimistic state too', async () => {
+    desktop = true
+    lampReplies.push(() => new Promise<Response>(() => {}))
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    screen.getByRole('slider', { name: 'Brilho' }).focus()
+    await user.keyboard('{End}')
+    expect(within(lampRow('Teto')).getByText('Atividade')).toBeTruthy()
   })
 })

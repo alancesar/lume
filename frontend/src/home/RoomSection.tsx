@@ -31,7 +31,7 @@ export function RoomSection({
           <p className="text-caption leading-4 text-muted">{roomSummary(room)}</p>
         </div>
         <PowerButton
-          roomName={room.name}
+          name={room.name}
           on={on}
           disabled={!isRoomCommandable(room)}
           busy={busy}

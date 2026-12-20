@@ -1,7 +1,8 @@
 // The Home data: GET /api/state, live-patched by the SSE stream (ADR-03).
 // Every (re)connect, config.reloaded and resync refetch the whole state.
 //
-// A response (GET /api/state, or the room of a room-command 200) can be older
+// A response (GET /api/state, the room of a room-command 200 or the lamp of a
+// lamp-command 200) can be older
 // than SSE patches that arrived while it was in flight: e.g. after a 502 the
 // backend resyncs the failed lamps and emits lamp.updated before the GET
 // answers. So patches received while any request is in flight are kept and
@@ -17,6 +18,8 @@ import { useEventStream } from '@/api/useEventStream'
 export interface RequestTicket {
   /** Apply the room returned by the request (room-command 200). */
   replaceRoom: (room: Room) => void
+  /** Apply the lamp returned by the request (lamp-command 200). */
+  replaceLamp: (lamp: Lamp) => void
   /** Call once the request settled, whatever the outcome. */
   done: () => void
 }
@@ -111,6 +114,13 @@ export function useHomeState(): HomeState {
         const [patched] = patches.replay([room], mark)
         if (!patched) return
         setRooms((current) => current && current.map((r) => (r.id === patched.id ? patched : r)))
+      },
+      replaceLamp: (lamp: Lamp) => {
+        // A one-lamp stand-in room, so only the patches for this lamp are replayed.
+        const [patched] = patches.replay([{ id: '', name: '', icon: null, lamps: [lamp] }], mark)
+        const next = patched?.lamps[0]
+        if (!next) return
+        setRooms((current) => current && mapLamps(current, next.id, () => next))
       },
       done: () => {
         if (settled) return

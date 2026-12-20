@@ -2,6 +2,7 @@
 // rooms; from `lg` up there is a 72px top bar and a 600px room column next to
 // the 520px lamp panel, 72px apart.
 
+import type { ReactNode } from 'react'
 import type { Room } from '@/api/types'
 import { formatHeaderDate } from '@/lib/date'
 import { connectionSummary, homeSummary } from '@/lib/summary'
@@ -17,6 +18,8 @@ export interface HomeScreenProps {
   selectedLampId: string | null
   onToggleRoom: (room: Room, power: boolean) => void
   onSelectLamp: (id: string) => void
+  /** Desktop right panel content (the lamp control); EmptyPanel when null. */
+  panel?: ReactNode
 }
 
 export function HomeScreen({
@@ -27,6 +30,7 @@ export function HomeScreen({
   selectedLampId,
   onToggleRoom,
   onSelectLamp,
+  panel = null,
 }: HomeScreenProps) {
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -75,9 +79,7 @@ export function HomeScreen({
             />
           ))}
         </main>
-        <aside className="hidden lg:block lg:shrink-0">
-          <EmptyPanel />
-        </aside>
+        <aside className="hidden lg:block lg:shrink-0">{panel ?? <EmptyPanel />}</aside>
       </div>
     </div>
   )
