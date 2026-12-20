@@ -11,7 +11,13 @@ from smarthouse.state import StateStore
 pytestmark = pytest.mark.anyio
 
 OFFLINE_DEFAULT = LampState(
-    power=False, brightness=100, color_temp=50, color=None, mode="white", online=False
+    power=False,
+    brightness=100,
+    color_temp=50,
+    color=None,
+    mode="white",
+    online=False,
+    supports_color=False,
 )
 
 
@@ -37,6 +43,23 @@ async def test_offline_lamp_is_loaded_as_offline_without_raising() -> None:
     await store.load()
     assert store.get("a").online is True
     assert store.get("b") == OFFLINE_DEFAULT
+
+
+async def test_never_read_offline_lamp_does_not_advertise_color() -> None:
+    _, store = make("b", offline=("b",))
+    await store.load()
+    assert store.get("b").supports_color is False
+
+
+async def test_read_lamp_marked_offline_keeps_supports_color() -> None:
+    driver, store = make("a")
+    await store.load()
+    assert store.get("a").supports_color is True
+    store.mark_offline("a")
+    assert (store.get("a").online, store.get("a").supports_color) == (False, True)
+    driver.set_online("a", False)
+    await store.load()  # a failed re-read keeps the last known capability
+    assert (store.get("a").online, store.get("a").supports_color) == (False, True)
 
 
 async def test_device_unknown_to_driver_is_loaded_as_offline() -> None:

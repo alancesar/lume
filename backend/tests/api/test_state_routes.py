@@ -82,6 +82,7 @@ def test_rooms_and_lamps_keep_yaml_order_and_shape(driver: FakeDriver, store: Co
         "color_temp": 50,
         "color": None,
         "mode": "white",
+        "supports_color": True,
     }
 
 
@@ -97,6 +98,32 @@ def test_off_lamp_exposes_desired_values(driver: FakeDriver, store: ConfigStore)
     assert lamps["floor"]["color_temp"] == 75
     assert lamps["bed"]["mode"] == "color"
     assert lamps["bed"]["color"] == {"h": 120, "s": 80}
+
+
+def test_lamp_without_color_reports_supports_color_false(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    driver.register("dev-c", supports_color=False)
+    store.path.write_text(YAML)
+    with make_client(driver, store, ["dev-a", "dev-b", "dev-c"]) as client:
+        lamps = lamps_by_id(client.get("/api/state").json())
+    assert lamps["bed"]["supports_color"] is False
+    assert lamps["bed"]["mode"] == "white" and lamps["bed"]["color"] is None
+    assert lamps["floor"]["supports_color"] is True
+
+
+def test_read_lamp_that_goes_offline_keeps_supports_color(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    driver.register("dev-c", supports_color=False)
+    store.path.write_text(YAML)
+    app = create_app(driver, store, known_devices=lambda: ["dev-a", "dev-b", "dev-c"])
+    with TestClient(app) as client:
+        app.state.state_store.mark_offline("dev-a")
+        app.state.state_store.mark_offline("dev-c")
+        lamps = lamps_by_id(client.get("/api/state").json())
+    assert (lamps["floor"]["online"], lamps["floor"]["supports_color"]) == (False, True)
+    assert (lamps["bed"]["online"], lamps["bed"]["supports_color"]) == (False, False)
 
 
 def test_offline_lamp_is_reported_offline(driver: FakeDriver, store: ConfigStore) -> None:
@@ -125,6 +152,7 @@ def test_yaml_lamp_unknown_to_store_is_offline_defaults(
         "color_temp": 50,
         "color": None,
         "mode": "white",
+        "supports_color": False,
     }
 
 

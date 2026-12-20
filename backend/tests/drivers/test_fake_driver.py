@@ -29,8 +29,34 @@ def test_fake_driver_satisfies_protocol(driver: FakeDriver) -> None:
 
 async def test_default_state(driver: FakeDriver) -> None:
     assert await driver.get_state(DEV) == LampState(
-        power=False, brightness=100, color_temp=50, color=None, mode="white", online=True
+        power=False,
+        brightness=100,
+        color_temp=50,
+        color=None,
+        mode="white",
+        online=True,
+        supports_color=True,
     )
+
+
+async def test_lamp_without_color_reports_it_and_rejects_color() -> None:
+    driver = FakeDriver()
+    driver.register(DEV, supports_color=False)
+    assert (await driver.get_state(DEV)).supports_color is False
+    on = await driver.apply(DEV, LampCommand(power=True))
+    assert on.supports_color is False
+    driver.sent.clear()
+    with pytest.raises(DriverError, match="does not support colour"):
+        await driver.apply(DEV, LampCommand(color=Color(120, 80)))
+    assert driver.sent == []
+    assert await driver.get_state(DEV) == on
+    white = await driver.apply(DEV, LampCommand(color_temp=75))
+    assert (white.mode, white.supports_color) == ("white", False)
+
+
+def test_lamp_state_defaults_to_no_color() -> None:
+    state = LampState(False, 100, 50, None, "white", online=True)
+    assert state.supports_color is False
 
 
 @pytest.mark.parametrize("step", [1, 25, 50, 75, 100])

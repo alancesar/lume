@@ -18,6 +18,8 @@ export interface Lamp {
   color_temp: number
   color: Color | null
   mode: Mode
+  /** False for lamps without color (show only White) and for lamps not read yet. */
+  supports_color: boolean
 }
 
 export interface Room {

@@ -32,6 +32,8 @@ class LampOut(BaseModel):
     color_temp: int
     color: ColorOut | None
     mode: Mode
+    # False also for a lamp never read since startup (capability unknown).
+    supports_color: bool
 
 
 class RoomOut(BaseModel):
@@ -64,6 +66,7 @@ def lamp_out(lamp: Lamp, state_store: StateStore) -> LampOut:
         color_temp=s.color_temp,
         color=color,
         mode=s.mode,
+        supports_color=s.supports_color,
     )
 
 

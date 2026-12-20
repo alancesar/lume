@@ -16,6 +16,7 @@ function lamp(id: string, name: string, patch: Partial<Lamp> = {}): Lamp {
     color_temp: 50,
     color: null,
     mode: 'white',
+    supports_color: true,
     ...patch,
   }
 }

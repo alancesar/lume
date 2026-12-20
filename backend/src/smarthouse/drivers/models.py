@@ -94,9 +94,18 @@ class LampCommand:
 
 @dataclass(frozen=True)
 class LampState:
+    """Normalized lamp state.
+
+    `supports_color` says whether the lamp can take a colour command. It defaults
+    to False so a driver that does not set it never advertises an unconfirmed
+    feature; every driver sets it explicitly. It is kept (via `replace`) while a
+    lamp is off or offline.
+    """
+
     power: bool
     brightness: int
     color_temp: int
     color: Color | None
     mode: Mode
     online: bool
+    supports_color: bool = False

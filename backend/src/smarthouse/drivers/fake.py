@@ -26,9 +26,16 @@ class FakeDriver:
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.connected: set[str] = set()
 
-    def register(self, device_id: str, *, online: bool = True) -> None:
+    def register(self, device_id: str, *, online: bool = True, supports_color: bool = True) -> None:
+        """Add (or reset) a lamp; `supports_color=False` behaves like a Tuya type C bulb."""
         self._states[device_id] = LampState(
-            power=False, brightness=100, color_temp=50, color=None, mode="white", online=online
+            power=False,
+            brightness=100,
+            color_temp=50,
+            color=None,
+            mode="white",
+            online=online,
+            supports_color=supports_color,
         )
 
     def device_ids(self) -> list[str]:
@@ -94,6 +101,8 @@ class FakeDriver:
         if remaining > 0:
             self._failures[device_id] = remaining - 1
             raise DriverError(f"injected failure for {device_id}")
+        if command.color is not None and not state.supports_color:
+            raise DriverError("lamp does not support colour")  # same as TinyTuyaDriver
 
         power = state.power
         if command.brightness == 0 or command.power is False:

@@ -16,7 +16,9 @@ Errors:
 - 502 ``{"detail": "lamp command failed"}``: any other driver failure (including
   a stored brightness that is not a step; drivers must normalize). Desired values
   are kept; the store is resynced with the lamp after the failure (best effort),
-  so a lamp that changed before failing is not left out of date.
+  so a lamp that changed before failing is not left out of date. A ``color``
+  command to a lamp with ``supports_color: false`` is also a 502 (the driver
+  rejects it) when the lamp is on or being turned on.
 - 503 when the app has no state store.
 """
 

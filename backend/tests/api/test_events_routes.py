@@ -45,7 +45,10 @@ rooms:
         device: dev-c
 """
 
-LAMP_KEYS = {"id", "name", "online", "power", "brightness", "color_temp", "color", "mode"}
+LAMP_KEYS = {
+    "id", "name", "online", "power", "brightness", "color_temp", "color", "mode",
+    "supports_color",
+}  # fmt: skip
 TIMEOUT = 2.0
 
 
@@ -229,6 +232,7 @@ async def test_lamp_command_emits_lamp_updated_with_the_state_lamp_shape(
         data = await expect_next(conn, app, "lamp.updated")
         assert set(data) == LAMP_KEYS
         assert data == lamp
+        assert data["supports_color"] is True
         assert (data["id"], data["name"], data["power"], data["brightness"]) == (
             "ceiling",
             "Ceiling",
@@ -252,6 +256,19 @@ async def test_color_is_serialized_like_the_state_route(
         data = await expect_next(conn, app, "lamp.updated")
         assert data["color"] == {"h": 120, "s": 50}
         assert data["mode"] == "color"
+        await conn.disconnect()
+
+
+async def test_lamp_without_color_emits_supports_color_false(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    driver.register("dev-b", supports_color=False)
+    async with running(make_app(driver, store)) as app:
+        conn = await open_events(app)
+        status, _ = await call(app, "POST", "/api/lamps/floor/command", {"power": True})
+        assert status == 200
+        data = await expect_next(conn, app, "lamp.updated")
+        assert (data["id"], data["supports_color"]) == ("floor", False)
         await conn.disconnect()
 
 

@@ -185,7 +185,9 @@ def make(
 
 async def test_get_state_reads_and_normalizes() -> None:
     driver, lamp, _, _ = make({**B_WHITE, "22": 333, "23": 990})
-    assert await driver.get_state("a") == LampState(True, 25, 100, None, "white", True)
+    assert await driver.get_state("a") == LampState(
+        True, 25, 100, None, "white", True, supports_color=True
+    )
     assert lamp.closed == 1
 
 
@@ -193,14 +195,38 @@ async def test_apply_full_white_sends_tuya_values() -> None:
     driver, lamp, _, _ = make({**B_WHITE, "20": False})
     state = await driver.apply("a", LampCommand(power=True, brightness=75, color_temp=25))
     assert lamp.sent == [{"20": True, "21": "white", "22": 750, "23": 79}]
-    assert state == LampState(True, 75, 25, None, "white", True)
+    assert state == LampState(True, 75, 25, None, "white", True, supports_color=True)
 
 
 async def test_apply_colour() -> None:
     driver, lamp, _, _ = make()
     state = await driver.apply("a", LampCommand(color=Color(300, 40)))
     assert lamp.sent == [{"20": True, "21": "colour", "24": "012c019001f4"}]
-    assert state == LampState(True, 50, 50, Color(300, 40), "color", True)
+    assert state == LampState(True, 50, 50, Color(300, 40), "color", True, supports_color=True)
+
+
+@pytest.mark.parametrize(
+    ("dps", "expected"),
+    [
+        (B_WHITE, True),
+        ({"1": True, "2": "white", "3": 128, "4": 87, "5": "ff00000000ffff"}, True),
+        ({"1": True, "2": 255, "3": 0}, False),
+    ],
+    ids=["type-b", "type-a", "type-c"],
+)
+async def test_supports_color_comes_from_the_detected_profile(
+    dps: dict[str, Any], expected: bool
+) -> None:
+    driver, _, _, _ = make(dps)
+    assert (await driver.get_state("a")).supports_color is expected
+    assert (await driver.apply("a", LampCommand(power=True))).supports_color is expected
+
+
+async def test_colour_to_type_c_is_a_driver_error_and_sends_nothing() -> None:
+    driver, lamp, _, _ = make({"1": True, "2": 255, "3": 0})
+    with pytest.raises(DriverError, match="does not support colour"):
+        await driver.apply("a", LampCommand(color=Color(120, 80)))
+    assert lamp.sent == []
 
 
 async def test_apply_power_off() -> None:

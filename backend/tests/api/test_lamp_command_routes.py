@@ -69,7 +69,29 @@ def test_response_shape_equals_state_lamp(client: TestClient) -> None:
     assert response.json() == lamp_in_state(client)
     assert set(response.json()) == {
         "id", "name", "online", "power", "brightness", "color_temp", "color", "mode",
+        "supports_color",
     }  # fmt: skip
+    assert response.json()["supports_color"] is True
+
+
+def test_color_to_lamp_without_color_is_502_and_sends_nothing(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    driver.register("dev-a", supports_color=False)
+    app = create_app(driver, store, known_devices=lambda: driver.device_ids())
+    with TestClient(app) as client:
+        post(client, {"power": True})
+        before = lamp_in_state(client)
+        assert before["supports_color"] is False
+        driver.sent.clear()
+        response = post(client, {"color": {"h": 120, "s": 80}})
+        assert response.status_code == 502
+        assert response.json() == {"detail": "lamp command failed"}
+        assert sent(driver) == []
+        assert lamp_in_state(client) == before
+        ok = post(client, {"brightness": 25})
+        assert ok.status_code == 200
+        assert ok.json()["supports_color"] is False
 
 
 def test_off_to_on_no_fields_uses_stored(client: TestClient, driver: FakeDriver) -> None:

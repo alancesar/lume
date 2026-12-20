@@ -91,6 +91,15 @@ def test_turn_all_on_then_off_response_is_state_room(client: TestClient) -> None
     assert powers(client) == {"ceiling": False, "floor": False, "shelf": False}
 
 
+def test_room_lamps_carry_supports_color(driver: FakeDriver, store: ConfigStore) -> None:
+    driver.register("dev-b", supports_color=False)
+    app = create_app(driver, store, known_devices=lambda: driver.device_ids())
+    with TestClient(app) as client:
+        body = post(client, {"power": True}).json()
+    flags = {lamp["id"]: lamp["supports_color"] for lamp in body["room"]["lamps"]}
+    assert flags == {"ceiling": True, "floor": False, "shelf": True}
+
+
 def test_mixed_lamps_follow_the_given_power(client: TestClient) -> None:
     client.post("/api/lamps/floor/command", json={"power": True})
     assert powers(client) == {"ceiling": False, "floor": True, "shelf": False}
