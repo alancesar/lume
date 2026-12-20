@@ -1,4 +1,4 @@
-.PHONY: check fmt
+.PHONY: check fmt build-frontend
 
 check:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
@@ -7,3 +7,6 @@ check:
 fmt:
 	cd backend && uv run ruff check --fix . && uv run ruff format .
 	cd frontend && npm run format
+
+build-frontend:
+	cd frontend && npm run build
