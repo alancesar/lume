@@ -1,4 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +15,12 @@ import App from './App'
 import type { Lamp, Room, RoomCommandResult, State } from './api/types'
 import { FakeEventSource } from './test/FakeEventSource'
 import { hang } from './test/hang'
+
+// These tests wait through the real 250 ms command debounce plus a render; under
+// a loaded machine (full `make check`) that overran the 1 s default and flaked.
+// Only the ceiling grows: waits still poll every 50 ms and resolve as soon as
+// the assertion holds.
+configure({ asyncUtilTimeout: 3000 })
 
 function lamp(id: string, name: string, patch: Partial<Lamp> = {}): Lamp {
   return {
