@@ -1,6 +1,6 @@
 # Smarthouse
 
-Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` (Python, FastAPI, `uv`) e `frontend/` (React, Vite, shadcn). Ainda sem código; ver o ROADMAP.
+Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` (Python, FastAPI, `uv`) e `frontend/` (React, Vite, shadcn). O FastAPI serve a API em `/api` e o build do front em `/`. Estado e próxima etapa no ROADMAP.
 
 ## Working Contract & Verification Loop
 
@@ -27,8 +27,8 @@ Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` 
 
 | Path | Holds |
 |---|---|
-| `backend/` | API FastAPI, drivers (`Driver`, `FakeDriver`, `TinyTuyaDriver`), config YAML (a criar) |
-| `frontend/` | SPA React/Vite/shadcn (a criar) |
+| `backend/` | API FastAPI sob `/api`, drivers (`Driver`, `FakeDriver`, `TinyTuyaDriver`), config YAML, estado e SSE, onboarding, SPA servida (`spa.py`) |
+| `frontend/` | SPA React/Vite/shadcn com Vitest; `make build-frontend` gera `frontend/dist` |
 | `docs/prds/` | PRDs; o PRD 01 é a referência de design |
 | `ROADMAP.md` | Etapas e checklist de progresso |
 
