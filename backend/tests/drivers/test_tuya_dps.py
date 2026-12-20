@@ -109,17 +109,31 @@ def test_unknown_layout_is_a_driver_error(dps: dict[str, Any]) -> None:
 
 def test_state_from_dps_white() -> None:
     state = state_from_dps(B_WHITE, detect_profile(B_WHITE))
-    assert state == LampState(True, 50, 50, None, "white", True)
+    assert state == LampState(True, 50, 50, None, "white", True, supports_color=True)
     state = state_from_dps(A_WHITE, detect_profile(A_WHITE))
-    assert state == LampState(True, 50, 50, None, "white", True)
+    assert state == LampState(True, 50, 50, None, "white", True, supports_color=True)
     state = state_from_dps(C_WHITE, detect_profile(C_WHITE))
-    assert state == LampState(True, 100, 0, None, "white", True)
+    assert state == LampState(True, 100, 0, None, "white", True, supports_color=False)
+
+
+@pytest.mark.parametrize(
+    ("dps", "expected"),
+    [
+        (A_WHITE, True),
+        ({"20": True, "21": "white", "22": 500, "23": 342, "24": "000003e803e8"}, True),
+        (C_WHITE, False),
+        ({k: v for k, v in A_WHITE.items() if k != "5"}, False),  # type A without colour DP
+        ({"20": True, "21": "white", "22": 500, "23": 342}, False),  # type B without colour DP
+    ],
+)
+def test_supports_color_follows_the_profile(dps: dict[str, Any], expected: bool) -> None:
+    assert state_from_dps(dps, detect_profile(dps)).supports_color is expected
 
 
 def test_state_from_dps_colour_takes_brightness_from_value() -> None:
     dps = {**B_WHITE, "21": "colour", "24": encode_colour(Color(200, 80), 25, "v2")}
     state = state_from_dps(dps, detect_profile(dps))
-    assert state == LampState(True, 25, 50, Color(200, 80), "color", True)
+    assert state == LampState(True, 25, 50, Color(200, 80), "color", True, supports_color=True)
 
 
 @pytest.mark.parametrize("mode", ["scene", "music", "scene_1"])

@@ -28,6 +28,7 @@ const lamp: Lamp = {
   color_temp: 25,
   color: null,
   mode: 'white',
+  supports_color: true,
 }
 const state: State = { rooms: [{ id: 'living', name: 'Sala', icon: 'sofa', lamps: [lamp] }] }
 const invalidReport: ConfigReport = {

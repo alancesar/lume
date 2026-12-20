@@ -16,8 +16,17 @@ logger = logging.getLogger(__name__)
 
 StateListener = Callable[[str, LampState], None]
 
+# Placeholder for a lamp never read since startup. Its capabilities are unknown,
+# so it does not advertise colour; the first successful read sets the real value
+# (and emits `lamp.updated`). A lamp read before keeps its last known value.
 OFFLINE_DEFAULT = LampState(
-    power=False, brightness=100, color_temp=50, color=None, mode="white", online=False
+    power=False,
+    brightness=100,
+    color_temp=50,
+    color=None,
+    mode="white",
+    online=False,
+    supports_color=False,
 )
 
 

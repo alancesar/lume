@@ -13,6 +13,7 @@ const lamp: Lamp = {
   color_temp: 0,
   color: null,
   mode: 'white',
+  supports_color: true,
 }
 
 function latest(): FakeEventSource {

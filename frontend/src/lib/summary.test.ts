@@ -12,6 +12,7 @@ function lamp(id: string, online: boolean, power: boolean): Lamp {
     color_temp: 50,
     color: null,
     mode: 'white',
+    supports_color: true,
   }
 }
 

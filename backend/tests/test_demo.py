@@ -12,6 +12,14 @@ def test_seed_registers_expected_lamps() -> None:
         assert asyncio.run(driver.is_online(lamp_id)) is (lamp_id != OFFLINE_DEMO_LAMP_ID)
 
 
+def test_seed_has_a_lamp_without_color() -> None:
+    driver = FakeDriver()
+    seed_demo_lamps(driver)
+    online = ("fake-teto", "fake-abajur")
+    flags = {i: asyncio.run(driver.get_state(i)).supports_color for i in online}
+    assert flags == {"fake-teto": True, "fake-abajur": False}
+
+
 def test_seed_has_exactly_one_offline_lamp() -> None:
     driver = FakeDriver()
     seed_demo_lamps(driver)
