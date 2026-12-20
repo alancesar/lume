@@ -1,0 +1,44 @@
+import type { Lamp } from '@/api/types'
+import { lampStatusLabel } from '@/lib/steps'
+import { cn } from '@/lib/utils'
+
+export interface LampRowProps {
+  lamp: Lamp
+  selected: boolean
+  /** Offline lamps are selectable too (their control screen explains it, #40). */
+  onSelect: (id: string) => void
+}
+
+export function LampRow({ lamp, selected, onSelect }: LampRowProps) {
+  const on = lamp.online && lamp.power
+  const offline = !lamp.online
+  const status = lampStatusLabel(lamp)
+  return (
+    <button
+      type="button"
+      aria-label={`${lamp.name}, ${status}`}
+      aria-current={selected || undefined}
+      onClick={() => onSelect(lamp.id)}
+      className="flex h-[60px] w-full items-center gap-3 border-t border-border text-left focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'size-2.5 shrink-0 rounded-full',
+          on ? 'bg-accent' : 'border-[1.5px] border-muted',
+          offline && 'border-dashed opacity-55',
+        )}
+      />
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate text-body leading-[18px] font-medium',
+          on ? 'text-foreground' : 'text-muted',
+          offline && 'opacity-55',
+        )}
+      >
+        {lamp.name}
+      </span>
+      <span className="w-20 shrink-0 text-right text-caption leading-4 text-muted">{status}</span>
+    </button>
+  )
+}

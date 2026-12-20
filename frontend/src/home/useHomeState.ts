@@ -1,0 +1,136 @@
+// The Home data: GET /api/state, live-patched by the SSE stream (ADR-03).
+// Every (re)connect, config.reloaded and resync refetch the whole state.
+//
+// A response (GET /api/state, or the room of a room-command 200) can be older
+// than SSE patches that arrived while it was in flight: e.g. after a 502 the
+// backend resyncs the failed lamps and emits lamp.updated before the GET
+// answers. So patches received while any request is in flight are kept and
+// replayed over its response.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getState } from '@/api/client'
+import { ApiError } from '@/api/errors'
+import type { Lamp, LampOnlineEvent, Room } from '@/api/types'
+import { useEventStream } from '@/api/useEventStream'
+
+/** A request in flight; its response is applied with the patches it missed. */
+export interface RequestTicket {
+  /** Apply the room returned by the request (room-command 200). */
+  replaceRoom: (room: Room) => void
+  /** Call once the request settled, whatever the outcome. */
+  done: () => void
+}
+
+export interface HomeState {
+  /** null until the first GET /api/state answers. */
+  rooms: Room[] | null
+  /** The last load error; the rooms already shown are kept. */
+  error: ApiError | null
+  /** The SSE stream is open. */
+  connected: boolean
+  refetch: () => void
+  beginRequest: () => RequestTicket
+}
+
+type Patch = (rooms: Room[]) => Room[]
+
+function mapLamps(rooms: Room[], id: string, update: (lamp: Lamp) => Lamp): Room[] {
+  return rooms.map((room) =>
+    room.lamps.some((lamp) => lamp.id === id)
+      ? { ...room, lamps: room.lamps.map((lamp) => (lamp.id === id ? update(lamp) : lamp)) }
+      : room,
+  )
+}
+
+/** Patches received while requests are in flight, replayed over their responses. */
+function usePatchLog() {
+  const seq = useRef(0)
+  const log = useRef<{ seq: number; patch: Patch }[]>([])
+  const active = useRef<number[]>([])
+
+  const begin = useCallback((): number => {
+    active.current.push(seq.current)
+    return seq.current
+  }, [])
+
+  const end = useCallback((mark: number) => {
+    const index = active.current.indexOf(mark)
+    if (index >= 0) active.current.splice(index, 1)
+    const oldest = Math.min(...active.current)
+    log.current = log.current.filter((entry) => entry.seq > oldest)
+  }, [])
+
+  const record = useCallback((patch: Patch) => {
+    if (active.current.length === 0) return
+    log.current.push({ seq: ++seq.current, patch })
+  }, [])
+
+  const replay = useCallback(
+    (rooms: Room[], mark: number): Room[] =>
+      log.current.filter((entry) => entry.seq > mark).reduce((acc, e) => e.patch(acc), rooms),
+    [],
+  )
+
+  return useMemo(() => ({ begin, end, record, replay }), [begin, end, record, replay])
+}
+
+export function useHomeState(): HomeState {
+  const [rooms, setRooms] = useState<Room[] | null>(null)
+  const [error, setError] = useState<ApiError | null>(null)
+  const latest = useRef(0)
+  const patches = usePatchLog()
+
+  const refetch = useCallback(() => {
+    const request = ++latest.current
+    const mark = patches.begin()
+    getState().then(
+      (state) => {
+        if (request === latest.current) {
+          setRooms(patches.replay(state.rooms, mark))
+          setError(null)
+        }
+        patches.end(mark)
+      },
+      (cause: unknown) => {
+        if (request === latest.current) {
+          setError(cause instanceof ApiError ? cause : new ApiError(String(cause), null))
+        }
+        patches.end(mark)
+      },
+    )
+  }, [patches])
+
+  // The stream also refetches on open; this covers a stream that never opens.
+  useEffect(refetch, [refetch])
+
+  const beginRequest = useCallback((): RequestTicket => {
+    const mark = patches.begin()
+    let settled = false
+    return {
+      replaceRoom: (room: Room) => {
+        const [patched] = patches.replay([room], mark)
+        if (!patched) return
+        setRooms((current) => current && current.map((r) => (r.id === patched.id ? patched : r)))
+      },
+      done: () => {
+        if (settled) return
+        settled = true
+        patches.end(mark)
+      },
+    }
+  }, [patches])
+
+  const applyPatch = (patch: Patch) => {
+    patches.record(patch)
+    setRooms((current) => current && patch(current))
+  }
+
+  const { connected } = useEventStream({
+    onRefetch: refetch,
+    onLampUpdated: (lamp: Lamp) => applyPatch((rs) => mapLamps(rs, lamp.id, () => lamp)),
+    onLampOnline: ({ id, online }: LampOnlineEvent) =>
+      applyPatch((rs) => mapLamps(rs, id, (lamp) => ({ ...lamp, online }))),
+  })
+
+  return { rooms, error, connected, refetch, beginRequest }
+}
