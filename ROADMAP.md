@@ -16,24 +16,47 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 - [x] Aprovação final do design
 
 ## Contexto para a próxima sessão
-Estado em 2026-12-19: Etapa 1 (design) aprovada. Etapas 2.1 (fundação), 2.2 (configuração YAML) e 2.3 (estado e controle) concluídas e mergeadas; o repositório privado `alancesar/smarthouse` existe e os milestones 1, 2 e 3 estão fechados. O próximo passo é a Etapa 2.4 (driver real e onboarding), que ainda não tem milestone nem issues no GitHub. Atenção: `local_key`, SQLite e comandos a lâmpadas reais estão na faixa "sem desfazer" do AGENTS.md e exigem aprovação humana explícita antes de executar.
+Estado em 2026-12-20: Etapa 1 (design) aprovada. Etapas 2.1 (fundação), 2.2 (configuração YAML), 2.3 (estado e controle) e 2.4 (driver real e onboarding) concluídas e mergeadas; os milestones 1 a 4 estão fechados. A Etapa 2.5 (MQTT, opcional) ainda não tem milestone nem issues. O próximo passo é a Etapa 3 (frontend, milestone 5; o 6 cobre o onboarding no front). Antes do #41 (editor de YAML), decidir a proposta de ADR #52 (config em YAML ou SQLite). Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
 
 **Estado do backend (o que já existe em `backend/src/smarthouse/`)**
 - `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura), `FakeDriver` (estado em memória, `fail_next`, `hang_next`, `device_ids()`) e `ResilientDriver` (decorador: timeout de 3 s e 1 retry só para timeout; o segundo timeout vira `DeviceOfflineError`). Regras extras de comando no ADR-09.
-- `config/`: schema Pydantic, validação de consistência com linha e coluna (ADR-10), `ConfigStore` (escrita atômica, backup `config.yaml.bak`, lock em processo) e `validate_config`.
+- `drivers/tinytuya_driver.py` e `drivers/tuya_dps.py`: `TinyTuyaDriver` sobre `tinytuya`, com dois pontos de troca (`ClientFactory`, `Scanner`) para os testes.
+  - Escalas: lâmpadas tipo A/C usam brilho 25–255; tipo B usa 10–1000. O que a lâmpada reporta vai para o degrau mais próximo. Comando com `color_temp` põe a lâmpada em branco. Kelvin por degrau: 2700/3000/4000/5000/6500.
+  - Chamadas bloqueantes: no máximo uma chamada por lâmpada, e um comando que estourou o timeout nunca é enviado atrasado. O socket tem timeout de 0,4 s por leitura, com pior caso de 2,5 s.
+  - Descoberta: varredura a cada 60 s, limitada a 8 s, com `start()`/`aclose()`. Usa o IP salvo como fallback; a versão descoberta fica só em memória (#51).
+- `devices/`: `DeviceRepository` em `data/smarthouse.db` (modo 600, `user_version=1`). A `local_key` é cifrada com Fernet e uma chave mestra em `data/master.key` (600, criada no primeiro dispositivo). `verify()` confere a chave mestra, e a chave em texto puro só sai por `local_key_for_driver()`.
+- `onboarding/`: interface `CloudClient` com o adaptador `TinyTuyaCloudClient`. Só importa lâmpadas; cada descartado vem com o motivo. Chamada à nuvem numa thread própria, com timeout de 20 s e uma por vez. `tuya_logging.py` silencia o log do `tinytuya`, que em DEBUG vaza segredos.
+- `config/`: schema Pydantic, validação de consistência com linha e coluna (ADR-10), `ConfigStore` (escrita atômica, backup `config.yaml.bak`, lock em processo, `create` sem sobrescrever) e `validate_config`. `config/initial.py` gera o YAML inicial (cômodo "Casa", ids em slug).
 - `state/`: `StateStore` (cache em memória, valores desejados mantidos com a lâmpada apagada, listeners), `CommandService` (lock por dispositivo, tarefa protegida contra cancelamento, releitura depois de falha genérica, sondagem de lâmpada offline) e `Reconnector` (tarefa do lifespan; backoff de 1 s a 30 s por lâmpada offline).
 - `events.py` e `api/events.py`: `EventBus` com fila limitada por cliente (cliente lento recebe `resync` e é desconectado) e ponte store → SSE.
-- API sob `/api`: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `GET /events`. Todo 422 usa o formato `ConfigReport` `{valid, issues, unassigned}` (ADR-11). 404 sem config, 409 offline, 502 falha do driver, 503 sem store.
-- `create_app(driver, config_store, known_devices)` (com opções só por palavra-chave: SSE, timeout, reconexão) e `python -m smarthouse --fake` (lâmpadas de demonstração, uma offline; Ctrl+C encerra em até 3 s mesmo com SSE aberto). `make check` (ruff, mypy strict, pytest) é o comando de verificação.
+- API sob `/api`:
+  - Config e controle: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `GET /events`.
+  - Onboarding: `GET /onboarding/status`, `POST /onboarding/import` (resposta com `imported`, `skipped` e `initial_config`) e `POST /devices` (201).
+  - Códigos: todo 422 usa o formato `ConfigReport` (ADR-11). 404 sem config, 409 offline ou id duplicado, 502 falha do driver ou da nuvem, 503 sem store, repositório ou cliente da nuvem.
+- `create_app(driver, config_store, known_devices)`, com opções só por palavra-chave: SSE, timeout, reconexão, `device_repository`, `cloud_client` e `lifecycle`.
+- CLI:
+  - `python -m smarthouse` monta o repositório, o `TinyTuyaDriver` e o cliente da nuvem. Chama `verify()` antes do uvicorn; erro de chave mestra sai com código 1 e uma linha no stderr.
+  - `--fake` sobe as lâmpadas de demonstração, sem repositório.
+  - Ctrl+C encerra em até 3 s.
+- `make check` (ruff, mypy strict, pytest; 644 testes) é o comando de verificação.
 
-**Para a Etapa 2.4**
-- Os dispositivos conhecidos entram por um provedor (`known_devices`), não pelo `Driver`; os ids reais virão do SQLite.
+**Pendências do backend**
+- Teste de fumaça manual na lâmpada real (Etapa 4): conferir o timeout de 0,4 s por leitura, a tabela de Kelvin e os valores de brilho dos tipos A/C. Na inicialização, as lâmpadas começam offline até a primeira varredura terminar.
+- Follow-ups sem milestone:
+  - #47: atualizar a chave ao reimportar ("sem desfazer").
+  - #48: recarregar só as lâmpadas novas depois de um cadastro.
+  - #49: erros passageiros da Tuya respondem 502.
+  - #51: gravar o IP e a versão descobertos ("sem desfazer"); importar ou cadastrar uma lâmpada deve disparar uma varredura.
+  - #56: erro de chave mestra nas rotas de dispositivos responde 500; mapear para 503.
+  - #57: uma chamada à nuvem que nunca volta deixa a importação em 503 até reiniciar.
+  - #58: `DELETE /api/devices/{id}` para remover um cadastro errado ("sem desfazer").
+  - #59: corrigir no PRD §6 a escala Tuya (tipo A/C 25–255, tipo B 10–1000).
 - O `ConfigStore` e o `StateStore` assumem um processo só: um worker do uvicorn e uma instância por app.
-- `GET /api/config` e `GET /api/state` respondem 404 quando o arquivo não existe; o YAML inicial só nasce no onboarding.
 - Sem replay no SSE: o cliente rebusca `GET /api/state` ao (re)conectar.
-- O `TinyTuyaDriver` deve normalizar o que reporta para os degraus (brilho e temperatura); um brilho fora dos degraus vira 502. Trabalho feito em thread ou executor não é cancelado por `asyncio.timeout`: tratar isso no driver real.
-- O driver real precisa de teste de fumaça manual (Etapa 4); testes automáticos continuam só com `FakeDriver`.
-- Custos conhecidos: a ponte SSE lê e interpreta a config a cada mudança de estado enquanto há cliente conectado (dá para cachear até `config.reloaded`); o lock por dispositivo pode ficar preso até 6 s (12 s com a releitura) depois de uma falha.
+- Custos conhecidos:
+  - A ponte SSE lê e interpreta a config a cada mudança de estado enquanto há cliente conectado; dá para cachear até `config.reloaded`.
+  - O lock por dispositivo pode ficar preso até 6 s (12 s com a releitura) depois de uma falha.
+  - O `data/` é relativo ao diretório de trabalho: documentar no `systemd`.
 - Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
 
 **Design (Paper, arquivo "Smarthouse")**
@@ -104,8 +127,14 @@ React, Vite e shadcn, fiel ao design aprovado, consumindo a API do backend em `-
 
 ## Etapa 4: Integração e entrega da v1
 - [ ] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
+  - Conferir o timeout de 0,4 s por leitura (inclusive com lâmpada que responde aos poucos), a tabela de Kelvin (2700–6500 K) e os valores de brilho dos tipos A/C.
+  - Conferir cor em lâmpada tipo C (hoje 502) e os modos cena/música (aparecem como branco); decidir se o front precisa saber o tipo da lâmpada.
+  - Confirmar que as lâmpadas começam offline e voltam depois da primeira varredura.
 - [ ] Unit do `systemd` e instruções de instalação
+  - `data/` é relativo ao diretório de trabalho: definir `WorkingDirectory` ou `SMARTHOUSE_DATA_DIR` absoluto, senão o app cria outro banco e outra chave mestra.
+  - Um banco corrompido ou o `data/` sem permissão ainda mostram traceback na inicialização; trocar por uma mensagem de uma linha, como o erro de chave mestra.
 - [ ] README do projeto
+  - Backup de `data/master.key` junto com `data/smarthouse.db`: sem a chave, as `local_key` ficam irrecuperáveis. Recuperação: apagar o banco e reimportar pela Tuya Cloud.
 
 ## Fora da v1
 - **v2:** autenticação OIDC com o Pocket ID
