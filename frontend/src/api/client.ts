@@ -1,0 +1,116 @@
+// Typed client for the backend API under /api (PRD 01 section 6, ADR-11).
+// Every failure is an `ApiError` subclass; see ./errors.
+
+import {
+  ApiError,
+  ConfigReportError,
+  ConflictError,
+  NetworkError,
+  NotFoundError,
+  PayloadTooLargeError,
+  UnavailableError,
+  UpstreamError,
+} from './errors'
+import type {
+  ConfigReport,
+  ConfigText,
+  Lamp,
+  LampCommand,
+  RoomCommand,
+  RoomCommandResult,
+  State,
+} from './types'
+
+const BASE = '/api'
+
+const DETAIL_ERRORS: Record<number, typeof ApiError> = {
+  404: NotFoundError,
+  409: ConflictError,
+  502: UpstreamError,
+  503: UnavailableError,
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return (await response.json()) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+function isReport(body: unknown): body is ConfigReport {
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    Array.isArray((body as ConfigReport).issues) &&
+    typeof (body as ConfigReport).valid === 'boolean'
+  )
+}
+
+function detailOf(body: unknown): string | null {
+  if (typeof body === 'object' && body !== null && 'detail' in body) {
+    const { detail } = body as { detail: unknown }
+    if (typeof detail === 'string') return detail
+  }
+  return null
+}
+
+async function toError(response: Response): Promise<ApiError> {
+  const body = await readJson(response)
+  const { status } = response
+  if (status === 422 && isReport(body)) return new ConfigReportError(body)
+  if (status === 413) return new PayloadTooLargeError(isReport(body) ? body : null)
+  const detail = detailOf(body)
+  const message = detail ?? `request failed with status ${status}`
+  const ErrorType = DETAIL_ERRORS[status] ?? ApiError
+  return new ErrorType(message, status, detail)
+}
+
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const init: RequestInit = { method }
+  if (body !== undefined) {
+    init.headers = { 'Content-Type': 'application/json' }
+    init.body = JSON.stringify(body)
+  }
+  let response: Response
+  try {
+    response = await fetch(BASE + path, init)
+  } catch (cause) {
+    throw new NetworkError(cause)
+  }
+  if (!response.ok) throw await toError(response)
+  try {
+    return (await response.json()) as T
+  } catch (cause) {
+    throw new ApiError('invalid JSON in response', response.status, null, { cause })
+  }
+}
+
+const segment = encodeURIComponent
+
+export function getState(): Promise<State> {
+  return request<State>('/state')
+}
+
+export function sendLampCommand(id: string, command: LampCommand): Promise<Lamp> {
+  return request<Lamp>(`/lamps/${segment(id)}/command`, 'POST', command)
+}
+
+export function sendRoomCommand(id: string, power: boolean): Promise<RoomCommandResult> {
+  const body: RoomCommand = { power }
+  return request<RoomCommandResult>(`/rooms/${segment(id)}/command`, 'POST', body)
+}
+
+export function getConfig(): Promise<ConfigText> {
+  return request<ConfigText>('/config')
+}
+
+/** Answers 200 with the report whether the text is valid or not. */
+export function validateConfig(text: string): Promise<ConfigReport> {
+  return request<ConfigReport>('/config/validate', 'POST', { text } satisfies ConfigText)
+}
+
+/** Resolves with the valid report; an invalid text rejects with `ConfigReportError`. */
+export function putConfig(text: string): Promise<ConfigReport> {
+  return request<ConfigReport>('/config', 'PUT', { text } satisfies ConfigText)
+}
