@@ -28,8 +28,9 @@ Events:
 * ``lamp.online``: additionally, only when ``online`` flips, sent just before the
   matching ``lamp.updated`` (which also carries the new ``online``). A device's
   first state seen by the bridge is not a flip.
-* ``config.reloaded``: after a successful (valid and written) ``PUT /api/config``;
-  never for 413 or 422. It carries only a timestamp: no YAML, no secrets.
+* ``config.reloaded``: after a successful (valid and written) ``PUT /api/config``,
+  never for 413 or 422; and after onboarding writes the initial YAML (never when
+  a config already existed). It carries only a timestamp: no YAML, no secrets.
   Clients should refetch ``GET /api/state`` (rooms and lamps may have changed).
 * ``resync``: the client was too slow and is about to be disconnected (see
   ``smarthouse.events``). It must refetch ``GET /api/state``.

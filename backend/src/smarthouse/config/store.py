@@ -23,6 +23,17 @@ Design choices:
   keeps its mode, and the backup copies that mode.
 - A symlinked config.yaml is resolved once at construction: writes update the
   link target (the link is kept) and the backup sits next to the target.
+- ``create`` (the initial config, issue #35) never overwrites anything. Under
+  the same lock as ``write`` it checks that no file exists, then writes a
+  fsynced temp file and publishes it with ``os.link``, which fails if the
+  target appeared meanwhile (a hand edit outside the process, say), unlike
+  ``os.replace``. It never rotates the backup, and the temp file is always
+  removed. Where the filesystem cannot hard-link (EPERM, ENOTSUP, EXDEV...),
+  it falls back to ``open(O_CREAT | O_EXCL)`` and writes in place: still no
+  clobber, but a crash mid-write can leave a partial new config.yaml (an
+  existing file is never at risk). ``create`` then treats it as existing; it
+  fails validation and a ``PUT`` replaces it. The new file mode follows the
+  same umask rule as ``write``.
 - Single-process only: an in-process lock serializes writes, so the app must
   hold ONE ``ConfigStore`` instance and run one uvicorn worker.
 - Non-UTF-8 content: ``read_text`` raises ``ConfigDecodeError`` (a
@@ -31,6 +42,7 @@ Design choices:
 """
 
 import contextlib
+import errno
 import os
 import tempfile
 import threading
@@ -48,6 +60,12 @@ from smarthouse.settings import Settings
 
 CONFIG_FILENAME = "config.yaml"
 BACKUP_SUFFIX = ".bak"
+
+# os.link errors meaning "this filesystem cannot hard-link here", which trigger
+# the O_EXCL fallback of ``create``. Anything else (EACCES, EIO...) propagates.
+_LINK_UNSUPPORTED = frozenset(
+    {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EXDEV, errno.ENOSYS, errno.EMLINK}
+)
 
 
 class ConfigDecodeError(ValueError):
@@ -117,6 +135,48 @@ class ConfigStore:
             self._replace(self._target, data, mode)
         return result
 
+    def create(self, text: str, known_devices: Sequence[str]) -> bool:
+        """Store ``text`` only if no config file exists. True if it was written.
+
+        An existing file (valid or not) is never touched and no backup is
+        rotated: the answer is False. ``text`` must pass ``validate_config``,
+        otherwise ``ValueError`` (it is generated, so that is a bug). I/O
+        errors propagate and no temp file is left. See the module docstring
+        for how a file appearing concurrently is never clobbered.
+        """
+        data = text.encode("utf-8")
+        with self._lock:
+            if self._read_current() is not None:
+                return False
+            if validate_config(text, known_devices).issues:
+                raise ValueError("generated config does not validate")
+            self._target.parent.mkdir(parents=True, exist_ok=True)
+            return self._create_exclusive(data, _new_file_mode())
+
+    def _create_exclusive(self, data: bytes, mode: int) -> bool:
+        target = self._target
+        fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fchmod(handle.fileno(), mode)
+                os.fsync(handle.fileno())
+            try:
+                os.link(tmp_name, target)
+            except FileExistsError:
+                return False
+            except OSError as exc:
+                if exc.errno not in _LINK_UNSUPPORTED:
+                    raise
+                if not _create_in_place(target, data, mode):
+                    return False
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp_name)
+        _fsync_dir(target.parent)
+        return True
+
     def _read_current(self) -> tuple[bytes, int] | None:
         """Raw bytes and mode of the config file from one open handle."""
         try:
@@ -139,6 +199,28 @@ class ConfigStore:
                 os.unlink(tmp_name)
             raise
         _fsync_dir(target.parent)
+
+
+def _create_in_place(target: Path, data: bytes, mode: int) -> bool:
+    """``O_CREAT | O_EXCL`` fallback for filesystems without hard links.
+
+    False if the file exists. On a write error the partial file is removed.
+    """
+    try:
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    except FileExistsError:
+        return False
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fchmod(handle.fileno(), mode)
+            os.fsync(handle.fileno())
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(target)
+        raise
+    return True
 
 
 def _decode(data: bytes) -> str:

@@ -6,9 +6,11 @@ shape is used for every 422 under ``/api`` (see ``validation_report_response``).
 errors from the store are deliberately not caught: they surface as 500.
 """
 
+import asyncio
+import logging
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -24,7 +26,11 @@ from smarthouse.api.deps import (
     validation_report_response,
 )
 from smarthouse.config import ConfigDecodeError, ConfigIssue, ConfigStore, validate_config
+from smarthouse.config.initial import initial_config_text
+from smarthouse.devices import DeviceRepository
 from smarthouse.events import Event
+
+logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 64 * 1024
 API_PREFIX = "/api"
@@ -140,6 +146,45 @@ def _known(request: Request) -> Sequence[str]:
     return provider()
 
 
+def config_reloaded_event() -> Event:
+    """No YAML and no secrets in the event; clients refetch GET /api/state."""
+    return Event("config.reloaded", {"at": datetime.now(UTC).isoformat()})
+
+
+InitialConfig = Literal["created", "exists", "failed", "skipped"]
+
+
+async def ensure_initial_config(request: Request) -> InitialConfig:
+    """Write the initial YAML (room "Casa", every stored device) if there is none.
+
+    Runs at the end of onboarding: after a cloud import and after a manual
+    ``POST /devices``. Goes through ``ConfigStore.create``, so it validates
+    against the app's known devices and never overwrites a file. Emits
+    ``config.reloaded`` only when the file was written. Never raises: a
+    failure is logged (exception type only, no content) and answered as
+    ``"failed"``, so the devices already stored are not hidden by an error.
+    ``"skipped"`` means the repository is empty.
+    """
+    repo: DeviceRepository | None = getattr(request.app.state, "device_repository", None)
+    store: ConfigStore = request.app.state.config_store
+    try:
+        if repo is None:
+            return "skipped"
+        devices = await asyncio.to_thread(repo.list)
+        if not devices:
+            return "skipped"
+        text = initial_config_text((d.id, d.name) for d in devices)
+        known = await asyncio.to_thread(lambda: list(_known(request)))
+        created = await asyncio.to_thread(store.create, text, known)
+    except Exception as exc:
+        logger.error("initial config not written (%s)", type(exc).__name__)
+        return "failed"
+    if not created:
+        return "exists"
+    request.app.state.event_bus.publish(config_reloaded_event())
+    return "created"
+
+
 router = APIRouter()
 
 
@@ -178,7 +223,5 @@ def put_config(
     body_out = report(result.issues, result.unassigned)
     if body_out.valid:
         # This route is sync, so it runs in a worker thread: hop onto the event loop.
-        # No YAML and no secrets in the event; clients refetch GET /api/state.
-        event = Event("config.reloaded", {"at": datetime.now(UTC).isoformat()})
-        request.app.state.event_bus.publish_threadsafe(event)
+        request.app.state.event_bus.publish_threadsafe(config_reloaded_event())
     return JSONResponse(body_out.model_dump(), status_code=200 if body_out.valid else 422)
