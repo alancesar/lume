@@ -132,7 +132,10 @@ export default function App({ now = systemClock }: AppProps) {
       <HomeError
         error={home.error}
         today={now()}
-        onRetry={home.refetch}
+        retrying={home.refetching}
+        onRetry={() => {
+          if (!home.isRefetching()) void home.refetch()
+        }}
         onOpenConfig={views.openConfig}
         topBar={desktop && topBar('home')}
       />

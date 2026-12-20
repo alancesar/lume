@@ -11,7 +11,7 @@
 // A 404 (no config) or 422 (invalid config) drops the rooms: they are no longer
 // real. A network/5xx/timeout failure keeps the rooms already shown.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getState } from '@/api/client'
 import { ApiError, ConfigReportError, NotFoundError } from '@/api/errors'
 import type { Lamp, LampOnlineEvent, Room } from '@/api/types'
@@ -38,7 +38,9 @@ export interface HomeState {
   opened: boolean
   /** GET /api/state; resolves once this request settled, whatever the outcome. */
   refetch: () => Promise<void>
-  /** A GET /api/state is in flight. */
+  /** A GET /api/state is in flight (any caller: stream, retry, auto-retry). */
+  refetching: boolean
+  /** The same, read now (for timers and click guards). */
   isRefetching: () => boolean
   /** Counts config.reloaded events, so the YAML editor (on the same stream) can react. */
   configReloads: number
@@ -93,15 +95,30 @@ export function useHomeState(): HomeState {
   const [configReloads, setConfigReloads] = useState(0)
   const latest = useRef(0)
   const inFlight = useRef(0)
+  const inFlightListeners = useRef(new Set<() => void>())
   const patches = usePatchLog()
+
+  const track = useCallback((delta: number) => {
+    inFlight.current += delta
+    inFlightListeners.current.forEach((listener) => listener())
+  }, [])
+  const subscribeInFlight = useCallback((listener: () => void) => {
+    const listeners = inFlightListeners.current
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
+  const isRefetching = useCallback(() => inFlight.current > 0, [])
+  const refetching = useSyncExternalStore(subscribeInFlight, isRefetching)
 
   const refetch = useCallback((): Promise<void> => {
     const request = ++latest.current
     const mark = patches.begin()
-    inFlight.current += 1
+    track(1)
     return getState().then(
       (state) => {
-        inFlight.current -= 1
+        track(-1)
         if (request === latest.current) {
           setRooms(patches.replay(state.rooms, mark))
           setError(null)
@@ -109,7 +126,7 @@ export function useHomeState(): HomeState {
         patches.end(mark)
       },
       (cause: unknown) => {
-        inFlight.current -= 1
+        track(-1)
         if (request === latest.current) {
           const error = cause instanceof ApiError ? cause : new ApiError(String(cause), null)
           setError(error)
@@ -118,9 +135,7 @@ export function useHomeState(): HomeState {
         patches.end(mark)
       },
     )
-  }, [patches])
-
-  const isRefetching = useCallback(() => inFlight.current > 0, [])
+  }, [patches, track])
 
   // The stream also refetches on open; this covers a stream that never opens.
   useEffect(() => {
@@ -164,5 +179,15 @@ export function useHomeState(): HomeState {
     onConfigReloaded: () => setConfigReloads((n) => n + 1),
   })
 
-  return { rooms, error, connected, opened, refetch, isRefetching, configReloads, beginRequest }
+  return {
+    rooms,
+    error,
+    connected,
+    opened,
+    refetch,
+    refetching,
+    isRefetching,
+    configReloads,
+    beginRequest,
+  }
 }

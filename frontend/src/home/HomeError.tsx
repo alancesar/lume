@@ -4,7 +4,7 @@
 // the editor and recovers on config.reloaded.
 
 import { FilePlus, FileX, RefreshCw, WifiOff, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ConfigReportError, type ApiError } from '@/api/errors'
 import type { ConfigIssue } from '@/api/types'
 import { cn } from '@/lib/utils'
@@ -56,14 +56,21 @@ const BUTTON = cn(
 export interface HomeErrorProps {
   error: ApiError
   today: Date
-  /** Resolves when the refetch settled; extra clicks meanwhile are ignored. */
-  onRetry: () => Promise<void>
+  /** A GET /api/state is in flight, whoever started it: busy, clicks ignored. */
+  retrying: boolean
+  onRetry: () => void
   onOpenConfig: () => void
   topBar?: ReactNode
 }
 
-export function HomeError({ error, today, onRetry, onOpenConfig, topBar }: HomeErrorProps) {
-  const [retrying, setRetrying] = useState(false)
+export function HomeError({
+  error,
+  today,
+  retrying,
+  onRetry,
+  onOpenConfig,
+  topBar,
+}: HomeErrorProps) {
   const kind = homeErrorKind(error)
   const { icon: Icon, tone, title, body } = COPY[kind]
   const issues = kind === 'invalid' ? (error as ConfigReportError).report.issues : []
@@ -72,9 +79,7 @@ export function HomeError({ error, today, onRetry, onOpenConfig, topBar }: HomeE
   const transient = isTransient(kind)
 
   const retry = () => {
-    if (retrying) return
-    setRetrying(true)
-    void onRetry().finally(() => setRetrying(false))
+    if (!retrying) onRetry()
   }
 
   return (

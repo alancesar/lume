@@ -1045,6 +1045,21 @@ describe('Home error screens', () => {
     expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
   })
 
+  it('"Tentar de novo" is busy during any refetch (stream, auto-retry) and ignores clicks', async () => {
+    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
+    render(<App now={() => NOW} />)
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    const { reply, release } = deferred()
+    stateReply = reply
+    act(() => sourceOf().emit('resync', {}))
+    await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'))
+    const before = stateCalls()
+    await userEvent.click(retry)
+    expect(stateCalls()).toBe(before)
+    await act(async () => release(json(state)))
+    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+  })
+
   it('a failed retry clears aria-busy and keeps the screen', async () => {
     stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
     render(<App now={() => NOW} />)
