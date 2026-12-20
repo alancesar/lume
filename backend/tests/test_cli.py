@@ -1,9 +1,17 @@
-from collections.abc import Iterator
+import os
+from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
+from cryptography.fernet import Fernet
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from smarthouse.__main__ import build_parser, main
+from smarthouse.devices import DeviceRepository
+from smarthouse.drivers.tinytuya_driver import ClientConfig, Discovered, TinyTuyaDriver, TuyaClient
+from smarthouse.onboarding import CloudCredentials, CloudDevice
 from smarthouse.settings import Settings, get_settings
 
 
@@ -20,13 +28,6 @@ def test_defaults_come_from_settings() -> None:
 def test_host_and_port_can_be_overridden() -> None:
     args = build_parser(Settings()).parse_args(["--fake", "--host", "127.0.0.1", "--port", "1234"])
     assert (args.host, args.port) == ("127.0.0.1", 1234)
-
-
-def test_missing_fake_exits_2_with_message(capsys: pytest.CaptureFixture[str]) -> None:
-    with pytest.raises(SystemExit) as exc:
-        main([])
-    assert exc.value.code == 2
-    assert "Stage 2.4" in capsys.readouterr().err
 
 
 @pytest.fixture
@@ -53,6 +54,8 @@ def test_fake_runs_uvicorn_with_demo_driver(
     assert "fake-teto" in app.state.driver.device_ids()  # type: ignore[attr-defined]
     assert "fake-teto" in app.state.known_devices()  # type: ignore[attr-defined]
     assert app.state.config_store.path == tmp_path / "config.yaml"  # type: ignore[attr-defined]
+    assert app.state.device_repository is None  # type: ignore[attr-defined]
+    assert app.state.cloud_client is None  # type: ignore[attr-defined]
 
 
 def test_uvicorn_gets_a_graceful_shutdown_timeout_so_sse_streams_cannot_hang_it(
@@ -67,3 +70,160 @@ def test_uvicorn_gets_a_graceful_shutdown_timeout_so_sse_streams_cannot_hang_it(
     assert main(["--fake"]) == 0
     timeout = kwargs["timeout_graceful_shutdown"]
     assert isinstance(timeout, int | float) and 0 < timeout <= 5
+
+
+# --- real wiring (no --fake): stubs only, never the LAN or the Tuya Cloud -----------------
+
+
+def never_scan(device_ids: Sequence[str], scan_seconds: float) -> dict[str, Discovered]:
+    raise AssertionError("tests never scan the LAN")
+
+
+def no_client(config: ClientConfig) -> TuyaClient:
+    raise AssertionError("tests never talk to a lamp")
+
+
+class StubCloudClient:
+    instances: list["StubCloudClient"] = []
+
+    def __init__(self) -> None:
+        StubCloudClient.instances.append(self)
+
+    def fetch_devices(self, credentials: CloudCredentials) -> list[CloudDevice]:
+        raise AssertionError("tests never call the Tuya Cloud")
+
+
+class SpyRepository(DeviceRepository):
+    verified: list["SpyRepository"] = []
+
+    def verify(self) -> None:
+        SpyRepository.verified.append(self)
+        super().verify()
+
+
+class Wiring:
+    def __init__(self) -> None:
+        self.drivers: list[tuple[TinyTuyaDriver, tuple[Any, ...], dict[str, Any]]] = []
+        self.runs: list[tuple[FastAPI, dict[str, Any]]] = []
+
+    def driver(self, *args: Any, **kwargs: Any) -> TinyTuyaDriver:
+        driver = TinyTuyaDriver(*args, client_factory=no_client, scanner=never_scan)
+        self.drivers.append((driver, args, kwargs))
+        return driver
+
+    def run(self, app: FastAPI, **options: Any) -> None:
+        self.runs.append((app, options))
+
+
+@pytest.fixture
+def wiring(monkeypatch: pytest.MonkeyPatch, isolated_settings: Path) -> Wiring:
+    stubs = Wiring()
+    SpyRepository.verified.clear()
+    StubCloudClient.instances.clear()
+    monkeypatch.setattr("smarthouse.__main__.DeviceRepository", SpyRepository)
+    monkeypatch.setattr("smarthouse.__main__.TinyTuyaDriver", stubs.driver)
+    monkeypatch.setattr("smarthouse.__main__.TinyTuyaCloudClient", StubCloudClient)
+    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", stubs.run)
+    return stubs
+
+
+def test_real_mode_builds_repository_driver_and_cloud_client_from_settings(
+    wiring: Wiring, isolated_settings: Path
+) -> None:
+    data_dir = isolated_settings
+    assert main(["--host", "127.0.0.1", "--port", "1234"]) == 0
+    [(app, options)] = wiring.runs
+    assert (options["host"], options["port"]) == ("127.0.0.1", 1234)
+    assert options["timeout_graceful_shutdown"] > 0
+
+    repo = app.state.device_repository
+    assert isinstance(repo, SpyRepository)
+    assert (repo.db_path, repo.key_path) == (data_dir / "smarthouse.db", data_dir / "master.key")
+    assert SpyRepository.verified == [repo]
+
+    [(driver, args, kwargs)] = wiring.drivers
+    assert args == (repo,) and kwargs == {}
+    assert app.state.driver is driver
+    assert app.state.known_devices == repo.known_devices
+    assert app.state.cloud_client is StubCloudClient.instances[0]
+    assert app.state.config_store.path == data_dir / "config.yaml"
+
+
+def test_real_mode_ties_driver_discovery_to_the_app_lifespan(wiring: Wiring) -> None:
+    assert main([]) == 0
+    [(app, _)] = wiring.runs
+    driver = app.state.driver
+    with TestClient(app):
+        assert driver.running
+    assert not driver.running
+
+
+def test_real_mode_starts_with_an_empty_database(wiring: Wiring, isolated_settings: Path) -> None:
+    assert main([]) == 0
+    [(app, _)] = wiring.runs
+    with TestClient(app) as client:
+        assert client.get("/api/state").status_code == 404
+        assert client.get("/api/config").status_code == 404
+        status = client.get("/api/onboarding/status")
+        assert status.json() == {"device_count": 0, "has_config": False, "onboarded": False}
+    assert not (isolated_settings / "master.key").exists()
+
+
+LOCAL_KEY_SENTINEL = "local-key-sentinel-0123456789"
+
+
+def stored_device(data_dir: Path) -> Path:
+    repo = DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key")
+    repo.add("dev-1", "Teto", LOCAL_KEY_SENTINEL)
+    return repo.key_path
+
+
+def assert_clean_exit(
+    wiring: Wiring, capsys: pytest.CaptureFixture[str], *, forbidden: Sequence[str], path: Path
+) -> None:
+    assert main([]) == 1
+    captured = capsys.readouterr()
+    assert wiring.runs == [] and wiring.drivers == []
+    assert str(path) in captured.err
+    assert "Traceback" not in captured.err
+    for secret in [LOCAL_KEY_SENTINEL, *forbidden]:
+        assert secret not in captured.err and secret not in captured.out
+
+
+def test_real_mode_exits_1_when_the_master_key_does_not_decrypt(
+    wiring: Wiring, isolated_settings: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    key_path = stored_device(isolated_settings)
+    original = key_path.read_text().strip()
+    replacement = Fernet.generate_key()
+    key_path.write_bytes(replacement + b"\n")
+    assert_clean_exit(wiring, capsys, forbidden=[original, replacement.decode()], path=key_path)
+
+
+def test_real_mode_exits_1_when_the_master_key_is_missing(
+    wiring: Wiring, isolated_settings: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    key_path = stored_device(isolated_settings)
+    original = key_path.read_text().strip()
+    key_path.unlink()
+    assert_clean_exit(wiring, capsys, forbidden=[original], path=key_path)
+
+
+def test_real_mode_exits_1_when_the_master_key_is_too_open(
+    wiring: Wiring, isolated_settings: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    key_path = stored_device(isolated_settings)
+    original = key_path.read_text().strip()
+    os.chmod(key_path, 0o644)
+    assert_clean_exit(wiring, capsys, forbidden=[original], path=key_path)
+
+
+def test_real_mode_does_not_swallow_unrelated_startup_errors(
+    wiring: Wiring, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken_verify(self: DeviceRepository) -> None:
+        raise RuntimeError("not a device store error")
+
+    monkeypatch.setattr(SpyRepository, "verify", broken_verify)
+    with pytest.raises(RuntimeError, match="not a device store error"):
+        main([])

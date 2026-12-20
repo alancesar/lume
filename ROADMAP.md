@@ -80,11 +80,11 @@ Python, FastAPI e `uv`, com pytest.
 - [x] Resiliência: timeout de 3 s com 1 retry, reconexão com backoff de 1 s a 30 s
 
 ### 2.4 Driver real e onboarding
-- [ ] `TinyTuyaDriver`: descoberta por broadcast (re-descoberta a cada 60 s), conexão e conversão para a escala Tuya (v1 e v2)
-- [ ] SQLite com `local_key` criptografada e chave mestra local (permissão 600)
-- [ ] Importação via Tuya Cloud (credenciais não persistidas) e cadastro manual
-- [ ] `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices`
-- [ ] Geração do YAML inicial (cômodo "Casa" com todas as lâmpadas importadas)
+- [x] `TinyTuyaDriver`: descoberta por broadcast (re-descoberta a cada 60 s), conexão e conversão para a escala Tuya (v1 e v2)
+- [x] SQLite com `local_key` criptografada e chave mestra local (permissão 600)
+- [x] Importação via Tuya Cloud (credenciais não persistidas) e cadastro manual
+- [x] `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices`
+- [x] Geração do YAML inicial (cômodo "Casa" com todas as lâmpadas importadas)
 
 ### 2.5 MQTT opcional
 - [ ] Publicação de `smarthouse/<lamp_id>/state` (retain) e escuta de `.../set`

@@ -1,7 +1,7 @@
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Sequence
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 
@@ -38,11 +38,12 @@ def create_app(
     device_repository: DeviceRepository | None = None,
     cloud_client: CloudClient | None = None,
     cloud_timeout: float = CLOUD_TIMEOUT_SECONDS,
+    lifecycle: AbstractAsyncContextManager[object] | None = None,
 ) -> FastAPI:
     """Build the API.
 
     `driver` and `config_store` are kept in `app.state`. `known_devices` is a
-    provider called on every request (the real ids come from SQLite in Stage 2.4).
+    provider called on every request (the CLI passes the `DeviceRepository`'s).
     `app.state.state_store` caches lamp state; it is loaded in the lifespan, so tests
     must use `with TestClient(app)`. Ids added or removed after startup need
     another `state_store.load()`.
@@ -66,6 +67,16 @@ def create_app(
     most and allows one cloud call at a time (see `CloudImportRunner`). Callers
     usually pass `known_devices=device_repository.known_devices`; adds reload the
     state store so new ids appear at once.
+
+    Lifecycle: `lifecycle` is an optional async context manager the lifespan
+    enters on startup and exits on shutdown (the CLI passes the `TinyTuyaDriver`,
+    whose discovery loop it starts and stops). Order on startup: enter
+    `lifecycle`, `state_store.load()`, start the reconnector. On shutdown, the
+    reverse: cancel the reconnector, close the event bus, exit `lifecycle`. It is
+    also exited when startup fails after entering it. It runs once per app, so a
+    single-use context manager is fine. Lamps that `load()` cannot reach yet (for
+    example before the first LAN scan finds them) start offline and the
+    reconnector brings them back.
     """
     resilient = ResilientDriver(driver, timeout=driver_timeout)
     state_store = StateStore(resilient, known_devices)
@@ -76,16 +87,19 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        await state_store.load()
-        task = asyncio.ensure_future(reconnector.run())
-        app.state.reconnect_task = task
-        try:
-            yield
-        finally:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
-            event_bus.close()
+        async with AsyncExitStack() as stack:
+            if lifecycle is not None:
+                await stack.enter_async_context(lifecycle)
+            await state_store.load()
+            task = asyncio.ensure_future(reconnector.run())
+            app.state.reconnect_task = task
+            try:
+                yield
+            finally:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+                event_bus.close()
 
     app = FastAPI(title="Smarthouse", lifespan=lifespan)
     app.state.state_store = state_store
