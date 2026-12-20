@@ -15,6 +15,18 @@ export interface TopBarProps {
   className?: string
 }
 
+/** The accent dot and "Smarthouse" (also the onboarding top bar). */
+export function Brand({ className }: { className?: string }) {
+  return (
+    <div className={cn('flex items-center gap-2.5', className)}>
+      <span aria-hidden className="size-3 rounded-full bg-accent" />
+      <span className="text-title leading-[22px] font-bold tracking-[-0.01em] text-foreground">
+        Smarthouse
+      </span>
+    </div>
+  )
+}
+
 const PILLS: { view: View; label: string }[] = [
   { view: 'home', label: 'Casa' },
   { view: 'config', label: 'Configuração' },
@@ -29,12 +41,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className={cn('h-[72px] items-center border-b border-border px-12', className)}>
-      <div className="flex w-60 shrink-0 items-center gap-2.5">
-        <span aria-hidden className="size-3 rounded-full bg-accent" />
-        <span className="text-title leading-[22px] font-bold tracking-[-0.01em] text-foreground">
-          Smarthouse
-        </span>
-      </div>
+      <Brand className="w-60 shrink-0" />
       <nav aria-label="Principal" className="flex flex-1 items-center gap-2">
         {PILLS.map(({ view, label }) => {
           const current = view === active

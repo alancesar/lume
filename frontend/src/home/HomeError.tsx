@@ -7,7 +7,7 @@ import { FilePlus, FileX, RefreshCw, WifiOff, type LucideIcon } from 'lucide-rea
 import type { ReactNode } from 'react'
 import { ConfigReportError, type ApiError } from '@/api/errors'
 import type { ConfigIssue } from '@/api/types'
-import { cn } from '@/lib/utils'
+import { PRIMARY_BUTTON } from '@/lib/buttons'
 import { HomeHeader } from './HomeHeader'
 import { HomeLayout } from './HomeLayout'
 import { homeErrorKind, isTransient, type HomeErrorKind } from './errorKind'
@@ -47,11 +47,6 @@ export function issueLocation(issue: ConfigIssue, count: number): string {
   if (count > 1) parts.push(`1 de ${count} problemas`)
   return parts.join(' · ')
 }
-
-const BUTTON = cn(
-  'flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[26px] bg-accent px-5 text-body leading-[18px] font-semibold text-on-accent',
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-)
 
 export interface HomeErrorProps {
   error: ApiError
@@ -107,7 +102,7 @@ export function HomeError({
       <div className="flex flex-col gap-3 px-6 pt-4">
         {transient ? (
           <>
-            <button type="button" aria-busy={retrying} onClick={retry} className={BUTTON}>
+            <button type="button" aria-busy={retrying} onClick={retry} className={PRIMARY_BUTTON}>
               <RefreshCw size={18} strokeWidth={2.2} aria-hidden />
               Tentar de novo
             </button>
@@ -116,7 +111,7 @@ export function HomeError({
             </p>
           </>
         ) : (
-          <button type="button" onClick={onOpenConfig} className={BUTTON}>
+          <button type="button" onClick={onOpenConfig} className={PRIMARY_BUTTON}>
             Abrir configuração
           </button>
         )}
