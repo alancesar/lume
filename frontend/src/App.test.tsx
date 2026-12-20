@@ -69,6 +69,7 @@ let commandReplies: Reply[]
 let lampReplies: Reply[]
 let desktop: boolean
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
+let configText: string
 
 function commandCalls(): { url: string; body: unknown }[] {
   return fetchMock.mock.calls
@@ -124,9 +125,13 @@ beforeEach(() => {
   }))
   FakeEventSource.instances = []
   vi.stubGlobal('EventSource', FakeEventSource)
-  fetchMock = vi.fn<typeof fetch>(async (input) => {
+  configText = 'rooms:\n  - id: sala\n    name: Sala\n'
+  fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
     if (url === '/api/state') return json(state)
+    if (url === '/api/config' && (init?.method ?? 'GET') === 'GET')
+      return json({ text: configText })
+    if (url === '/api/config/validate') return json({ valid: true, issues: [], unassigned: [] })
     if (/^\/api\/lamps\/[^/]+\/command$/.test(url)) {
       const reply = lampReplies.shift()
       if (!reply) throw new Error(`unexpected command ${url}`)
@@ -655,5 +660,222 @@ describe('optimistic state vs SSE', () => {
     screen.getByRole('slider', { name: 'Brilho' }).focus()
     await user.keyboard('{End}')
     expect(within(lampRow('Teto')).getByText('Atividade')).toBeTruthy()
+  })
+})
+
+const editorBox = () => screen.findByRole('textbox', { name: 'Editor de YAML' })
+const configGets = () =>
+  fetchMock.mock.calls.filter(
+    ([input, init]) => String(input) === '/api/config' && (init?.method ?? 'GET') === 'GET',
+  ).length
+
+describe('configuration screen navigation', () => {
+  it('desktop: the Configuração pill opens the editor and Casa comes back', async () => {
+    desktop = true
+    const { user } = await renderHome()
+    const nav = screen.getByRole('navigation', { name: 'Principal' })
+    expect(
+      within(nav).getByRole('button', { name: 'Configuração' }).getAttribute('aria-current'),
+    ).toBeNull()
+    await user.click(within(nav).getByRole('button', { name: 'Configuração' }))
+    expect(await editorBox()).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Editor de YAML' })).toBeTruthy()
+    expect(window.history.state).toEqual({ view: 'config' })
+    const configNav = screen.getByRole('navigation', { name: 'Principal' })
+    expect(within(configNav).getByText('Configuração').getAttribute('aria-current')).toBe('page')
+    await user.click(within(configNav).getByRole('button', { name: 'Casa' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Editor de YAML' })).toBeNull()
+  })
+
+  it('desktop: the back gesture from the editor restores the open lamp', async () => {
+    desktop = true
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('button', {
+        name: 'Configuração',
+      }),
+    )
+    await editorBox()
+    act(() => window.history.back())
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Teto' })).toBeTruthy()
+    expect(lampRow('Teto').getAttribute('aria-current')).toBe('true')
+  })
+
+  it('mobile: the gear opens the editor, Voltar and the back gesture come back', async () => {
+    const { user } = await renderHome()
+    const gear = within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' })
+    await user.click(gear)
+    expect(await editorBox()).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Casa' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' }))
+    await editorBox()
+    act(() => window.history.back())
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+  })
+
+  it('opened from a reload, Voltar returns home without leaving the app', async () => {
+    window.history.replaceState({ view: 'config' }, '')
+    const back = vi.spyOn(window.history, 'back')
+    render(<App now={() => NOW} />)
+    await editorBox()
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(back).not.toHaveBeenCalled()
+    expect(window.history.state).toBeNull()
+  })
+
+  it('opening a lamp after the editor still pushes its own entry', async () => {
+    const { user } = await renderHome()
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' }))
+    await editorBox()
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    await screen.findByRole('heading', { name: 'Casa' })
+    const push = vi.spyOn(window.history, 'pushState')
+    await user.click(lampRow('Teto'))
+    expect(push).toHaveBeenCalledWith({ lamp: 'teto' }, '')
+  })
+
+  it('the editor is reachable when the home fails to load (no config yet)', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/state') return json({ detail: 'config not found' }, 404)
+      if (url === '/api/config') return json({ detail: 'config not found' }, 404)
+      if (url === '/api/config/validate') return json({ valid: true, issues: [], unassigned: [] })
+      throw new Error(`unexpected request ${url}`)
+    })
+    render(<App now={() => NOW} />)
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Configuração' }))
+    expect(await screen.findByText('Ainda não há configuração')).toBeTruthy()
+  })
+
+  it('desktop: the failed home keeps the top bar', async () => {
+    desktop = true
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url === '/api/state') return json({ detail: 'boom' }, 500)
+      if (url === '/api/config') return json({ text: configText })
+      if (url === '/api/config/validate') return json({ valid: true, issues: [], unassigned: [] })
+      throw new Error(`unexpected request ${url}`)
+    })
+    render(<App now={() => NOW} />)
+    await screen.findByRole('alert')
+    const nav = screen.getByRole('navigation', { name: 'Principal' })
+    await userEvent.click(within(nav).getByRole('button', { name: 'Configuração' }))
+    expect(await editorBox()).toBeTruthy()
+  })
+})
+
+describe('config.reloaded reaches the editor', () => {
+  it('refetches the text over the single event stream', async () => {
+    const { user } = await renderHome()
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' }))
+    const box = (await editorBox()) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe(configText))
+    expect(configGets()).toBe(1)
+    configText = 'rooms: []\n'
+    act(() => sourceOf().emit('config.reloaded', { at: '2026-12-20T10:00:00Z' }))
+    await waitFor(() => expect(box.value).toBe('rooms: []\n'))
+    expect(configGets()).toBe(2)
+    expect(FakeEventSource.instances).toHaveLength(1)
+  })
+})
+
+describe('the editor draft survives navigation', () => {
+  const pill = (name: string) =>
+    within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('button', { name })
+
+  it('desktop: edits and "Alterado" are still there after Casa and back', async () => {
+    desktop = true
+    const { user } = await renderHome()
+    await user.click(pill('Configuração'))
+    const box = (await editorBox()) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe(configText))
+    await user.type(box, '# draft')
+    await user.click(pill('Casa'))
+    await screen.findByRole('heading', { name: 'Casa' })
+    await user.click(pill('Configuração'))
+    const again = (await editorBox()) as HTMLTextAreaElement
+    expect(again.value).toBe(`${configText}# draft`)
+    expect(screen.getByText('Alterado')).toBeTruthy()
+    expect(configGets()).toBe(1)
+  })
+
+  it('mobile: edits survive the back gesture', async () => {
+    const { user } = await renderHome()
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' }))
+    const box = (await editorBox()) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe(configText))
+    await user.type(box, '# draft')
+    act(() => window.history.back())
+    await screen.findByRole('heading', { name: 'Casa' })
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' }))
+    expect(((await editorBox()) as HTMLTextAreaElement).value).toBe(`${configText}# draft`)
+    expect(screen.getByText('Alterado')).toBeTruthy()
+  })
+
+  it('a reload while the editor is closed replaces a clean text', async () => {
+    const { user } = await renderHome()
+    const gear = () =>
+      within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' })
+    await user.click(gear())
+    const box = (await editorBox()) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe(configText))
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    await screen.findByRole('heading', { name: 'Casa' })
+    configText = 'rooms: []\n'
+    act(() => sourceOf().emit('config.reloaded', { at: '2026-12-20T10:00:00Z' }))
+    await waitFor(() => expect(configGets()).toBe(2))
+    await user.click(gear())
+    expect(((await editorBox()) as HTMLTextAreaElement).value).toBe('rooms: []\n')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(configGets()).toBe(2)
+  })
+
+  it('a reload while closed with edits shows the conflict on return', async () => {
+    const { user } = await renderHome()
+    const gear = () =>
+      within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' })
+    await user.click(gear())
+    const box = (await editorBox()) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe(configText))
+    await user.type(box, '# mine')
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    await screen.findByRole('heading', { name: 'Casa' })
+    configText = 'rooms: []\n'
+    act(() => sourceOf().emit('config.reloaded', { at: '2026-12-20T10:00:00Z' }))
+    await waitFor(() => expect(configGets()).toBe(2))
+    await user.click(gear())
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('O arquivo mudou fora deste editor')).toBeTruthy()
+    expect(((await editorBox()) as HTMLTextAreaElement).value).toBe(
+      'rooms:\n  - id: sala\n    name: Sala\n# mine',
+    )
+  })
+
+  it('guards the page unload only while there are unsynced edits', async () => {
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const { user } = await renderHome()
+    expect(unload()).toBe(false)
+    expect(configGets()).toBe(0) // lazy: nothing is fetched before the editor opens
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' }))
+    const box = (await editorBox()) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe(configText))
+    expect(unload()).toBe(false)
+    await user.type(box, '# x')
+    expect(unload()).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Voltar' }))
+    await screen.findByRole('heading', { name: 'Casa' })
+    expect(unload()).toBe(true)
   })
 })

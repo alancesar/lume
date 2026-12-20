@@ -56,6 +56,16 @@ describe('useEventStream', () => {
     ])
   })
 
+  it('tells onConfigReloaded on config.reloaded (only), after the refetch', () => {
+    const onConfigReloaded = vi.fn()
+    const { handlers } = setup({ onConfigReloaded })
+    act(() => latest().emit('resync', {}))
+    expect(onConfigReloaded).not.toHaveBeenCalled()
+    act(() => latest().emit('config.reloaded', { at: '2026-12-20T10:00:00Z' }))
+    expect(handlers.onRefetch).toHaveBeenCalledTimes(2)
+    expect(onConfigReloaded).toHaveBeenCalledTimes(1)
+  })
+
   it('refetches the state on the first open and reports connected', () => {
     const { handlers, result } = setup()
     expect(handlers.onRefetch).not.toHaveBeenCalled()
