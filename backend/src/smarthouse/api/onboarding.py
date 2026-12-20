@@ -1,0 +1,156 @@
+"""Onboarding routes (PRD 01, sections 3 and 6; ADR-04).
+
+``GET /onboarding/status`` answers ``{device_count, has_config, onboarded}``;
+``onboarded`` is true once at least one device is stored and the YAML exists.
+
+``POST /onboarding/import`` takes the Tuya Cloud ``{access_id, secret, region}``,
+lists the account's devices once through the app's ``CloudClient`` (in its own
+thread, with a deadline) and stores the lights with their keys through the ``DeviceRepository``.
+The credentials live only for that call: never stored, logged or echoed. It
+answers 200 ``{imported: [device], skipped: [{id, name, reason}]}`` with reasons
+``invalid`` (no id; ``id`` is ``""``), ``not_a_light``, ``sub_device``,
+``no_local_key`` and ``exists`` (re-import skips
+stored ids, no update). Devices never carry their key.
+
+Errors:
+- 422 is always a ``ConfigReport``. A bad body gives one issue per field
+  (values never echoed); credentials or a region the cloud rejects give one
+  issue with ``path`` ``[]`` and a fixed message.
+- 502 ``{"detail": "tuya cloud request failed"}``: the cloud is unreachable or
+  answered something unexpected.
+- 502 also when the cloud does not answer within the runner's timeout (20 s by
+  default; see ``CloudImportRunner``: the call runs in its own thread).
+- 503 ``{"detail": "device store unavailable"}`` without a repository,
+  ``{"detail": "cloud import unavailable"}`` without a cloud client, or
+  ``{"detail": "cloud import in progress"}`` while an earlier cloud call (even
+  one that already timed out) is still running.
+- 500: master key or database errors are not caught; their messages carry
+  paths only.
+"""
+
+import asyncio
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+from smarthouse.api.deps import (
+    ConfigReport,
+    get_config_store,
+    get_device_repository,
+    report,
+)
+from smarthouse.api.devices import DeviceOut, device_out, not_blank, reload_state
+from smarthouse.config import ConfigIssue, ConfigStore
+from smarthouse.devices import DeviceRepository
+from smarthouse.onboarding import (
+    CloudAuthError,
+    CloudBusyError,
+    CloudCredentials,
+    CloudImportRunner,
+    CloudUnavailableError,
+    ImportResult,
+    Region,
+    SkippedDevice,
+    import_devices,
+)
+
+REJECTED_MESSAGE = "Tuya Cloud rejected the credentials or the region"
+
+
+class OnboardingStatus(BaseModel):
+    device_count: int
+    has_config: bool
+    onboarded: bool
+
+
+class ImportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    access_id: SecretStr = Field(min_length=1, max_length=128)
+    secret: SecretStr = Field(min_length=1, max_length=128)
+    region: Region
+
+    _not_blank = field_validator("access_id", "secret")(not_blank)
+
+
+class SkippedOut(BaseModel):
+    id: str
+    name: str
+    reason: str
+
+
+class ImportOut(BaseModel):
+    imported: list[DeviceOut]
+    skipped: list[SkippedOut]
+
+
+def skipped_out(skipped: SkippedDevice) -> SkippedOut:
+    return SkippedOut(id=skipped.id, name=skipped.name, reason=skipped.reason)
+
+
+def get_cloud_runner(request: Request) -> CloudImportRunner:
+    runner: CloudImportRunner | None = getattr(request.app.state, "cloud_runner", None)
+    if runner is None:
+        raise HTTPException(status_code=503, detail="cloud import unavailable")
+    return runner
+
+
+def finish_onboarding(request: Request, result: ImportResult) -> None:
+    """End of an import. #35 generates the initial YAML (room "Casa") here."""
+
+
+router = APIRouter()
+
+
+@router.get(
+    "/onboarding/status",
+    response_model=OnboardingStatus,
+    responses={503: {"description": "No device store configured"}},
+)
+async def onboarding_status(
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+    config_store: Annotated[ConfigStore, Depends(get_config_store)],
+) -> OnboardingStatus:
+    count = len(await asyncio.to_thread(repo.list))
+    has_config = config_store.path.exists()
+    return OnboardingStatus(
+        device_count=count, has_config=has_config, onboarded=count > 0 and has_config
+    )
+
+
+@router.post(
+    "/onboarding/import",
+    response_model=ImportOut,
+    responses={
+        422: {"model": ConfigReport, "description": "Invalid body or rejected credentials"},
+        502: {"description": "Tuya Cloud unreachable or unexpected answer"},
+        503: {"description": "No device store or cloud client, or an import is running"},
+    },
+)
+async def import_from_cloud(
+    body: ImportIn,
+    request: Request,
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+    runner: Annotated[CloudImportRunner, Depends(get_cloud_runner)],
+) -> Response:
+    credentials = CloudCredentials(access_id=body.access_id, secret=body.secret, region=body.region)
+    try:
+        devices = await runner.fetch(credentials)
+    except CloudAuthError:
+        issue = ConfigIssue((), REJECTED_MESSAGE)
+        return JSONResponse(report([issue], []).model_dump(), status_code=422)
+    except CloudUnavailableError:
+        raise HTTPException(status_code=502, detail="tuya cloud request failed") from None
+    except CloudBusyError:
+        raise HTTPException(status_code=503, detail="cloud import in progress") from None
+    result = await asyncio.to_thread(import_devices, repo, devices)
+    if result.imported:
+        await reload_state(request)
+    finish_onboarding(request, result)
+    out = ImportOut(
+        imported=[device_out(d) for d in result.imported],
+        skipped=[skipped_out(s) for s in result.skipped],
+    )
+    return JSONResponse(out.model_dump(mode="json"))

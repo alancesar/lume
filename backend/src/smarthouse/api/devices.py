@@ -1,0 +1,107 @@
+"""Manual device registration (PRD 01, sections 3 and 6; ADR-04).
+
+``POST /devices`` stores a device and its ``local_key`` through the
+``DeviceRepository`` (encrypted) and answers 201 with the device, never the key.
+The new id is loaded into the state store at once.
+
+Errors:
+- 409 ``{"detail": "device already exists"}``: the id is stored already; nothing
+  is updated (no upsert yet).
+- 422 is always a ``ConfigReport``: one issue per bad field, ``path`` being the
+  field and ``message`` pydantic's text. The submitted values are never echoed.
+- 503 ``{"detail": "device store unavailable"}`` when the app has no repository.
+- 500: master key or database errors are not caught; their messages carry
+  paths only.
+"""
+
+import asyncio
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, SecretStr, field_validator
+
+from smarthouse.api.deps import ConfigReport, get_device_repository
+from smarthouse.devices import Device, DeviceRepository, DuplicateDeviceError
+from smarthouse.state import StateStore
+
+ProtocolVersion = Literal["3.1", "3.2", "3.3", "3.4", "3.5"]
+
+
+def not_blank(value: str | SecretStr) -> str | SecretStr:
+    text = value.get_secret_value() if isinstance(value, SecretStr) else value
+    if not text.strip():
+        raise ValueError("must not be blank")
+    return value
+
+
+class DeviceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=100)
+    local_key: SecretStr = Field(min_length=1, max_length=64)
+    ip: IPvAnyAddress | None = None
+    version: ProtocolVersion | None = None
+
+    _not_blank = field_validator("id", "name", "local_key")(not_blank)
+
+
+class DeviceOut(BaseModel):
+    """A stored device. There is deliberately no key field."""
+
+    id: str
+    name: str
+    ip: str | None
+    version: str | None
+    created_at: datetime
+
+
+def device_out(device: Device) -> DeviceOut:
+    return DeviceOut(
+        id=device.id,
+        name=device.name,
+        ip=device.ip,
+        version=device.version,
+        created_at=device.created_at,
+    )
+
+
+async def reload_state(request: Request) -> None:
+    """Load new ids into the state store (they start offline until read)."""
+    state_store: StateStore | None = getattr(request.app.state, "state_store", None)
+    if state_store is not None:
+        await state_store.load()
+
+
+router = APIRouter()
+
+
+@router.post(
+    "/devices",
+    status_code=201,
+    response_model=DeviceOut,
+    responses={
+        409: {"description": "A device with this id already exists"},
+        422: {"model": ConfigReport, "description": "Invalid body"},
+        503: {"description": "No device store configured"},
+    },
+)
+async def add_device(
+    body: DeviceIn,
+    request: Request,
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+) -> DeviceOut:
+    try:
+        device = await asyncio.to_thread(
+            repo.add,
+            body.id,
+            body.name,
+            body.local_key.get_secret_value(),
+            ip=str(body.ip) if body.ip is not None else None,
+            version=body.version,
+        )
+    except DuplicateDeviceError:
+        raise HTTPException(status_code=409, detail="device already exists") from None
+    await reload_state(request)
+    return device_out(device)

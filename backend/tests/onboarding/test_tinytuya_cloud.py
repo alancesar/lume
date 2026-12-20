@@ -1,0 +1,212 @@
+"""The tinytuya Cloud adapter, with `tinytuya.Cloud` replaced: never the network."""
+
+import logging
+import os
+from typing import Any
+
+import pytest
+import requests
+import tinytuya
+from pydantic import SecretStr
+
+from smarthouse.onboarding import (
+    CloudAuthError,
+    CloudCredentials,
+    CloudDevice,
+    CloudUnavailableError,
+)
+from smarthouse.onboarding.tinytuya_cloud import TinyTuyaCloudClient
+
+ACCESS_ID = "sentinel-access-id-7f3a"
+SECRET = "sentinel-cloud-secret-9c1d"
+KEY_A = "sentinel-key-a-1111"
+
+
+def creds(access_id: str = ACCESS_ID, secret: str = SECRET) -> CloudCredentials:
+    return CloudCredentials(access_id=SecretStr(access_id), secret=SecretStr(secret), region="eu")
+
+
+class StubCloud:
+    """Stands in for `tinytuya.Cloud`; class attributes steer each test."""
+
+    token: str | None = "token"
+    error: Any = None
+    devices: Any = []
+    init_error: Exception | None = None
+    devices_error: Exception | None = None
+    instances: list["StubCloud"] = []
+
+    def __init__(self, **kwargs: Any) -> None:
+        self.kwargs = kwargs
+        StubCloud.instances.append(self)
+        # Like the real library: it logs the secret and keys at DEBUG.
+        logging.getLogger("tinytuya.core.core").debug(
+            "HEADERS secret=%s client_id=%s", kwargs.get("apiSecret"), kwargs.get("apiKey")
+        )
+        if StubCloud.init_error is not None:
+            raise StubCloud.init_error
+        self.token = StubCloud.token
+        self.error = StubCloud.error
+
+    def getdevices(self, **kwargs: Any) -> Any:
+        logging.getLogger("tinytuya.core.core").debug("Cloud response: %r", StubCloud.devices)
+        if StubCloud.devices_error is not None:
+            raise StubCloud.devices_error
+        return StubCloud.devices
+
+
+@pytest.fixture(autouse=True)
+def stub(monkeypatch: pytest.MonkeyPatch) -> type[StubCloud]:
+    monkeypatch.setattr(StubCloud, "token", "token")
+    monkeypatch.setattr(StubCloud, "error", None)
+    monkeypatch.setattr(StubCloud, "init_error", None)
+    monkeypatch.setattr(StubCloud, "devices_error", None)
+    monkeypatch.setattr(StubCloud, "instances", [])
+    monkeypatch.setattr(
+        StubCloud,
+        "devices",
+        [
+            {"id": "dev-a", "name": "Lamp A", "key": KEY_A, "category": "dj", "sub": False},
+            {"id": "dev-s", "name": "Child", "key": "k-s", "category": "dj", "sub": True},
+            {"id": "dev-n", "name": "No key", "key": "", "mac": "x"},
+            {"name": "No id", "key": "k"},
+            "garbage",
+        ],
+    )
+    monkeypatch.setattr(tinytuya, "Cloud", StubCloud)
+    return StubCloud
+
+
+def test_maps_devices_and_passes_credentials_without_a_config_file() -> None:
+    devices = TinyTuyaCloudClient().fetch_devices(creds())
+    assert devices == [
+        CloudDevice(id="dev-a", name="Lamp A", local_key=KEY_A, category="dj", sub=False),
+        CloudDevice(id="dev-s", name="Child", local_key="k-s", category="dj", sub=True),
+        CloudDevice(id="dev-n", name="No key", local_key="", category=None, sub=False),
+        CloudDevice(id="", name="No id", local_key="k", category=None, sub=False),
+        CloudDevice(id="", name="", local_key="", category=None, sub=False),
+    ]
+    [cloud] = StubCloud.instances
+    assert cloud.kwargs["apiRegion"] == "eu"
+    assert cloud.kwargs["apiKey"] == ACCESS_ID
+    assert cloud.kwargs["apiSecret"] == SECRET
+    assert cloud.kwargs["configFile"] == os.devnull
+
+
+def test_device_repr_hides_the_key() -> None:
+    [device, *_] = TinyTuyaCloudClient().fetch_devices(creds())
+    assert KEY_A not in repr(device)
+
+
+@pytest.mark.parametrize(("access_id", "secret"), [("", SECRET), (ACCESS_ID, " "), ("", "")])
+def test_blank_credentials_never_reach_tinytuya(access_id: str, secret: str) -> None:
+    with pytest.raises(CloudAuthError):
+        TinyTuyaCloudClient().fetch_devices(creds(access_id, secret))
+    assert StubCloud.instances == []
+
+
+def test_token_failure_is_an_auth_error_not_an_empty_list() -> None:
+    StubCloud.token = None
+    StubCloud.error = {
+        "Error": "Unable to Get Cloud Token",
+        "Err": "911",
+        "Payload": "Cloud _gettoken() failed: 'sign invalid'",
+    }
+    StubCloud.devices = []
+    with pytest.raises(CloudAuthError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+
+
+@pytest.mark.parametrize(
+    "payload", ["Cloud _gettoken() failed: None", "Cloud _gettoken() failed: 'no response'", None]
+)
+def test_token_failure_without_a_tuya_message_is_unavailable(payload: str | None) -> None:
+    StubCloud.token = None
+    StubCloud.error = {"Error": "Unable to Get Cloud Token", "Err": "911", "Payload": payload}
+    with pytest.raises(CloudUnavailableError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+
+
+class FakeResponse:
+    def __init__(self, status: int, text: str) -> None:
+        self.status_code = status
+        self.text = text
+        self.content = text.encode()
+
+
+@pytest.mark.parametrize(
+    ("status", "text", "expected"),
+    [
+        (200, '{"success": false, "code": 1004, "msg": "sign invalid"}', CloudAuthError),
+        (200, '{"success": false, "code": 1106, "msg": "permission deny"}', CloudAuthError),
+        (502, "<html>Bad Gateway</html>", CloudUnavailableError),
+        (500, "", CloudUnavailableError),
+        (200, '{"unexpected": true}', CloudUnavailableError),
+    ],
+)
+def test_real_tinytuya_token_answers_are_classified(
+    monkeypatch: pytest.MonkeyPatch, status: int, text: str, expected: type[Exception]
+) -> None:
+    """The real `tinytuya.Cloud`, with `requests` answering offline."""
+    monkeypatch.undo()  # drop the autouse stub: use the real class
+    calls: list[str] = []
+
+    def fake_get(url: str, **kwargs: Any) -> FakeResponse:
+        calls.append(url)
+        return FakeResponse(status, text)
+
+    def no_network(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("unexpected request")
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    monkeypatch.setattr(requests, "request", no_network)
+    monkeypatch.setattr(requests, "post", no_network)
+    with pytest.raises(expected):
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert calls and all("token" in url for url in calls)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [requests.ConnectionError("boom"), requests.Timeout("slow"), TypeError("odd"), KeyError("x")],
+)
+def test_errors_while_connecting_are_unavailable(error: Exception) -> None:
+    StubCloud.init_error = error
+    with pytest.raises(CloudUnavailableError) as info:
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert info.value.__cause__ is None
+    assert info.value.__suppress_context__
+
+
+@pytest.mark.parametrize(
+    "error", [requests.ConnectionError("boom"), KeyError("result"), TypeError("odd")]
+)
+def test_errors_while_listing_are_unavailable(error: Exception) -> None:
+    StubCloud.devices_error = error
+    with pytest.raises(CloudUnavailableError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+
+
+@pytest.mark.parametrize(
+    "result", [{"Error": "Unable to get device list", "Err": "904", "Payload": None}, None, "x"]
+)
+def test_an_error_result_is_unavailable(result: Any) -> None:
+    StubCloud.devices = result
+    with pytest.raises(CloudUnavailableError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+
+
+def test_error_messages_never_carry_secrets() -> None:
+    StubCloud.init_error = requests.ConnectionError(f"failed with {SECRET}")
+    with pytest.raises(CloudUnavailableError) as info:
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert SECRET not in str(info.value)
+    assert SECRET not in repr(info.value)
+
+
+def test_tinytuya_debug_logs_are_silenced(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    TinyTuyaCloudClient().fetch_devices(creds())
+    assert logging.getLogger("tinytuya").getEffectiveLevel() == logging.WARNING
+    for secret in (ACCESS_ID, SECRET, KEY_A):
+        assert secret not in caplog.text

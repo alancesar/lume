@@ -17,6 +17,7 @@ from smarthouse.config import (
     parse_config,
     validate_config,
 )
+from smarthouse.devices import DeviceRepository
 from smarthouse.state import StateStore
 
 
@@ -55,6 +56,14 @@ def get_state_store(request: Request) -> StateStore:
     if state_store is None:
         raise HTTPException(status_code=503, detail="state store unavailable")
     return state_store
+
+
+def get_device_repository(request: Request) -> DeviceRepository:
+    """The app's `DeviceRepository`, or 503 when the app was built without one."""
+    repo: DeviceRepository | None = getattr(request.app.state, "device_repository", None)
+    if repo is None:
+        raise HTTPException(status_code=503, detail="device store unavailable")
+    return repo
 
 
 def _invalid(issue: ConfigIssue) -> JSONResponse:
