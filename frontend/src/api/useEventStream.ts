@@ -18,6 +18,13 @@ export interface EventStreamHandlers {
   onConfigReloaded?: () => void
 }
 
+export interface EventStreamStatus {
+  /** The stream is open now. */
+  connected: boolean
+  /** The stream opened at least once (a drop before that is not a reconnect). */
+  opened: boolean
+}
+
 export const EVENTS_URL = '/api/events'
 export const MIN_BACKOFF_MS = 1000
 export const MAX_BACKOFF_MS = 30000
@@ -33,8 +40,9 @@ function parse(event: Event): unknown {
 export function useEventStream(
   handlers: EventStreamHandlers,
   url: string = EVENTS_URL,
-): { connected: boolean } {
+): EventStreamStatus {
   const [connected, setConnected] = useState(false)
+  const [opened, setOpened] = useState(false)
   const handlersRef = useRef(handlers)
   useLayoutEffect(() => {
     handlersRef.current = handlers
@@ -71,6 +79,7 @@ export function useEventStream(
       es.onopen = () => {
         backoff = MIN_BACKOFF_MS
         setConnected(true)
+        setOpened(true)
         handlersRef.current.onRefetch()
       }
       es.onerror = () => {
@@ -91,5 +100,5 @@ export function useEventStream(
     }
   }, [url])
 
-  return { connected }
+  return { connected, opened }
 }

@@ -1,10 +1,11 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import type { Lamp, Room, RoomCommandResult, State } from './api/types'
 import { FakeEventSource } from './test/FakeEventSource'
+import { hang } from './test/hang'
 
 function lamp(id: string, name: string, patch: Partial<Lamp> = {}): Lamp {
   return {
@@ -62,9 +63,11 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
-type Reply = () => Response | Promise<Response>
+type Reply = (init?: RequestInit) => Response | Promise<Response>
 
 let state: State
+/** Overrides GET /api/state while set (errors, hangs). */
+let stateReply: Reply | null
 let commandReplies: Reply[]
 let lampReplies: Reply[]
 let desktop: boolean
@@ -113,6 +116,7 @@ function lampRow(name: string): HTMLElement {
 
 beforeEach(() => {
   state = makeState()
+  stateReply = null
   commandReplies = []
   lampReplies = []
   desktop = false
@@ -128,19 +132,19 @@ beforeEach(() => {
   configText = 'rooms:\n  - id: sala\n    name: Sala\n'
   fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
-    if (url === '/api/state') return json(state)
+    if (url === '/api/state') return stateReply ? stateReply(init) : json(state)
     if (url === '/api/config' && (init?.method ?? 'GET') === 'GET')
       return json({ text: configText })
     if (url === '/api/config/validate') return json({ valid: true, issues: [], unassigned: [] })
     if (/^\/api\/lamps\/[^/]+\/command$/.test(url)) {
       const reply = lampReplies.shift()
       if (!reply) throw new Error(`unexpected command ${url}`)
-      return reply()
+      return reply(init)
     }
     if (/^\/api\/rooms\/[^/]+\/command$/.test(url)) {
       const reply = commandReplies.shift()
       if (!reply) throw new Error(`unexpected command ${url}`)
-      return reply()
+      return reply(init)
     }
     throw new Error(`unexpected request ${url}`)
   })
@@ -152,6 +156,7 @@ afterEach(() => {
     toast.dismiss()
   })
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -328,13 +333,34 @@ describe('room command toasts', () => {
     expect(commandCalls()[1]!.body).toEqual({ power: false })
   })
 
-  it('network error: same copy as 502', async () => {
+  it('network error: "Sem conexão com o Smarthouse", nothing changed, retry', async () => {
     commandReplies.push(() => Promise.reject(new TypeError('Failed to fetch')))
+    commandReplies.push(() => json(result(state.rooms[0]!)))
     const { user } = await renderHome()
     await user.click(roomButton('Sala'))
     const toastEl = await screen.findByRole('status')
+    expect(within(toastEl).getByText('Sem conexão com o Smarthouse')).toBeTruthy()
+    expect(within(toastEl).getByText('Nenhuma lâmpada mudou de estado.')).toBeTruthy()
+    expect(within(toastEl).queryByText('Sala não respondeu')).toBeNull()
+    await user.click(within(toastEl).getByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(commandCalls()).toHaveLength(2))
+  })
+
+  it('timeout (10 s): "{room} não respondeu", not "Sem conexão"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    commandReplies.push((init) => hang(init))
+    render(<App now={() => NOW} />)
+    await screen.findByRole('heading', { name: 'Casa' })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.click(roomButton('Sala'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    const toastEl = await screen.findByRole('status')
     expect(within(toastEl).getByText('Sala não respondeu')).toBeTruthy()
+    expect(within(toastEl).getByText('Nenhuma lâmpada mudou de estado.')).toBeTruthy()
     expect(within(toastEl).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    expect(within(toastEl).queryByText('Sem conexão com o Smarthouse')).toBeNull()
   })
 
   it.each(['room offline', 'room has no online lamps'])(
@@ -453,13 +479,15 @@ describe('desktop top bar', () => {
     expect(within(nav).getByText('Casa').getAttribute('aria-current')).toBe('page')
   })
 
-  it('shows the connection status only while the stream is connected', async () => {
+  it('shows the connection status once the stream opened, and keeps it through a blip', async () => {
     await renderHome()
     expect(screen.queryByText(/^Conectado/)).toBeNull()
     act(() => sourceOf().open())
     expect(await screen.findByText('Conectado · 3 de 6 online')).toBeTruthy()
+    // A drop shorter than 2 s is not shown anywhere (see "connection banner").
     act(() => sourceOf().fail(false))
-    expect(screen.queryByText(/^Conectado/)).toBeNull()
+    expect(screen.getByText('Conectado · 3 de 6 online')).toBeTruthy()
+    expect(screen.queryByText('Reconectando…')).toBeNull()
   })
 })
 
@@ -877,5 +905,562 @@ describe('the editor draft survives navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Voltar' }))
     await screen.findByRole('heading', { name: 'Casa' })
     expect(unload()).toBe(true)
+  })
+})
+
+// ---- #42: loading, error, reconnecting states ----
+
+function deferred(): { reply: Reply; release: (response: Response) => void } {
+  let release: (response: Response) => void = () => {}
+  const promise = new Promise<Response>((resolve) => (release = resolve))
+  // Every request reading it gets its own body.
+  return { reply: () => promise.then((response) => response.clone()), release }
+}
+
+function topBarEl(): HTMLElement {
+  const header = screen.getByRole('navigation', { name: 'Principal' }).closest('header')
+  if (!header) throw new Error('no top bar')
+  return header
+}
+
+const NETWORK_BODY = 'Sem conexão com o Smarthouse. Confira a rede e tente de novo.'
+const SERVER_BODY = 'O Smarthouse não respondeu. Tente de novo.'
+const AUTO_CAPTION = 'A casa aparece sozinha quando o Smarthouse voltar.'
+const MISSING_BODY =
+  'Monte seus cômodos e lâmpadas no editor de YAML. A casa aparece aqui assim que você sincronizar.'
+const INVALID_BODY =
+  'O config.yaml salvo não é válido, então a casa não pode ser montada. Corrija no editor.'
+
+function report(...issues: { message: string; line: number | null }[]) {
+  return {
+    valid: false,
+    issues: issues.map((issue) => ({ path: ['rooms'], column: null, ...issue })),
+    unassigned: [],
+  }
+}
+
+describe('Home loading skeleton', () => {
+  it('mobile: header and room placeholders, busy, no rooms yet', () => {
+    stateReply = deferred().reply
+    render(<App now={() => NOW} />)
+    const main = screen.getByRole('main', { name: 'Carregando a casa' })
+    expect(main.getAttribute('aria-busy')).toBe('true')
+    expect(main.querySelectorAll('[data-skeleton="lamp-row"]').length).toBeGreaterThan(0)
+    for (const row of main.querySelectorAll('[data-skeleton="lamp-row"]')) {
+      expect(row.className).toMatch(/h-\[60px\]/)
+    }
+    expect(screen.queryByRole('heading', { name: 'Casa' })).toBeNull()
+    // The outline is the desktop panel (hidden below lg).
+    expect(document.querySelector('[data-skeleton="panel"]')!.closest('aside')!.className).toMatch(
+      /hidden lg:block/,
+    )
+  })
+
+  it('lamp rows, header, room headers and caption match Paper', () => {
+    stateReply = deferred().reply
+    render(<App now={() => NOW} />)
+    const main = screen.getByRole('main', { name: 'Carregando a casa' })
+    const rows = [...main.querySelectorAll<HTMLElement>('[data-skeleton="lamp-row"]')]
+    expect(rows).toHaveLength(5)
+    const nameWidths = rows.map((row) => {
+      expect(row.className).toMatch(/\bborder-t\b/)
+      expect(row.className).toMatch(/\bborder-border\b/)
+      expect(row.parentElement!.className).not.toMatch(/\bgap-/)
+      const [dot, name, spacer, value] = [...row.children] as HTMLElement[]
+      expect(dot!.className).toMatch(/size-2\.5/)
+      expect(dot!.className).toMatch(/rounded-full/)
+      expect(name!.className).toMatch(/h-\[15px\]/)
+      expect(spacer!.className).toMatch(/flex-1/)
+      expect(value!.className).toMatch(/h-\[13px\]/)
+      expect(value!.className).toMatch(/w-9\b/)
+      return name!.className.match(/w-\[(\d+)px\]/)?.[1]
+    })
+    expect(nameWidths).toEqual(['150', '136', '122', '120', '140'])
+    const header = main.querySelector<HTMLElement>('[data-skeleton="header"]')!
+    expect(header.className).toMatch(/gap-3/)
+    expect(header.className).toMatch(/pt-\[30px\]/)
+    expect(header.className).toMatch(/pb-7/)
+    expect(header.className).toMatch(/lg:pt-1\.5/)
+    const [date, title, summary] = [...header.children] as HTMLElement[]
+    expect(date!.className).toMatch(/h-\[13px\] w-\[150px\] rounded-\[8px\]/)
+    expect(title!.className).toMatch(/h-\[30px\] w-24 rounded-\[10px\]/)
+    expect(summary!.className).toMatch(/h-3\.5 w-\[180px\] rounded-\[8px\]/)
+    const roomHeads = [...main.querySelectorAll<HTMLElement>('[data-skeleton="room-header"]')]
+    expect(roomHeads.map((h) => h.className.includes('pb-3.5'))).toEqual([true, true])
+    expect(roomHeads[0]!.querySelector('.w-\\[72px\\].h-\\[18px\\]')).toBeTruthy()
+    expect(roomHeads[0]!.querySelector('.w-\\[110px\\].h-\\[13px\\]')).toBeTruthy()
+    expect(roomHeads[1]!.querySelector('.w-16.h-\\[18px\\]')).toBeTruthy()
+    expect(roomHeads[1]!.querySelector('.w-24.h-\\[13px\\]')).toBeTruthy()
+    const caption = screen.getByText('Buscando suas lâmpadas na rede…')
+    expect(caption.className).toMatch(/text-center/)
+    expect(caption.className).toMatch(/text-caption leading-4 text-muted/)
+    expect(caption.parentElement!.className).toMatch(/px-6 pt-3/)
+  })
+
+  it('desktop: the 600 px column, a dashed 520×452 outline and no top-bar status', async () => {
+    desktop = true
+    const { reply, release } = deferred()
+    stateReply = reply
+    render(<App now={() => NOW} />)
+    const panel = document.querySelector('[data-skeleton="panel"]')
+    expect(panel).toBeTruthy()
+    expect(panel!.className).toMatch(/border-dashed/)
+    expect(panel!.className).toMatch(/rounded-xl/)
+    expect(panel!.className).toMatch(/w-\[520px\]/)
+    expect(panel!.className).toMatch(/h-\[452px\]/)
+    expect(screen.queryByText('Escolha uma lâmpada')).toBeNull()
+    // Even with the stream open, nothing to summarize yet.
+    act(() => sourceOf().open())
+    expect(within(topBarEl()).queryByText(/Conectado|Reconectando/)).toBeNull()
+    await act(async () => release(json(state)))
+    expect(await screen.findByText('Conectado · 3 de 6 online')).toBeTruthy()
+  })
+})
+
+describe('Home error screens', () => {
+  it.each([
+    ['network', () => Promise.reject(new TypeError('Failed to fetch')), NETWORK_BODY],
+    ['500', () => json({ detail: 'boom' }, 500), SERVER_BODY],
+    ['503', () => json({ detail: 'state store unavailable' }, 503), SERVER_BODY],
+  ] as [string, Reply, string][])(
+    '%s: cannot load, retry and the auto caption',
+    async (_, reply, body) => {
+      stateReply = reply
+      render(<App now={() => NOW} />)
+      expect(
+        await screen.findByRole('heading', { name: 'Não foi possível carregar a casa' }),
+      ).toBeTruthy()
+      expect(screen.getByText(body)).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+      expect(screen.getByText(AUTO_CAPTION)).toBeTruthy()
+      // Header: date and "Casa", no summary; the gear stays on mobile.
+      expect(screen.getByText('Sábado, 19 de dezembro')).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Casa' })).toBeTruthy()
+      expect(screen.queryByText(/lâmpadas acesas/)).toBeNull()
+      expect(screen.getByRole('button', { name: 'Configuração' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Abrir configuração' })).toBeNull()
+    },
+  )
+
+  it('timeout (10 s): the "não respondeu" body, not "Sem conexão"', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    stateReply = (init) => hang(init)
+    render(<App now={() => NOW} />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Não foi possível carregar a casa' }),
+    ).toBeTruthy()
+    expect(screen.getByText(SERVER_BODY)).toBeTruthy()
+    expect(screen.queryByText(NETWORK_BODY)).toBeNull()
+  })
+
+  it('"Tentar de novo" refetches and shows the house', async () => {
+    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
+    render(<App now={() => NOW} />)
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    stateReply = null
+    const before = stateCalls()
+    await userEvent.click(retry)
+    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+    expect(stateCalls()).toBe(before + 1)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('"Tentar de novo" is aria-busy and ignores clicks while in flight, keeping the screen', async () => {
+    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
+    render(<App now={() => NOW} />)
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    expect(retry.getAttribute('aria-busy')).toBe('false')
+    const { reply, release } = deferred()
+    stateReply = reply
+    const before = stateCalls()
+    await userEvent.click(retry)
+    expect(retry.getAttribute('aria-busy')).toBe('true')
+    await userEvent.click(retry)
+    await userEvent.click(retry)
+    expect(stateCalls()).toBe(before + 1)
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
+    await act(async () => release(json(state)))
+    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+  })
+
+  it('"Tentar de novo" is busy during any refetch (stream, auto-retry) and ignores clicks', async () => {
+    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
+    render(<App now={() => NOW} />)
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    const { reply, release } = deferred()
+    stateReply = reply
+    act(() => sourceOf().emit('resync', {}))
+    await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'))
+    const before = stateCalls()
+    await userEvent.click(retry)
+    expect(stateCalls()).toBe(before)
+    await act(async () => release(json(state)))
+    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+  })
+
+  it('a failed retry clears aria-busy and keeps the screen', async () => {
+    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
+    render(<App now={() => NOW} />)
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+    await userEvent.click(retry)
+    await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('false'))
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
+  })
+
+  it('404: no config yet; "Abrir configuração" opens the editor', async () => {
+    stateReply = () => json({ detail: 'config not found' }, 404)
+    render(<App now={() => NOW} />)
+    expect(await screen.findByRole('heading', { name: 'Ainda não há configuração' })).toBeTruthy()
+    expect(screen.getByText(MISSING_BODY)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    expect(screen.queryByText(AUTO_CAPTION)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir configuração' }))
+    expect(await editorBox()).toBeTruthy()
+  })
+
+  it.each([
+    [
+      'line and several issues',
+      [
+        { message: 'bad slug', line: 3 },
+        { message: 'x', line: 9 },
+      ],
+      'Linha 3 · 1 de 2 problemas',
+    ],
+    ['line and one issue', [{ message: 'bad slug', line: 3 }], 'Linha 3'],
+    [
+      'no line and several issues',
+      [
+        { message: 'bad slug', line: null },
+        { message: 'x', line: null },
+      ],
+      '1 de 2 problemas',
+    ],
+  ] as [string, { message: string; line: number | null }[], string][])(
+    '422 (%s): config has errors, the first issue and "Abrir configuração"',
+    async (_, issues, location) => {
+      stateReply = () => json(report(...issues), 422)
+      render(<App now={() => NOW} />)
+      expect(await screen.findByRole('heading', { name: 'A configuração tem erros' })).toBeTruthy()
+      expect(screen.getByText(INVALID_BODY)).toBeTruthy()
+      expect(screen.getByText(location)).toBeTruthy()
+      const message = screen.getByText('bad slug')
+      expect(message.className).toMatch(/font-mono/)
+      expect(message.parentElement!.className).toMatch(/\bgap-0\.5\b/)
+      expect(screen.queryByText('x')).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Abrir configuração' }))
+      expect(await editorBox()).toBeTruthy()
+    },
+  )
+
+  it('422 with one issue and no line: only the message', async () => {
+    stateReply = () => json(report({ message: 'bad slug', line: null }), 422)
+    render(<App now={() => NOW} />)
+    expect(await screen.findByRole('heading', { name: 'A configuração tem erros' })).toBeTruthy()
+    expect(screen.getByText('bad slug')).toBeTruthy()
+    expect(screen.queryByText(/Linha|problemas/)).toBeNull()
+  })
+
+  it('desktop: the error card with the top bar and no right panel', async () => {
+    desktop = true
+    stateReply = () => json({ detail: 'config not found' }, 404)
+    render(<App now={() => NOW} />)
+    expect(await screen.findByRole('heading', { name: 'Ainda não há configuração' })).toBeTruthy()
+    expect(topBarEl()).toBeTruthy()
+    expect(screen.queryByText('Escolha uma lâmpada')).toBeNull()
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+})
+
+/** Pure fake timers: lets pending fetches and their renders settle without moving the clock. */
+async function settle() {
+  for (let i = 0; i < 5; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+}
+
+const advanceBy = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
+describe('Home auto-retry', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  async function renderFailed(reply: Reply) {
+    stateReply = reply
+    render(<App now={() => NOW} />)
+    await settle()
+  }
+
+  it('network/server screen: refetches every 10 s until it recovers, then stops', async () => {
+    await renderFailed(() => json({ detail: 'boom' }, 503))
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
+    const before = stateCalls()
+    await advanceBy(9_999)
+    expect(stateCalls()).toBe(before)
+    await advanceBy(1)
+    expect(stateCalls()).toBe(before + 1)
+    await settle()
+    stateReply = null
+    await advanceBy(10_000)
+    await settle()
+    expect(screen.getByRole('region', { name: 'Sala' })).toBeTruthy()
+    const recovered = stateCalls()
+    await advanceBy(30_000)
+    expect(stateCalls()).toBe(recovered)
+  })
+
+  it('skips a tick while a refetch is still in flight', async () => {
+    await renderFailed(() => Promise.reject(new TypeError('Failed to fetch')))
+    await advanceBy(5_000)
+    const { reply, release } = deferred()
+    stateReply = reply
+    act(() => sourceOf().emit('resync', {})) // in flight from 5 s (times out at 15 s)
+    const before = stateCalls()
+    await advanceBy(5_000) // the 10 s tick
+    expect(stateCalls()).toBe(before)
+    await act(async () => release(json(state)))
+    await settle()
+    expect(screen.getByRole('region', { name: 'Sala' })).toBeTruthy()
+  })
+
+  it('404 and 422 screens do not poll', async () => {
+    await renderFailed(() => json({ detail: 'config not found' }, 404))
+    expect(screen.getByRole('heading', { name: 'Ainda não há configuração' })).toBeTruthy()
+    const before = stateCalls()
+    await advanceBy(30_000)
+    expect(stateCalls()).toBe(before)
+  })
+
+  it('pauses while the editor is open and resumes back on Home', async () => {
+    await renderFailed(() => Promise.reject(new TypeError('Failed to fetch')))
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Configuração' })))
+    await settle()
+    expect(screen.getByRole('textbox', { name: 'Editor de YAML' })).toBeTruthy()
+    const before = stateCalls()
+    await advanceBy(30_000)
+    expect(stateCalls()).toBe(before)
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Voltar' })))
+    // history.back() pops on a jsdom task (real time), not on the fake clock.
+    await act(async () => {
+      await vi.waitFor(() => expect(window.history.state?.view ?? null).toBeNull())
+    })
+    await settle()
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
+    await advanceBy(9_999)
+    expect(stateCalls()).toBe(before)
+    await advanceBy(1)
+    expect(stateCalls()).toBe(before + 1)
+  })
+
+  it('stops on unmount', async () => {
+    await renderFailed(() => Promise.reject(new TypeError('Failed to fetch')))
+    expect(screen.getByRole('heading', { name: 'Não foi possível carregar a casa' })).toBeTruthy()
+    cleanup()
+    const before = stateCalls()
+    await advanceBy(30_000)
+    expect(stateCalls()).toBe(before)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('Home error precedence and recovery', () => {
+  it.each([
+    ['404', () => json({ detail: 'config not found' }, 404), 'Ainda não há configuração'],
+    ['422', () => json(report({ message: 'bad slug', line: 2 }), 422), 'A configuração tem erros'],
+  ] as [string, Reply, string][])('%s on a refetch replaces the rooms', async (_, reply, title) => {
+    await renderHome()
+    stateReply = reply
+    act(() => sourceOf().emit('resync', {}))
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Sala' })).toBeNull()
+  })
+
+  it.each([
+    ['network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['503', () => json({ detail: 'state store unavailable' }, 503)],
+  ] as [string, Reply][])('%s on a refetch keeps the rooms', async (_, reply) => {
+    await renderHome()
+    stateReply = reply
+    const before = stateCalls()
+    act(() => sourceOf().emit('resync', {}))
+    await waitFor(() => expect(stateCalls()).toBe(before + 1))
+    await act(async () => {})
+    expect(screen.getByRole('region', { name: 'Sala' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('an older refetch answering 404 after a newer 200 does not drop the rooms', async () => {
+    await renderHome()
+    const older = deferred()
+    stateReply = older.reply
+    act(() => sourceOf().emit('resync', {}))
+    stateReply = null
+    const before = stateCalls()
+    act(() => sourceOf().emit('resync', {}))
+    await waitFor(() => expect(stateCalls()).toBe(before + 1))
+    await act(async () => {})
+    await act(async () => older.release(json({ detail: 'config not found' }, 404)))
+    await act(async () => {})
+    expect(screen.getByRole('region', { name: 'Sala' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Ainda não há configuração' })).toBeNull()
+  })
+
+  it('recovers by itself after config.reloaded (a sync made the config valid)', async () => {
+    stateReply = () => json(report({ message: 'bad slug', line: 2 }), 422)
+    render(<App now={() => NOW} />)
+    await screen.findByRole('heading', { name: 'A configuração tem erros' })
+    act(() => sourceOf().open())
+    stateReply = null
+    act(() => sourceOf().emit('config.reloaded', { at: '2026-12-20T10:00:00Z' }))
+    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+  })
+
+  it('recovers by itself when the stream opens', async () => {
+    stateReply = () => Promise.reject(new TypeError('Failed to fetch'))
+    render(<App now={() => NOW} />)
+    await screen.findByRole('heading', { name: 'Não foi possível carregar a casa' })
+    stateReply = null
+    act(() => sourceOf().open())
+    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+  })
+
+  it('mobile: an open lamp control falls back to the 404 screen and its history entry is cleared', async () => {
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    expect(window.history.state).toMatchObject({ lamp: 'teto' })
+    stateReply = () => json({ detail: 'config not found' }, 404)
+    act(() => sourceOf().emit('resync', {}))
+    expect(await screen.findByRole('heading', { name: 'Ainda não há configuração' })).toBeTruthy()
+    await waitFor(() => expect(window.history.state?.lamp ?? null).toBeNull())
+    // Back with a config, the lamp does not reopen by itself.
+    stateReply = null
+    act(() => sourceOf().emit('config.reloaded', { at: '2026-12-20T10:00:00Z' }))
+    expect(await screen.findByRole('region', { name: 'Sala' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
+  })
+
+  it('desktop: a selected lamp falls back to the 422 screen without a panel', async () => {
+    desktop = true
+    const { user } = await renderHome()
+    await user.click(lampRow('Teto'))
+    expect(screen.getByRole('heading', { name: 'Teto' })).toBeTruthy()
+    stateReply = () => json(report({ message: 'bad slug', line: 2 }), 422)
+    act(() => sourceOf().emit('resync', {}))
+    expect(await screen.findByRole('heading', { name: 'A configuração tem erros' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Teto' })).toBeNull()
+    await waitFor(() => expect(window.history.state?.lamp ?? null).toBeNull())
+  })
+})
+
+describe('connection banner', () => {
+  // Real timers until Home is up, then pure fake timers: exact boundaries.
+  async function renderLive() {
+    render(<App now={() => NOW} />)
+    await screen.findByRole('heading', { name: 'Casa' })
+    vi.useFakeTimers()
+  }
+  async function open() {
+    act(() => sourceOf().open())
+    await settle()
+  }
+  const banner = () => screen.queryByText('Os estados podem estar desatualizados.')
+  const bannerEl = () =>
+    screen
+      .getByText('Os estados podem estar desatualizados.')
+      .closest('[role="status"]') as HTMLElement
+
+  it('not before the stream ever opened', async () => {
+    await renderLive()
+    act(() => sourceOf().fail(true))
+    await advanceBy(5000)
+    expect(screen.queryByText('Reconectando…')).toBeNull()
+  })
+
+  it('shows after 2 s down, says "Conectado de novo" for 2 s on reconnect, then hides', async () => {
+    await renderLive()
+    await open()
+    act(() => sourceOf().fail(false))
+    await advanceBy(1999)
+    expect(banner()).toBeNull()
+    await advanceBy(1)
+    const status = bannerEl()
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    expect(within(status).getByText('Reconectando…')).toBeTruthy()
+    // Placed in the Home header; the page stays usable.
+    expect(status.closest('header')).toBeTruthy()
+    expect(roomButton('Sala')).toBeTruthy()
+    await open()
+    expect(screen.getByText('Conectado de novo')).toBeTruthy()
+    expect(banner()).toBeNull()
+    await advanceBy(1999)
+    expect(screen.getByText('Conectado de novo')).toBeTruthy()
+    await advanceBy(1)
+    expect(screen.queryByText('Conectado de novo')).toBeNull()
+  })
+
+  it('a short blip is never shown', async () => {
+    await renderLive()
+    await open()
+    act(() => sourceOf().fail(false))
+    await advanceBy(1999)
+    expect(banner()).toBeNull()
+    await open()
+    expect(banner()).toBeNull()
+    expect(screen.queryByText('Conectado de novo')).toBeNull()
+    await advanceBy(5000)
+    expect(screen.queryByText('Reconectando…')).toBeNull()
+    expect(screen.queryByText('Conectado de novo')).toBeNull()
+  })
+
+  it('the spinner spins only without reduced motion', async () => {
+    await renderLive()
+    await open()
+    act(() => sourceOf().fail(false))
+    await advanceBy(2000)
+    const icon = bannerEl().querySelector('svg')!
+    expect(icon.getAttribute('class')).toMatch(/\banimate-spin\b/)
+    expect(icon.getAttribute('class')).toMatch(/motion-reduce:animate-none/)
+  })
+
+  it('is not shown on the mobile lamp control', async () => {
+    await renderLive()
+    await open()
+    act(() => fireEvent.click(lampRow('Teto')))
+    act(() => sourceOf().fail(false))
+    await advanceBy(2000)
+    expect(screen.getByRole('heading', { name: 'Teto' })).toBeTruthy()
+    expect(screen.queryByText('Reconectando…')).toBeNull()
+  })
+
+  it('desktop: the top bar shows the ring and "Reconectando…" in sync with the banner', async () => {
+    desktop = true
+    await renderLive()
+    await open()
+    const bar = topBarEl()
+    expect(within(bar).getByText('Conectado · 3 de 6 online')).toBeTruthy()
+    act(() => sourceOf().fail(false))
+    await advanceBy(1999)
+    expect(within(bar).getByText('Conectado · 3 de 6 online')).toBeTruthy()
+    expect(banner()).toBeNull()
+    await advanceBy(1)
+    const dot = within(bar).getByText('Reconectando…').previousElementSibling as HTMLElement
+    expect(dot.className).toMatch(/border-muted/)
+    expect(dot.className).not.toMatch(/bg-accent/)
+    expect(banner()).toBeTruthy()
+    await open()
+    const solid = within(bar).getByText('Conectado · 3 de 6 online')
+      .previousElementSibling as HTMLElement
+    expect(solid.className).toMatch(/bg-accent/)
+    expect(within(bar).queryByText('Reconectando…')).toBeNull()
   })
 })

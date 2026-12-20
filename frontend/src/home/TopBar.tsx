@@ -1,5 +1,6 @@
 // Desktop top bar (Paper: Desktop 1440): brand, the "Casa" / "Configuração"
-// pills and, while the stream is connected, the connection summary.
+// pills and the connection status: the summary while the stream is fine, an
+// empty ring with "Reconectando…" while it is down (same signal as the Home banner).
 
 import type { View } from '@/config/useViewNavigation'
 import { cn } from '@/lib/utils'
@@ -7,8 +8,10 @@ import { cn } from '@/lib/utils'
 export interface TopBarProps {
   active: View
   onNavigate: (view: View) => void
-  /** Shown while the SSE stream is open; null hides it. */
+  /** The connection summary; null hides it (unless reconnecting). */
   status: string | null
+  /** The stream is down (useConnectionStatus): ring and "Reconectando…" instead. */
+  reconnecting?: boolean
   className?: string
 }
 
@@ -17,7 +20,13 @@ const PILLS: { view: View; label: string }[] = [
   { view: 'config', label: 'Configuração' },
 ]
 
-export function TopBar({ active, onNavigate, status, className }: TopBarProps) {
+export function TopBar({
+  active,
+  onNavigate,
+  status,
+  reconnecting = false,
+  className,
+}: TopBarProps) {
   return (
     <header className={cn('h-[72px] items-center border-b border-border px-12', className)}>
       <div className="flex w-60 shrink-0 items-center gap-2.5">
@@ -48,11 +57,21 @@ export function TopBar({ active, onNavigate, status, className }: TopBarProps) {
           )
         })}
       </nav>
-      {status !== null && (
+      {reconnecting ? (
         <div className="flex shrink-0 items-center gap-2">
-          <span aria-hidden className="size-2 rounded-full bg-accent" />
-          <span className="text-caption leading-4 text-muted">{status}</span>
+          <span
+            aria-hidden
+            className="size-2 rounded-full border-[1.5px] border-solid border-muted bg-transparent"
+          />
+          <span className="text-caption leading-4 text-muted">Reconectando…</span>
         </div>
+      ) : (
+        status !== null && (
+          <div className="flex shrink-0 items-center gap-2">
+            <span aria-hidden className="size-2 rounded-full bg-accent" />
+            <span className="text-caption leading-4 text-muted">{status}</span>
+          </div>
+        )
       )}
     </header>
   )

@@ -7,10 +7,13 @@
 // backend resyncs the failed lamps and emits lamp.updated before the GET
 // answers. So patches received while any request is in flight are kept and
 // replayed over its response.
+//
+// A 404 (no config) or 422 (invalid config) drops the rooms: they are no longer
+// real. A network/5xx/timeout failure keeps the rooms already shown.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getState } from '@/api/client'
-import { ApiError } from '@/api/errors'
+import { ApiError, ConfigReportError, NotFoundError } from '@/api/errors'
 import type { Lamp, LampOnlineEvent, Room } from '@/api/types'
 import { useEventStream } from '@/api/useEventStream'
 
@@ -27,11 +30,18 @@ export interface RequestTicket {
 export interface HomeState {
   /** null until the first GET /api/state answers. */
   rooms: Room[] | null
-  /** The last load error; the rooms already shown are kept. */
+  /** The last load error; the rooms are kept unless it is a 404 or 422. */
   error: ApiError | null
   /** The SSE stream is open. */
   connected: boolean
-  refetch: () => void
+  /** The SSE stream opened at least once. */
+  opened: boolean
+  /** GET /api/state; resolves once this request settled, whatever the outcome. */
+  refetch: () => Promise<void>
+  /** A GET /api/state is in flight (any caller: stream, retry, auto-retry). */
+  refetching: boolean
+  /** The same, read now (for timers and click guards). */
+  isRefetching: () => boolean
   /** Counts config.reloaded events, so the YAML editor (on the same stream) can react. */
   configReloads: number
   beginRequest: () => RequestTicket
@@ -84,13 +94,31 @@ export function useHomeState(): HomeState {
   const [error, setError] = useState<ApiError | null>(null)
   const [configReloads, setConfigReloads] = useState(0)
   const latest = useRef(0)
+  const inFlight = useRef(0)
+  const inFlightListeners = useRef(new Set<() => void>())
   const patches = usePatchLog()
 
-  const refetch = useCallback(() => {
+  const track = useCallback((delta: number) => {
+    inFlight.current += delta
+    inFlightListeners.current.forEach((listener) => listener())
+  }, [])
+  const subscribeInFlight = useCallback((listener: () => void) => {
+    const listeners = inFlightListeners.current
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
+  const isRefetching = useCallback(() => inFlight.current > 0, [])
+  const refetching = useSyncExternalStore(subscribeInFlight, isRefetching)
+
+  const refetch = useCallback((): Promise<void> => {
     const request = ++latest.current
     const mark = patches.begin()
-    getState().then(
+    track(1)
+    return getState().then(
       (state) => {
+        track(-1)
         if (request === latest.current) {
           setRooms(patches.replay(state.rooms, mark))
           setError(null)
@@ -98,16 +126,21 @@ export function useHomeState(): HomeState {
         patches.end(mark)
       },
       (cause: unknown) => {
+        track(-1)
         if (request === latest.current) {
-          setError(cause instanceof ApiError ? cause : new ApiError(String(cause), null))
+          const error = cause instanceof ApiError ? cause : new ApiError(String(cause), null)
+          setError(error)
+          if (error instanceof NotFoundError || error instanceof ConfigReportError) setRooms(null)
         }
         patches.end(mark)
       },
     )
-  }, [patches])
+  }, [patches, track])
 
   // The stream also refetches on open; this covers a stream that never opens.
-  useEffect(refetch, [refetch])
+  useEffect(() => {
+    void refetch()
+  }, [refetch])
 
   const beginRequest = useCallback((): RequestTicket => {
     const mark = patches.begin()
@@ -138,13 +171,23 @@ export function useHomeState(): HomeState {
     setRooms((current) => current && patch(current))
   }
 
-  const { connected } = useEventStream({
-    onRefetch: refetch,
+  const { connected, opened } = useEventStream({
+    onRefetch: () => void refetch(),
     onLampUpdated: (lamp: Lamp) => applyPatch((rs) => mapLamps(rs, lamp.id, () => lamp)),
     onLampOnline: ({ id, online }: LampOnlineEvent) =>
       applyPatch((rs) => mapLamps(rs, id, (lamp) => ({ ...lamp, online }))),
     onConfigReloaded: () => setConfigReloads((n) => n + 1),
   })
 
-  return { rooms, error, connected, refetch, configReloads, beginRequest }
+  return {
+    rooms,
+    error,
+    connected,
+    opened,
+    refetch,
+    refetching,
+    isRefetching,
+    configReloads,
+    beginRequest,
+  }
 }

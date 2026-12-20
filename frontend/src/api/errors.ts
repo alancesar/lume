@@ -22,6 +22,14 @@ export class NetworkError extends ApiError {
   }
 }
 
+/** No answer within the client timeout (the fetch was aborted); there is no response. */
+export class TimeoutError extends ApiError {
+  override name = 'TimeoutError'
+  constructor(readonly ms: number) {
+    super(`no response within ${ms} ms`, null)
+  }
+}
+
 /** 404: no config file yet, or an unknown lamp/room id. */
 export class NotFoundError extends ApiError {
   override name = 'NotFoundError'

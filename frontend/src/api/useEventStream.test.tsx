@@ -75,6 +75,18 @@ describe('useEventStream', () => {
     expect(result.current.connected).toBe(true)
   })
 
+  it('reports opened once the stream opened, and keeps it while it is down', () => {
+    const { result } = setup()
+    expect(result.current.opened).toBe(false)
+    act(() => latest().fail(true)) // never opened yet (e.g. a 503)
+    expect(result.current.opened).toBe(false)
+    act(() => vi.advanceTimersByTime(1000))
+    act(() => latest().open())
+    expect(result.current.opened).toBe(true)
+    act(() => latest().fail(false))
+    expect(result.current).toEqual({ connected: false, opened: true })
+  })
+
   it('refetches again on every reconnect done by the browser', () => {
     const { handlers, result } = setup()
     act(() => latest().open())
