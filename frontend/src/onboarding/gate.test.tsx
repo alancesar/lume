@@ -65,6 +65,9 @@ beforeEach(() => {
       return reply(init)
     }
     if (url === '/api/state') return json(STATE)
+    if (url === '/api/devices') {
+      return json({ id: 'bf01', name: 'Teto', ip: null, version: null, created_at: 'x' }, 201)
+    }
     if (url === '/api/onboarding/import') {
       return json({ imported: [], skipped: [], initial_config: 'created' })
     }
@@ -113,6 +116,21 @@ describe('onboarding gate', () => {
     await userEvent.selectOptions(screen.getByLabelText('Região'), 'us')
     await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Ir para a casa' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect(statusCalls()).toBe(2)
+  })
+
+  it('after a manual lamp is stored (201), the status is checked again and the Home shows', async () => {
+    replyStatus(
+      () => json(PENDING),
+      () => json(ONBOARDED),
+    )
+    renderApp()
+    await userEvent.click(await screen.findByRole('button', { name: /Cadastrar manualmente/ }))
+    await userEvent.type(screen.getByLabelText('Nome'), 'Teto')
+    await userEvent.type(screen.getByLabelText('Device ID'), 'bf01')
+    await userEvent.type(screen.getByLabelText('Local key'), 'k3y')
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar lâmpada' }))
     expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
     expect(statusCalls()).toBe(2)
   })

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   IMPORT_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
+  createDevice,
   getConfig,
   importFromCloud,
   getOnboardingStatus,
@@ -26,6 +27,7 @@ import type {
   CloudImportRequest,
   CloudImportResult,
   ConfigReport,
+  DeviceCreateRequest,
   Lamp,
   OnboardingStatus,
   RoomCommandResult,
@@ -171,6 +173,38 @@ describe('onboarding', () => {
     expect(init?.method).toBe('POST')
     expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
     expect(init?.body).toBe('{"access_id":"id-1","secret":"s3cret","region":"eu"}')
+  })
+
+  it('createDevice POSTs exactly {id, name, local_key, ip, version} to /api/devices', async () => {
+    const stored = { id: 'bf01', name: 'Teto', ip: null, version: '3.4', created_at: 'x' }
+    const body: DeviceCreateRequest = {
+      id: 'bf01',
+      name: 'Teto',
+      local_key: 'k3y',
+      ip: null,
+      version: '3.4',
+    }
+    fetchMock.mockResolvedValue(json(201, stored))
+    await expect(createDevice(body)).resolves.toEqual(stored)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/devices')
+    expect(init?.method).toBe('POST')
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(init?.body).toBe(
+      '{"id":"bf01","name":"Teto","local_key":"k3y","ip":null,"version":"3.4"}',
+    )
+  })
+
+  it('createDevice maps 409 (id already stored) to ConflictError', async () => {
+    fetchMock.mockResolvedValue(json(409, { detail: 'device already exists' }))
+    const body: DeviceCreateRequest = {
+      id: 'a',
+      name: 'b',
+      local_key: 'c',
+      ip: null,
+      version: null,
+    }
+    await expect(createDevice(body)).rejects.toBeInstanceOf(ConflictError)
   })
 })
 

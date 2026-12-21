@@ -122,6 +122,19 @@ export interface StoredDevice {
   created_at: string
 }
 
+export type ProtocolVersion = '3.1' | '3.2' | '3.3' | '3.4' | '3.5'
+
+/** Body of POST /api/devices (extra keys are refused); the key is sent once, never stored client-side. */
+export interface DeviceCreateRequest {
+  id: string
+  name: string
+  local_key: string
+  /** Null: the lamp is found by discovery on the network. */
+  ip: string | null
+  /** Null: discovery decides (or 3.3). */
+  version: ProtocolVersion | null
+}
+
 export type SkipReason = 'invalid' | 'not_a_light' | 'sub_device' | 'no_local_key' | 'exists'
 
 export interface SkippedDevice {

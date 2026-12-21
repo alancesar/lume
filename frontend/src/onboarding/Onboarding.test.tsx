@@ -57,8 +57,8 @@ describe('welcome screen', () => {
 describe('onboarding steps', () => {
   it.each([
     ['cloud', CLOUD, 'Importar da Tuya Cloud', 'Importar lâmpadas'],
-    ['manual', MANUAL, 'Cadastrar manualmente', null],
-  ] as [string, RegExp, string, string | null][])(
+    ['manual', MANUAL, 'Cadastro manual', 'Adicionar lâmpada'],
+  ] as [string, RegExp, string, string][])(
     '%s: the choice opens its step and "Voltar" returns to welcome',
     async (step, choice, title, action) => {
       render(<Onboarding onDone={() => {}} />)
@@ -67,8 +67,7 @@ describe('onboarding steps', () => {
       await userEvent.click(screen.getByRole('button', { name: choice }))
       expect(push).toHaveBeenCalledWith({ onboarding: step }, '')
       expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy()
-      if (action) expect(screen.getByRole('button', { name: action })).toBeTruthy()
-      else expect(screen.getByText('Em breve')).toBeTruthy()
+      expect(screen.getByRole('button', { name: action })).toBeTruthy()
       expect(screen.queryByRole('heading', { name: WELCOME })).toBeNull()
 
       await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
@@ -88,7 +87,7 @@ describe('onboarding steps', () => {
     window.history.replaceState({ onboarding: 'manual' }, '')
     const back = vi.spyOn(window.history, 'back')
     render(<Onboarding onDone={() => {}} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Cadastrar manualmente' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Cadastro manual' })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
     expect(back).not.toHaveBeenCalled()
     expect(window.history.state).toBeNull()
@@ -117,8 +116,8 @@ describe('onboarding steps', () => {
     expect(replace).toHaveBeenCalledWith({ onboarding: 'manual' }, '')
     expect(push).not.toHaveBeenCalled()
     expect(window.history.state).toStrictEqual({ onboarding: 'manual' })
-    expect(screen.getByRole('heading', { level: 1, name: 'Cadastrar manualmente' })).toBeTruthy()
-    expect(screen.getByText('Em breve')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Cadastro manual' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Adicionar lâmpada' })).toBeTruthy()
 
     // The cloud entry was pushed from welcome, so "Voltar" goes back over it.
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
