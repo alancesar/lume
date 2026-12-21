@@ -1,0 +1,187 @@
+// The manual step (Paper: Onboarding / Cadastro manual, cIE and a2XS): the five
+// fields, client validation (cases in manualDevice.test), the actions and the
+// sizes. The case tables live in manualDevice.test; here one display per kind.
+
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ManualRegistration } from './ManualRegistration'
+
+const fetchMock = vi.fn<typeof fetch>()
+let desktop: boolean
+let onBack: ReturnType<typeof vi.fn<() => void>>
+let onDone: ReturnType<typeof vi.fn<() => void>>
+
+beforeEach(() => {
+  desktop = false
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: desktop,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  onBack = vi.fn<() => void>()
+  onDone = vi.fn<() => void>()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+/** Whole-token class check (`text-body` must not match `text-body/50`). */
+function hasClass(el: Element, ...tokens: string[]) {
+  const list = el.className.toString().split(/\s+/)
+  for (const token of tokens) expect(list, `${token} in "${el.className}"`).toContain(token)
+}
+
+const renderForm = () => render(<ManualRegistration onBack={onBack} onDone={onDone} />)
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+const submit = () => screen.getByRole('button', { name: 'Adicionar lâmpada' })
+const cancel = () => screen.getByRole('button', { name: 'Cancelar' })
+
+const NAME = 'Nome'
+const ID = 'Device ID'
+const KEY = 'Local key'
+const IP = 'IP (opcional)'
+const VERSION = 'Versão do protocolo (opcional)'
+
+describe('manual form', () => {
+  it('header, the five fields in order with their hints, and the two actions', () => {
+    renderForm()
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('heading', { level: 1, name: 'Cadastro manual' })).toBeTruthy()
+    expect(within(header).getByText('Uma lâmpada por vez')).toBeTruthy()
+    const labels = [...document.querySelectorAll('label')].map((l) => l.textContent)
+    expect(labels).toEqual([NAME, ID, KEY, IP, VERSION])
+    expect(field(NAME).getAttribute('aria-describedby')).toBeNull()
+    for (const [label, hint] of [
+      [ID, 'Está no app Tuya, nas informações do dispositivo.'],
+      [KEY, 'Fica criptografada e não aparece de novo.'],
+      [IP, 'Sem IP, a lâmpada é descoberta pela rede a cada 60 s.'],
+      [VERSION, 'Sem escolher, vale a descoberta na rede (ou 3.3).'],
+    ]) {
+      const id = field(label!).getAttribute('aria-describedby')!
+      expect(document.getElementById(id)?.textContent).toBe(hint)
+    }
+    expect(submit().getAttribute('type')).toBe('submit')
+    expect(cancel().getAttribute('type')).toBe('button')
+    expect(
+      screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label')),
+    ).toEqual(['Voltar', 'Adicionar lâmpada', 'Cancelar'])
+  })
+
+  it('input attributes: no autofill, mono for id/key/ip, a password key, no IP keypad', () => {
+    renderForm()
+    const attrs = (label: string, ...names: string[]) =>
+      names.map((name) => field(label).getAttribute(name))
+    expect(attrs(NAME, 'type', 'autocomplete', 'placeholder')).toEqual([
+      'text',
+      'off',
+      'Luminária do teto',
+    ])
+    expect(
+      attrs(ID, 'type', 'autocomplete', 'spellcheck', 'autocapitalize', 'autocorrect'),
+    ).toEqual(['text', 'off', 'false', 'none', 'off'])
+    expect(attrs(KEY, 'type', 'autocomplete', 'spellcheck', 'autocapitalize')).toEqual([
+      'password',
+      'off',
+      'false',
+      'none',
+    ])
+    expect(attrs(IP, 'type', 'autocomplete', 'spellcheck', 'placeholder', 'inputmode')).toEqual([
+      'text',
+      'off',
+      'false',
+      '192.168.0.42',
+      null,
+    ])
+    for (const label of [ID, KEY]) expect(field(label).getAttribute('placeholder')).toBeNull()
+    for (const label of [ID, KEY, IP]) hasClass(field(label), 'font-mono', 'text-[14px]')
+    hasClass(field(NAME), 'text-body')
+    expect(field(NAME).className).not.toMatch(/font-mono/)
+  })
+
+  it('the version select: "Detectar automaticamente" then 3.1–3.5, muted until chosen', async () => {
+    renderForm()
+    const select = field(VERSION) as unknown as HTMLSelectElement
+    expect(select.tagName).toBe('SELECT')
+    const options = [...select.options].map((o) => [o.value, o.textContent])
+    expect(options).toEqual([
+      ['', 'Detectar automaticamente'],
+      ...['3.1', '3.2', '3.3', '3.4', '3.5'].map((v) => [v, v]),
+    ])
+    hasClass(select, 'text-body', 'text-muted/70', 'pr-[46px]', 'appearance-none')
+    await userEvent.selectOptions(select, '3.4')
+    hasClass(select, 'text-foreground')
+    expect(select.className).not.toMatch(/text-muted\/70/)
+  })
+
+  it('"Voltar" and "Cancelar" go back', async () => {
+    renderForm()
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    await userEvent.click(cancel())
+    expect(onBack).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('client validation', () => {
+  it('empty fields: the error replaces the hint, danger label and border, nothing sent', async () => {
+    renderForm()
+    await userEvent.type(field(IP), '192.168.0.300')
+    await userEvent.click(submit())
+    for (const [label, message] of [
+      [NAME, 'Preencha este campo.'],
+      [ID, 'Preencha este campo.'],
+      [KEY, 'Preencha este campo.'],
+      [IP, 'IP inválido. Use o formato 192.168.0.42.'],
+    ]) {
+      const input = field(label!)
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+        message,
+      )
+      hasClass(input, 'border-danger')
+      hasClass(screen.getByText(label!, { selector: 'label' }), 'text-caption', 'text-danger')
+    }
+    expect(screen.queryByText('Está no app Tuya, nas informações do dispositivo.')).toBeNull()
+    expect(field(VERSION).getAttribute('aria-invalid')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('a name over 100 characters', async () => {
+    renderForm()
+    await userEvent.click(field(NAME))
+    await userEvent.paste('a'.repeat(101))
+    await userEvent.click(submit())
+    expect(screen.getByText('Use até 100 caracteres.')).toBeTruthy()
+  })
+})
+
+describe('layout and sizes (Paper)', () => {
+  it('form 32 on top and gap 20; actions 28 on top and gap 12; 24 at the sides on mobile', () => {
+    renderForm()
+    const form = field(NAME).closest('form')!
+    hasClass(form.children[0]!, 'flex', 'flex-col', 'gap-5', 'px-6', 'pt-8', 'lg:px-0')
+    hasClass(submit().parentElement!, 'flex', 'flex-col', 'gap-3', 'pt-7', 'px-6', 'lg:px-0')
+  })
+
+  it('desktop: a row, "Cancelar" on the left (row-reverse, primary first), halves', () => {
+    desktop = true
+    renderForm()
+    const actions = submit().parentElement!
+    hasClass(actions, 'lg:flex-row-reverse')
+    expect([...actions.children]).toEqual([submit(), cancel()])
+    hasClass(submit(), 'lg:flex-1', 'bg-accent')
+    hasClass(cancel(), 'lg:flex-1', 'bg-surface', 'text-body', 'text-foreground')
+  })
+
+  it('labels and hints are 13px captions; hints muted at 18px', () => {
+    renderForm()
+    hasClass(screen.getByText(NAME, { selector: 'label' }), 'text-caption', 'text-muted')
+    hasClass(screen.getByText('Fica criptografada e não aparece de novo.'), 'text-caption')
+    hasClass(screen.getByText('Fica criptografada e não aparece de novo.'), 'leading-[18px]')
+  })
+})

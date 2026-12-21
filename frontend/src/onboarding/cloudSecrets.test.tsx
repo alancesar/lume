@@ -225,7 +225,7 @@ describe('cloud credentials stay in memory', () => {
     await openAndType()
     await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar manualmente' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'Cadastrar manualmente' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Cadastro manual' })).toBeTruthy()
     expect(document.body.innerHTML).not.toContain(ID)
     expect(document.body.innerHTML).not.toContain(SECRET)
     expectNoSecrets()
