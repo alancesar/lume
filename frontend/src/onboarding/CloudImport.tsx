@@ -16,6 +16,7 @@ import {
   type FieldErrors,
 } from './credentials'
 import { Field, fieldAria, fieldControl } from './Field'
+import { ImportResultScreen } from './ImportResultScreen'
 import { InlineAlert, type InlineAlertProps } from './InlineAlert'
 import { OnboardingLayout } from './OnboardingLayout'
 import { ScreenHeader } from './ScreenHeader'
@@ -24,35 +25,13 @@ export interface CloudImportProps {
   onBack: () => void
   /** "Ir para a casa": the gate checks the status again. */
   onDone: () => void
+  /** Result "Cadastrar manualmente": the manual step (this one unmounts). */
+  onManual: () => void
 }
 
 const EMPTY_FORM: Credentials = { access_id: '', secret: '', region: '' }
 
-function importedTitle(count: number): string {
-  return count === 1 ? '1 lâmpada importada' : `${count} lâmpadas importadas`
-}
-
-// Provisional result (Paper: Lâmpadas encontradas, title and button only); the
-// full screen with the imported and skipped lists comes in PR 2b.
-function ImportSummary({ result, onDone }: { result: CloudImportResult; onDone: () => void }) {
-  return (
-    <OnboardingLayout>
-      <ScreenHeader title="Lâmpadas encontradas" subtitle="Passo 2 de 2 · resultado" />
-      <div className="px-6 pt-7 pb-2 lg:px-0">
-        <h2 className="text-headline leading-9 font-bold tracking-[-0.02em] text-foreground">
-          {importedTitle(result.imported.length)}
-        </h2>
-      </div>
-      <div className="px-6 pt-6 lg:px-0">
-        <button type="button" onClick={onDone} className={PRIMARY_BUTTON}>
-          Ir para a casa
-        </button>
-      </div>
-    </OnboardingLayout>
-  )
-}
-
-export function CloudImport({ onBack, onDone }: CloudImportProps) {
+export function CloudImport({ onBack, onDone, onManual }: CloudImportProps) {
   const [values, setValues] = useState<Credentials>(EMPTY_FORM)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [alert, setAlert] = useState<InlineAlertProps | null>(null)
@@ -100,7 +79,18 @@ export function CloudImport({ onBack, onDone }: CloudImportProps) {
     )
   }
 
-  if (result) return <ImportSummary result={result} onDone={onDone} />
+  // The typed values stay in this component's state behind the result, so a
+  // retry shows the form filled in again.
+  if (result) {
+    return (
+      <ImportResultScreen
+        result={result}
+        onDone={onDone}
+        onRetry={() => setResult(null)}
+        onManual={onManual}
+      />
+    )
+  }
 
   return (
     <OnboardingLayout>

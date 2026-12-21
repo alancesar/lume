@@ -1,7 +1,8 @@
 // Which onboarding step is shown, kept in `history.state` as `{onboarding}`
 // like the editor view (useViewNavigation): a choice pushes its step, so the
-// back gesture returns to welcome. Leaving goes back only over an entry this
-// session pushed; after a reload on a step the entry is cleared in place.
+// back gesture returns to welcome. The cloud result can swap its entry for the
+// manual step in place. Leaving goes back only over an entry this session
+// pushed; after a reload on a step the entry is cleared in place.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -18,6 +19,8 @@ function stepFrom(state: unknown): OnboardingStep {
 export interface StepNavigation {
   step: OnboardingStep
   open: (step: 'cloud' | 'manual') => void
+  /** Cloud result "Cadastrar manualmente": replaces the cloud entry, so "Voltar" still reaches welcome. */
+  toManual: () => void
   back: () => void
 }
 
@@ -45,6 +48,13 @@ export function useOnboardingStep(): StepNavigation {
     setStep(next)
   }, [])
 
+  const toManual = useCallback(() => {
+    if (current.current !== 'cloud') return
+    window.history.replaceState({ onboarding: 'manual' }, '')
+    current.current = 'manual'
+    setStep('manual')
+  }, [])
+
   const back = useCallback(() => {
     if (current.current === 'welcome') return
     if (pushed.current) {
@@ -56,5 +66,5 @@ export function useOnboardingStep(): StepNavigation {
     setStep('welcome')
   }, [])
 
-  return { step, open, back }
+  return { step, open, toManual, back }
 }

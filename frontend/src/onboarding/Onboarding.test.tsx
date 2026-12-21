@@ -95,6 +95,37 @@ describe('onboarding steps', () => {
     expect(screen.getByRole('heading', { name: WELCOME })).toBeTruthy()
   })
 
+  it('cloud result "Cadastrar manualmente" swaps the entry for the manual step', async () => {
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(JSON.stringify({ imported: [], skipped: [], initial_config: 'skipped' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    )
+    render(<Onboarding onDone={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: CLOUD }))
+    await userEvent.type(screen.getByLabelText('Access ID'), 'id')
+    await userEvent.type(screen.getByLabelText('Access Secret'), 'secret')
+    await userEvent.selectOptions(screen.getByLabelText('Região'), 'eu')
+    await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
+    const push = vi.spyOn(window.history, 'pushState')
+    const replace = vi.spyOn(window.history, 'replaceState')
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => popTo(null))
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar manualmente' }))
+    expect(replace).toHaveBeenCalledWith({ onboarding: 'manual' }, '')
+    expect(push).not.toHaveBeenCalled()
+    expect(window.history.state).toStrictEqual({ onboarding: 'manual' })
+    expect(screen.getByRole('heading', { level: 1, name: 'Cadastrar manualmente' })).toBeTruthy()
+    expect(screen.getByText('Em breve')).toBeTruthy()
+
+    // The cloud entry was pushed from welcome, so "Voltar" goes back over it.
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { name: WELCOME })).toBeTruthy()
+  })
+
   it('an unknown history entry shows welcome', () => {
     window.history.replaceState({ onboarding: 'nope' }, '')
     render(<Onboarding onDone={() => {}} />)
