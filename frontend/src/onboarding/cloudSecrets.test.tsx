@@ -1,6 +1,7 @@
 // The Tuya Cloud Access ID and Secret live only in the cloud step's React
-// state (issue #44): never in storage, history.state, the URL, cookies or the
-// console, and gone once the step unmounts.
+// state (issue #44): never in storage, history (its state or any pushState /
+// replaceState call), the URL, cookies or the console, and gone once the step
+// unmounts, including after a successful import.
 
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,6 +14,7 @@ const CONSOLE = ['log', 'info', 'warn', 'error', 'debug'] as const
 
 const fetchMock = vi.fn<typeof fetch>()
 let spies: ReturnType<typeof vi.spyOn>[]
+let historySpies: ReturnType<typeof vi.spyOn>[]
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -39,6 +41,8 @@ function persisted(): string {
     window.location.href,
     document.cookie,
     JSON.stringify(spies.map((spy) => spy.mock.calls)),
+    // Every entry ever written, not only the current one.
+    JSON.stringify(historySpies.map((spy) => spy.mock.calls)),
   ].join('\n')
 }
 
@@ -62,6 +66,7 @@ beforeEach(() => {
   }))
   // Spied, not silenced away: anything logged is recorded and checked.
   spies = CONSOLE.map((method) => vi.spyOn(console, method))
+  historySpies = [vi.spyOn(window.history, 'pushState'), vi.spyOn(window.history, 'replaceState')]
 })
 
 afterEach(() => {
@@ -69,6 +74,36 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+
+/** The browser back gesture: jsdom's history.back() would pop asynchronously. */
+function popTo(state: unknown) {
+  act(() => {
+    window.history.replaceState(state, '')
+    window.dispatchEvent(new PopStateEvent('popstate', { state }))
+  })
+}
+
+function deferred() {
+  let resolve!: (response: Response) => void
+  const promise = new Promise<Response>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+const device = (id: string) => ({
+  id,
+  name: `Lâmpada ${id}`,
+  ip: null,
+  version: null,
+  created_at: '2026-12-20T10:00:00Z',
+  // Never part of the API; a sentinel to prove nothing like it is rendered.
+  local_key: 'LOCAL-KEY-SENTINEL',
+})
+
+const emptyFields = () => {
+  expect((screen.getByLabelText('Access ID') as HTMLInputElement).value).toBe('')
+  expect((screen.getByLabelText('Access Secret') as HTMLInputElement).value).toBe('')
+  expect((screen.getByLabelText('Região') as HTMLSelectElement).value).toBe('')
+}
 
 async function openAndType() {
   render(<Onboarding onDone={() => {}} />)
@@ -139,5 +174,65 @@ describe('cloud credentials stay in memory', () => {
     await openAndType()
     expect(screen.getByLabelText('Access ID').getAttribute('autocomplete')).toBe('off')
     expect(screen.getByLabelText('Access Secret').getAttribute('autocomplete')).toBe('off')
+  })
+
+  it('the back gesture during an import: the late reply changes nothing, the form comes back empty', async () => {
+    const reply = deferred()
+    fetchMock.mockImplementation(() => reply.promise)
+    await openAndType()
+    await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
+    expect(screen.getByRole('button', { name: 'Importando lâmpadas…' })).toBeTruthy()
+
+    popTo(null)
+    expect(screen.getByRole('heading', { name: 'Vamos encontrar suas lâmpadas' })).toBeTruthy()
+    await act(async () => {
+      reply.resolve(json({ imported: [device('bf01')], skipped: [], initial_config: 'created' }))
+      await reply.promise
+    })
+    expect(screen.getByRole('heading', { name: 'Vamos encontrar suas lâmpadas' })).toBeTruthy()
+    expect(screen.queryByText('1 lâmpada importada')).toBeNull()
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: /Importar da Tuya Cloud/ }))
+    emptyFields()
+    expect(screen.getByRole('button', { name: 'Importar lâmpadas' })).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expectNoSecrets()
+  })
+
+  it('after a successful import: the result shows no secret nor local key', async () => {
+    fetchMock.mockImplementation(async () =>
+      json({ imported: [device('bf01'), device('bf02')], skipped: [], initial_config: 'created' }),
+    )
+    await openAndType()
+    await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
+    await screen.findByRole('heading', { level: 2, name: '2 lâmpadas importadas' })
+    expect(document.body.innerHTML).not.toContain(ID)
+    expect(document.body.innerHTML).not.toContain(SECRET)
+    expect(document.body.innerHTML).not.toContain('LOCAL-KEY-SENTINEL')
+    expectNoSecrets()
+  })
+
+  it('the result hand-off to the manual step drops them; coming back shows an empty form', async () => {
+    fetchMock.mockImplementation(async () =>
+      json({
+        imported: [],
+        skipped: [{ id: 't1', name: 'Tomada', reason: 'not_a_light' }],
+        initial_config: 'skipped',
+      }),
+    )
+    vi.spyOn(window.history, 'back').mockImplementation(() => popTo(null))
+    await openAndType()
+    await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar manualmente' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Cadastrar manualmente' })).toBeTruthy()
+    expect(document.body.innerHTML).not.toContain(ID)
+    expect(document.body.innerHTML).not.toContain(SECRET)
+    expectNoSecrets()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    await userEvent.click(screen.getByRole('button', { name: /Importar da Tuya Cloud/ }))
+    emptyFields()
+    expectNoSecrets()
   })
 })
