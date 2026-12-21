@@ -58,7 +58,7 @@ const IN_PROGRESS: InlineAlertProps = {
   message: 'Espere alguns segundos e tente de novo.',
   tone: 'notice',
 }
-const UNREACHABLE: InlineAlertProps = {
+export const UNREACHABLE: InlineAlertProps = {
   title: 'Não foi possível falar com o Smarthouse',
   message: 'Confira a rede e tente de novo.',
 }
