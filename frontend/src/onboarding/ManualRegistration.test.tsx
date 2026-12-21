@@ -7,6 +7,15 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ManualRegistration } from './ManualRegistration'
 
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const STORED = { id: 'bf01', name: 'Teto', ip: '192.168.0.42', version: '3.4', created_at: 'x' }
+
 const fetchMock = vi.fn<typeof fetch>()
 let desktop: boolean
 let onBack: ReturnType<typeof vi.fn<() => void>>
@@ -33,8 +42,8 @@ afterEach(() => {
 
 /** Whole-token class check (`text-body` must not match `text-body/50`). */
 function hasClass(el: Element, ...tokens: string[]) {
-  const list = el.className.toString().split(/\s+/)
-  for (const token of tokens) expect(list, `${token} in "${el.className}"`).toContain(token)
+  const list = (el.getAttribute('class') ?? '').split(/\s+/)
+  for (const token of tokens) expect(list, `${token} in "${list.join(' ')}"`).toContain(token)
 }
 
 const renderForm = () => render(<ManualRegistration onBack={onBack} onDone={onDone} />)
@@ -183,5 +192,101 @@ describe('layout and sizes (Paper)', () => {
     hasClass(screen.getByText(NAME, { selector: 'label' }), 'text-caption', 'text-muted')
     hasClass(screen.getByText('Fica criptografada e não aparece de novo.'), 'text-caption')
     hasClass(screen.getByText('Fica criptografada e não aparece de novo.'), 'leading-[18px]')
+  })
+})
+
+async function fill() {
+  await userEvent.type(field(NAME), '  Teto ')
+  await userEvent.type(field(ID), ' bf01')
+  await userEvent.type(field(KEY), ' k3y ')
+  await userEvent.type(field(IP), '192.168.0.42 ')
+  await userEvent.selectOptions(field(VERSION), '3.4')
+}
+
+const FILLED = ['  Teto ', ' bf01', ' k3y ', '192.168.0.42 ', '3.4']
+const shown = () => [NAME, ID, KEY, IP, VERSION].map((label) => field(label).value)
+
+describe('save', () => {
+  it('201: POSTs exactly the five keys once, clears the form, then hands back', async () => {
+    fetchMock.mockImplementation(async () => {
+      expect(onDone).not.toHaveBeenCalled()
+      return json(STORED, 201)
+    })
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [input, init] = fetchMock.mock.calls[0]!
+    expect([String(input), init?.method]).toEqual(['/api/devices', 'POST'])
+    expect(JSON.parse(String(init?.body))).toStrictEqual({
+      id: 'bf01',
+      name: 'Teto',
+      local_key: ' k3y ',
+      ip: '192.168.0.42',
+      version: '3.4',
+    })
+    expect(shown()).toEqual(['', '', '', '', ''])
+  })
+
+  it('while saving: fields, "Cancelar" and "Voltar" disabled; busy primary; one request', async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    const busy = screen.getByRole('button', { name: 'Adicionando lâmpada…' })
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    hasClass(busy, 'opacity-85')
+    hasClass(busy.querySelector('svg')!, 'animate-spin')
+    for (const label of [NAME, ID, KEY, IP, VERSION]) {
+      expect(field(label).disabled).toBe(true)
+      hasClass(field(label).closest('.flex.flex-col.gap-2')!, 'opacity-50')
+    }
+    expect((cancel() as HTMLButtonElement).disabled).toBe(true)
+    hasClass(cancel(), 'disabled:opacity-40')
+    expect(screen.getByRole('button', { name: 'Voltar' }).hasAttribute('disabled')).toBe(true)
+    await userEvent.click(busy)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('409: "Já existe uma lâmpada com este ID." on Device ID, every value kept', async () => {
+    fetchMock.mockResolvedValue(json({ detail: 'device already exists' }, 409))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    expect(await screen.findByText('Já existe uma lâmpada com este ID.')).toBeTruthy()
+    expect(field(ID).getAttribute('aria-invalid')).toBe('true')
+    expect(shown()).toEqual(FILLED)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(onDone).not.toHaveBeenCalled()
+    expect(submit().getAttribute('aria-busy')).not.toBe('true')
+  })
+
+  it('422 on a field marks it without the backend text', async () => {
+    const issue = { path: ['name'], message: 'backend text', line: null, column: null }
+    fetchMock.mockResolvedValue(json({ valid: false, issues: [issue], unassigned: [] }, 422))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    expect(await screen.findByText('Preencha este campo.')).toBeTruthy()
+    expect(field(NAME).getAttribute('aria-invalid')).toBe('true')
+    expect(screen.queryByText('backend text')).toBeNull()
+  })
+
+  it('network: one alert, the last item of the form; values kept; a new attempt clears it', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {}))
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(
+      'Não foi possível falar com o SmarthouseConfira a rede e tente de novo.',
+    )
+    expect(alert.parentElement?.lastElementChild).toBe(alert)
+    expect(alert.parentElement).toBe(field(NAME).closest('form')!.children[0])
+    expect(shown()).toEqual(FILLED)
+    await userEvent.click(submit())
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
