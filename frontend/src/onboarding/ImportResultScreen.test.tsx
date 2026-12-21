@@ -120,7 +120,7 @@ describe('screens', () => {
     expect(within(existing).getByText('Abajur do quarto')).toBeTruthy()
     expect(within(existing).getByText('bf09')).toBeTruthy()
     expect(
-      within(discards).getByText('Não foram salvas. O motivo de cada uma está abaixo.'),
+      within(discards).getByText('Não foram salvos. O motivo de cada um está abaixo.'),
     ).toBeTruthy()
     expect(within(discards).queryByText('Abajur do quarto')).toBeNull()
     expect(buttons()).toEqual(['Ir para a casa'])
@@ -140,7 +140,7 @@ describe('screens', () => {
   it('one discard: the singular title and caption', () => {
     show(result('created', TWO, [skip('t1', 'Tomada', 'not_a_light')]))
     const discards = group('1 ficou de fora')
-    expect(within(discards).getByText('Não foi salva. O motivo está abaixo.')).toBeTruthy()
+    expect(within(discards).getByText('Não foi salvo. O motivo está abaixo.')).toBeTruthy()
   })
 
   it('re-import (b3BW): "Nenhuma lâmpada nova" with only Já cadastradas', async () => {

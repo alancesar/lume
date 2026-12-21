@@ -35,8 +35,8 @@ export function discardTitle(count: number, devices: boolean): string {
 
 export function discardCaption(count: number): string {
   return count === 1
-    ? 'Não foi salva. O motivo está abaixo.'
-    : 'Não foram salvas. O motivo de cada uma está abaixo.'
+    ? 'Não foi salvo. O motivo está abaixo.'
+    : 'Não foram salvos. O motivo de cada um está abaixo.'
 }
 
 export type DiscardReason = Exclude<SkipReason, 'exists'>

@@ -126,8 +126,8 @@ describe('copy', () => {
   )
 
   it.each([
-    [1, 'Não foi salva. O motivo está abaixo.'],
-    [2, 'Não foram salvas. O motivo de cada uma está abaixo.'],
+    [1, 'Não foi salvo. O motivo está abaixo.'],
+    [2, 'Não foram salvos. O motivo de cada um está abaixo.'],
   ])('discardCaption(%i)', (n, text) => expect(discardCaption(n)).toBe(text))
 
   it.each([
