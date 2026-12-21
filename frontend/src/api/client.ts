@@ -19,12 +19,14 @@ import type {
   CloudImportResult,
   ConfigReport,
   ConfigText,
+  DeviceCreateRequest,
   Lamp,
   LampCommand,
   OnboardingStatus,
   RoomCommand,
   RoomCommandResult,
   State,
+  StoredDevice,
 } from './types'
 
 const BASE = '/api'
@@ -160,4 +162,12 @@ export function getOnboardingStatus(): Promise<OnboardingStatus> {
  */
 export function importFromCloud(credentials: CloudImportRequest): Promise<CloudImportResult> {
   return request<CloudImportResult>('/onboarding/import', 'POST', credentials, IMPORT_TIMEOUT_MS)
+}
+
+/**
+ * Stores one device with its local key (201, the device without the key). A
+ * stored id rejects with `ConflictError` (409). The key goes only in this body.
+ */
+export function createDevice(device: DeviceCreateRequest): Promise<StoredDevice> {
+  return request<StoredDevice>('/devices', 'POST', device)
 }
