@@ -30,6 +30,7 @@ const SECRET = 'my-very-secret'
 const fetchMock = vi.fn<typeof fetch>()
 let onBack: ReturnType<typeof vi.fn<() => void>>
 let onDone: ReturnType<typeof vi.fn<() => void>>
+let onManual: ReturnType<typeof vi.fn<() => void>>
 
 beforeEach(() => {
   fetchMock.mockReset()
@@ -42,6 +43,7 @@ beforeEach(() => {
   }))
   onBack = vi.fn<() => void>()
   onDone = vi.fn<() => void>()
+  onManual = vi.fn<() => void>()
 })
 
 afterEach(() => {
@@ -50,7 +52,7 @@ afterEach(() => {
 })
 
 function renderForm() {
-  render(<CloudImport onBack={onBack} onDone={onDone} />)
+  render(<CloudImport onBack={onBack} onDone={onDone} onManual={onManual} />)
 }
 
 const accessId = () => screen.getByLabelText('Access ID')
@@ -356,7 +358,7 @@ describe('import errors', () => {
   })
 })
 
-describe('provisional summary', () => {
+describe('result screen', () => {
   const device = (id: string) => ({
     id,
     name: `Lâmpada ${id}`,
@@ -392,6 +394,52 @@ describe('provisional summary', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Ir para a casa' }))
       expect(onDone).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each([
+    ['failed (a2Q4)', { imported: [device('d1')], initial_config: 'failed' }, 'Tentar de novo'],
+    [
+      'nothing usable (a2NQ)',
+      { skipped: [{ id: 't', name: 'Tomada', reason: 'not_a_light' }] },
+      'Tentar outra conta',
+    ],
+    ['nothing found (b3AM)', {}, 'Tentar de novo'],
+  ] as [string, Partial<CloudImportResult>, string][])(
+    '%s: its retry brings the form back with what was typed, ready to send again',
+    async (_, reply, action) => {
+      fetchMock.mockImplementation(async () => json({ ...NONE, ...reply }))
+      renderForm()
+      await fill()
+      await userEvent.click(submit())
+      await userEvent.click(await screen.findByRole('button', { name: action }))
+      expect((accessId() as HTMLInputElement).value).toBe(ID)
+      expect((secret() as HTMLInputElement).value).toBe(SECRET)
+      expect((region() as HTMLSelectElement).value).toBe('eu')
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(submit().getAttribute('aria-busy')).not.toBe('true')
+      await userEvent.click(submit())
+      expect(importCalls()).toHaveLength(2)
+      expect(importCalls()[1]![1]?.body).toBe(
+        JSON.stringify({ access_id: ID, secret: SECRET, region: 'eu' }),
+      )
+      expect(onDone).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['nothing usable (a2NQ)', [{ id: 't', name: 'Tomada', reason: 'not_a_light' }]],
+    ['nothing found (b3AM)', []],
+  ] as [string, CloudImportResult['skipped']][])(
+    '%s: "Cadastrar manualmente" asks for the manual step',
+    async (_, skipped) => {
+      fetchMock.mockImplementation(async () => json({ ...NONE, skipped }))
+      renderForm()
+      await fill()
+      await userEvent.click(submit())
+      await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar manualmente' }))
+      expect(onManual).toHaveBeenCalledTimes(1)
+      expect(onDone).not.toHaveBeenCalled()
     },
   )
 })

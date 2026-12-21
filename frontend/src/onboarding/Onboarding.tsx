@@ -12,10 +12,10 @@ export interface OnboardingProps {
 }
 
 export function Onboarding({ onDone }: OnboardingProps) {
-  const { step, open, back } = useOnboardingStep()
+  const { step, open, toManual, back } = useOnboardingStep()
   switch (step) {
     case 'cloud':
-      return <CloudImport onBack={back} onDone={onDone} />
+      return <CloudImport onBack={back} onDone={onDone} onManual={toManual} />
     case 'manual':
       return <StepPlaceholder title="Cadastrar manualmente" onBack={back} />
     case 'welcome':
