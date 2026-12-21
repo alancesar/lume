@@ -171,6 +171,65 @@ describe('screens', () => {
     expect(group('1 ficou de fora')).toBeTruthy()
   })
 
+  it.each([
+    [
+      '(a) created, all exists',
+      result('created', [], [skip('bf01', 'A', 'exists'), skip('bf02', 'B', 'exists')]),
+      'Todas as lâmpadas desta conta já estavam cadastradas. O cômodo “Casa” foi criado com elas.',
+      null,
+    ],
+    [
+      '(b) exists, only discards',
+      result(
+        'exists',
+        [],
+        [skip('t1', 'Tomada', 'not_a_light'), skip('s1', 'Sensor', 'sub_device')],
+      ),
+      'A conta tem dispositivos, mas nenhum pôde ser usado na rede local. Nada mudou na sua casa.',
+      '2 dispositivos ficaram de fora',
+    ],
+    [
+      "(b') created, only discards",
+      result('created', [], [skip('t1', 'Tomada', 'not_a_light')]),
+      'A conta tem dispositivos, mas nenhum pôde ser usado na rede local. O cômodo “Casa” foi criado com as lâmpadas que você já tinha.',
+      '1 dispositivo ficou de fora',
+    ],
+    [
+      '(c) created, nothing returned',
+      result('created', []),
+      'A Tuya Cloud não devolveu nenhum dispositivo desta conta. O cômodo “Casa” foi criado com as lâmpadas que você já tinha.',
+      null,
+    ],
+    [
+      '(c) exists, nothing returned',
+      result('exists', []),
+      'A Tuya Cloud não devolveu nenhum dispositivo desta conta. Nada mudou na sua casa.',
+      null,
+    ],
+  ] as [string, CloudImportResult, string, string | null][])(
+    'nothing new, %s: its body, the discard wording and only "Ir para a casa"',
+    async (_, value, body, discards) => {
+      show(value)
+      expect(headline().textContent).toBe('Nenhuma lâmpada nova')
+      expect(headline().nextElementSibling?.textContent).toBe(body)
+      if (discards) {
+        const region = group(discards)
+        expect(within(region).getByRole('heading', { level: 3 }).textContent).toBe(discards)
+      } else {
+        expect(screen.queryByText(/ficaram de fora|ficou de fora/)).toBeNull()
+      }
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(buttons()).toEqual(['Ir para a casa'])
+      await userEvent.click(screen.getByRole('button', { name: 'Ir para a casa' }))
+      expect(onDone).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('failed with nothing on the screen also uses the devices wording', () => {
+    show(result('failed', [], [skip('t1', 'Tomada', 'not_a_light')]))
+    expect(group('1 dispositivo ficou de fora')).toBeTruthy()
+  })
+
   it('config kept (b3EB): the headline, a notice instead of the body', () => {
     show(result('exists', TWO))
     expect(headline().textContent).toBe('2 lâmpadas importadas')

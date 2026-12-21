@@ -38,6 +38,16 @@ function result(
 const CREATED_ALL = 'Todas foram para o cômodo “Casa”. Depois você reorganiza no editor de YAML.'
 const CREATED_SOME = 'Elas foram para o cômodo “Casa”. Depois você reorganiza no editor de YAML.'
 const REIMPORT = 'Todas as lâmpadas desta conta já estavam cadastradas. Nada mudou na sua casa.'
+const REIMPORT_CREATED =
+  'Todas as lâmpadas desta conta já estavam cadastradas. O cômodo “Casa” foi criado com elas.'
+const ONLY_DISCARDS_KEPT =
+  'A conta tem dispositivos, mas nenhum pôde ser usado na rede local. Nada mudou na sua casa.'
+const ONLY_DISCARDS_CREATED =
+  'A conta tem dispositivos, mas nenhum pôde ser usado na rede local. O cômodo “Casa” foi criado com as lâmpadas que você já tinha.'
+const NOTHING_KEPT =
+  'A Tuya Cloud não devolveu nenhum dispositivo desta conta. Nada mudou na sua casa.'
+const NOTHING_CREATED =
+  'A Tuya Cloud não devolveu nenhum dispositivo desta conta. O cômodo “Casa” foi criado com as lâmpadas que você já tinha.'
 const FAILED = 'As lâmpadas foram salvas, mas o cômodo “Casa” não foi criado.'
 const UNUSABLE =
   'A conta tem dispositivos, mas nenhum pôde ser usado na rede local. Cadastre uma lâmpada manualmente ou tente outra conta.'
@@ -61,11 +71,46 @@ describe('resultSummary', () => {
       CREATED_SOME,
     ],
     [
-      'created, 0 imported',
+      'created, 0 imported, all exists',
       result('created', 0, [skip('a', 'exists')]),
       'reimport',
       'Nenhuma lâmpada nova',
-      REIMPORT,
+      REIMPORT_CREATED,
+    ],
+    [
+      'created, 0 imported, exists and discards',
+      result('created', 0, [skip('a', 'exists'), skip('b', 'invalid')]),
+      'reimport',
+      'Nenhuma lâmpada nova',
+      REIMPORT_CREATED,
+    ],
+    [
+      'created, 0 imported, only discards',
+      result('created', 0, [skip('a', 'not_a_light')]),
+      'reimport',
+      'Nenhuma lâmpada nova',
+      ONLY_DISCARDS_CREATED,
+    ],
+    [
+      'created, 0 imported, nothing returned',
+      result('created', 0),
+      'reimport',
+      'Nenhuma lâmpada nova',
+      NOTHING_CREATED,
+    ],
+    [
+      'exists, 0 imported, only discards',
+      result('exists', 0, [skip('a', 'sub_device')]),
+      'reimport',
+      'Nenhuma lâmpada nova',
+      ONLY_DISCARDS_KEPT,
+    ],
+    [
+      'exists, 0 imported, nothing returned',
+      result('exists', 0),
+      'reimport',
+      'Nenhuma lâmpada nova',
+      NOTHING_KEPT,
     ],
     [
       'exists, 0 imported',

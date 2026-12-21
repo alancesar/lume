@@ -70,6 +70,25 @@ export function splitSkipped(skipped: SkippedDevice[]): {
   }
 }
 
+// "Nenhuma lâmpada nova": what the account sent, then what happened to the
+// config (`exists`: untouched; `created`: "Casa" was made from what is stored).
+function nothingNewBody(config: 'created' | 'exists', skipped: SkippedDevice[]): string {
+  const { existing, discarded } = splitSkipped(skipped)
+  const allStored = existing.length > 0
+  const found = allStored
+    ? 'Todas as lâmpadas desta conta já estavam cadastradas.'
+    : discarded.length > 0
+      ? 'A conta tem dispositivos, mas nenhum pôde ser usado na rede local.'
+      : 'A Tuya Cloud não devolveu nenhum dispositivo desta conta.'
+  const outcome =
+    config === 'exists'
+      ? 'Nada mudou na sua casa.'
+      : allStored
+        ? 'O cômodo “Casa” foi criado com elas.'
+        : 'O cômodo “Casa” foi criado com as lâmpadas que você já tinha.'
+  return `${found} ${outcome}`
+}
+
 export function resultSummary({
   imported,
   skipped,
@@ -101,7 +120,7 @@ export function resultSummary({
         return {
           screen: 'reimport',
           headline: NOTHING_NEW,
-          body: 'Todas as lâmpadas desta conta já estavam cadastradas. Nada mudou na sua casa.',
+          body: nothingNewBody(initial_config, skipped),
         }
       }
       if (initial_config === 'exists') {

@@ -182,7 +182,11 @@ export function ImportResultScreen(props: ImportResultScreenProps) {
 
       {discarded.length > 0 && (
         <Group
-          title={discardTitle(discarded.length, screen === 'unusable')}
+          // No lamp on the screen: the discards are just devices.
+          title={discardTitle(
+            discarded.length,
+            result.imported.length === 0 && existing.length === 0,
+          )}
           caption={discardCaption(discarded.length)}
         >
           {discarded.map((device, i) => (
