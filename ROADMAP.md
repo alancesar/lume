@@ -129,7 +129,7 @@ Acompanhamentos do onboarding: #81 (o 201 do cadastro esconde o resultado da con
 ## Etapa 4: Integração e entrega da v1
 - [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
   - Feito pelo dono com lâmpadas reais; todos os testes passaram (informado em 2026-12-23).
-  - Pendente: tratar o comando de cor em lâmpada sem cor (#71). Hoje a API responde 502 com ela ligada e 200 com ela apagada; o esperado é 422. A interface já esconde o modo cor.
+  - Pendente: lâmpada que só tem brilho, sem temperatura nem cor (categoria `dsd`, #89); detalhes em "Fora da v1".
 - [x] Unit do `systemd` ([deploy/smarthouse.service](deploy/smarthouse.service)) e instruções de instalação ([docs/install.md](docs/install.md))
   - Os dados ficam em `/var/lib/smarthouse` (`SMARTHOUSE_DATA_DIR` absoluto na unit).
   - Banco corrompido ou `data/` sem permissão saem com código 1 e uma linha no stderr, como o erro de chave mestra.
@@ -140,7 +140,7 @@ Acompanhamentos do onboarding: #81 (o 201 do cadastro esconde o resultado da con
 - **v2:** autenticação OIDC com o Pocket ID
 - **Fase 2:** Docker
 - **Futuro:** widgets de iOS e macOS para ligar e apagar um cômodo com um toque (pequeno, médio e tela de bloqueio). Exige um app nativo em Swift (WidgetKit e App Intents, iOS 17 e macOS 14 ou mais novos) e acesso do app à API na rede local. O backend já cobre isso com `POST /rooms/{id}/command`. Design de referência na página "Widgets" do Paper.
-- **Depois: lâmpadas Tuya da categoria `dsd`** (lâmpada de filamento "vintage", só liga/desliga e brilho). Hoje a importação descarta com `not_a_light`, porque `dsd` não está em `LIGHT_CATEGORIES` (`onboarding/service.py`).
+- **Depois: lâmpadas Tuya da categoria `dsd`** (#89; lâmpada de filamento "vintage", só liga/desliga e brilho). Hoje a importação descarta com `not_a_light`, porque `dsd` não está em `LIGHT_CATEGORIES` (`onboarding/service.py`).
   - Comandos que ela oferece (visto em 2026-12-20): `switch_led`, `work_mode`, `bright_value` (provavelmente 10–1000), `scene_data`, `countdown` e `control_data`. Não tem temperatura nem cor. Na LAN usa o protocolo 3.3.
   - Não basta aceitar a categoria: o front precisa de controles novos para lâmpada só com brilho, sem slider de temperatura e sem modo cor. Hoje o front só sabe esconder a cor (`supports_color`). Precisa de um design no Paper antes.
   - Conferir na lâmpada real os números dos DPs (provavelmente 20, 21 e 22, tipo B) e a escala do brilho.
