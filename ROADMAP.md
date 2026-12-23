@@ -16,7 +16,7 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 - [x] Aprovação final do design
 
 ## Contexto para a próxima sessão
-Estado em 2026-12-21: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e a Etapa 3 (frontend, milestones 5 e 6) estão concluídas e mergeadas; os milestones 1 a 6 estão fechados. O FastAPI serve o build do front (`make build-frontend`). A Etapa 2.5 (MQTT, opcional) ainda não tem milestone. O onboarding no front (milestone 6, #44) tem boas-vindas, importação pela Tuya Cloud com tela de resultado e cadastro manual; o gate de `GET /api/onboarding/status` leva à Home ao terminar. A importação já foi testada com lâmpadas reais (12 importadas). O próximo passo é a Etapa 4: o smoke test manual com lâmpadas reais, depois `systemd` e o README. A Etapa 2.5 (MQTT) e os acompanhamentos abaixo podem entrar antes, se o dono preferir. Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
+Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e a Etapa 3 (frontend, milestones 5 e 6) estão concluídas e mergeadas; os milestones 1 a 6 estão fechados. O FastAPI serve o build do front (`make build-frontend`). A Etapa 2.5 (MQTT, opcional) ainda não tem milestone. O onboarding no front (milestone 6, #44) tem boas-vindas, importação pela Tuya Cloud com tela de resultado e cadastro manual; o gate de `GET /api/onboarding/status` leva à Home ao terminar. A importação já foi testada com lâmpadas reais (12 importadas). Na Etapa 4, o smoke test com lâmpadas reais, a unit do `systemd` e o guia de instalação estão feitos; o próximo passo é o README. A Etapa 2.5 (MQTT) e os acompanhamentos abaixo podem entrar antes, se o dono preferir. Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
 
 **Estado do backend (o que já existe em `backend/src/smarthouse/`)**
 - `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura), `FakeDriver` (estado em memória, `fail_next`, `hang_next`, `device_ids()`) e `ResilientDriver` (decorador: timeout de 3 s e 1 retry só para timeout; o segundo timeout vira `DeviceOfflineError`). Regras extras de comando no ADR-09.
@@ -56,7 +56,7 @@ Estado em 2026-12-21: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - Custos conhecidos:
   - A ponte SSE lê e interpreta a config a cada mudança de estado enquanto há cliente conectado; dá para cachear até `config.reloaded`.
   - O lock por dispositivo pode ficar preso até 6 s (12 s com a releitura) depois de uma falha.
-  - O `data/` é relativo ao diretório de trabalho: documentar no `systemd`.
+  - O `data/` é relativo ao diretório de trabalho; a unit do `systemd` usa um caminho absoluto.
 - Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
 
 **Design (Paper, arquivo "Smarthouse")**
@@ -128,13 +128,13 @@ O milestone 5 foi fechado em 2026-12-20. O onboarding veio no milestone 6 (#44),
 Acompanhamentos do onboarding: #81 (o 201 do cadastro esconde o resultado da config inicial), #82 (gerenciador de senhas pode salvar a local key e o Secret), #83 (foco no primeiro campo inválido), #84 (botões lado a lado no desktop do resultado), #85 (dois textos raros do resultado) e #86 (tailwind-merge com os tamanhos do tema).
 
 ## Etapa 4: Integração e entrega da v1
-- [ ] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
+- [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
   - Conferir o timeout de 0,4 s por leitura (inclusive com lâmpada que responde aos poucos), a tabela de Kelvin (2700–6500 K) e os valores de brilho dos tipos A/C.
   - Conferir cor em lâmpada tipo C (hoje 502) e os modos cena/música (aparecem como branco); decidir se o front precisa saber o tipo da lâmpada.
   - Confirmar que as lâmpadas começam offline e voltam depois da primeira varredura.
-- [ ] Unit do `systemd` e instruções de instalação
-  - `data/` é relativo ao diretório de trabalho: definir `WorkingDirectory` ou `SMARTHOUSE_DATA_DIR` absoluto, senão o app cria outro banco e outra chave mestra.
-  - Um banco corrompido ou o `data/` sem permissão ainda mostram traceback na inicialização; trocar por uma mensagem de uma linha, como o erro de chave mestra.
+- [x] Unit do `systemd` ([deploy/smarthouse.service](deploy/smarthouse.service)) e instruções de instalação ([docs/install.md](docs/install.md))
+  - Os dados ficam em `/var/lib/smarthouse` (`SMARTHOUSE_DATA_DIR` absoluto na unit).
+  - Banco corrompido ou `data/` sem permissão saem com código 1 e uma linha no stderr, como o erro de chave mestra.
 - [ ] README do projeto
   - Backup de `data/master.key` junto com `data/smarthouse.db`: sem a chave, as `local_key` ficam irrecuperáveis. Recuperação: apagar o banco e reimportar pela Tuya Cloud.
 

@@ -36,6 +36,8 @@ cd backend && uv run python -m smarthouse
 - Até o onboarding, a API responde 404 para o estado e o config. Por enquanto o onboarding é feito pela API: `POST /api/onboarding/import` com `access_id`, `secret` e `region` de um projeto na Tuya IoT Platform. A tela de onboarding vem no milestone 6.
 - Os cômodos e as lâmpadas de cada um ficam em `data/config.yaml`, editável na tela de configuração.
 
+Para deixar rodando num servidor Linux com `systemd`, veja [`docs/install.md`](docs/install.md).
+
 ### Configuração
 
 Variáveis de ambiente, ou um `.env` em `backend/`:
@@ -66,6 +68,7 @@ make fmt     # formata os dois
 | `frontend/` | React, Vite, TypeScript, Tailwind e shadcn; testes com Vitest |
 | `docs/prds/` | PRD 01: escopo, API e formato do YAML |
 | `docs/decisions.md` | Decisões de arquitetura |
+| `docs/install.md`, `deploy/` | Instalação em servidor e unit do `systemd` |
 | `ROADMAP.md` | Etapas e progresso |
 
 Regras de trabalho para agentes de IA ficam em [`AGENTS.md`](AGENTS.md).
