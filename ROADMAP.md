@@ -16,7 +16,7 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 - [x] Aprovação final do design
 
 ## Contexto para a próxima sessão
-Estado em 2026-12-20: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e a Etapa 3 (frontend, milestone 5) estão concluídas e mergeadas; os milestones 1 a 5 estão fechados. O FastAPI serve o build do front (`make build-frontend`). A Etapa 2.5 (MQTT, opcional) ainda não tem milestone. O onboarding no front (milestone 6, #44) tem boas-vindas, importação pela Tuya Cloud com tela de resultado e cadastro manual; o gate de `GET /api/onboarding/status` leva à Home ao terminar. Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
+Estado em 2026-12-21: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e a Etapa 3 (frontend, milestones 5 e 6) estão concluídas e mergeadas; os milestones 1 a 6 estão fechados. O FastAPI serve o build do front (`make build-frontend`). A Etapa 2.5 (MQTT, opcional) ainda não tem milestone. O onboarding no front (milestone 6, #44) tem boas-vindas, importação pela Tuya Cloud com tela de resultado e cadastro manual; o gate de `GET /api/onboarding/status` leva à Home ao terminar. A importação já foi testada com lâmpadas reais (12 importadas). O próximo passo é a Etapa 4: o smoke test manual com lâmpadas reais, depois `systemd` e o README. A Etapa 2.5 (MQTT) e os acompanhamentos abaixo podem entrar antes, se o dono preferir. Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
 
 **Estado do backend (o que já existe em `backend/src/smarthouse/`)**
 - `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura), `FakeDriver` (estado em memória, `fail_next`, `hang_next`, `device_ids()`) e `ResilientDriver` (decorador: timeout de 3 s e 1 retry só para timeout; o segundo timeout vira `DeviceOfflineError`). Regras extras de comando no ADR-09.
@@ -124,7 +124,8 @@ React, Vite e shadcn, fiel ao design aprovado, consumindo a API do backend em `-
 - [x] Onboarding
 - [x] Build servido pelo FastAPI
 
-O milestone 5 foi fechado em 2026-12-20. O onboarding veio no milestone 6 (#44). Acompanhamentos: #65 (nomes das lâmpadas não atribuídas), #69 (teste instável), #71 (cor em lâmpada sem cor apagada) e #72 (scroll da Home).
+O milestone 5 foi fechado em 2026-12-20. O onboarding veio no milestone 6 (#44), fechado em 2026-12-21. Acompanhamentos: #65 (nomes das lâmpadas não atribuídas), #69 (teste instável), #71 (cor em lâmpada sem cor apagada) e #72 (scroll da Home).
+Acompanhamentos do onboarding: #81 (o 201 do cadastro esconde o resultado da config inicial), #82 (gerenciador de senhas pode salvar a local key e o Secret), #83 (foco no primeiro campo inválido), #84 (botões lado a lado no desktop do resultado), #85 (dois textos raros do resultado) e #86 (tailwind-merge com os tamanhos do tema).
 
 ## Etapa 4: Integração e entrega da v1
 - [ ] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
