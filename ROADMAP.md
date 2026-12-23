@@ -41,7 +41,6 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - `make check` (ruff, mypy strict, pytest; 644 testes) é o comando de verificação.
 
 **Pendências do backend**
-- Teste de fumaça manual na lâmpada real (Etapa 4): conferir o timeout de 0,4 s por leitura, a tabela de Kelvin e os valores de brilho dos tipos A/C. Na inicialização, as lâmpadas começam offline até a primeira varredura terminar.
 - Follow-ups sem milestone:
   - #47: atualizar a chave ao reimportar ("sem desfazer").
   - #48: recarregar só as lâmpadas novas depois de um cadastro.
@@ -129,9 +128,8 @@ Acompanhamentos do onboarding: #81 (o 201 do cadastro esconde o resultado da con
 
 ## Etapa 4: Integração e entrega da v1
 - [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
-  - Conferir o timeout de 0,4 s por leitura (inclusive com lâmpada que responde aos poucos), a tabela de Kelvin (2700–6500 K) e os valores de brilho dos tipos A/C.
-  - Conferir cor em lâmpada tipo C (hoje 502) e os modos cena/música (aparecem como branco); decidir se o front precisa saber o tipo da lâmpada.
-  - Confirmar que as lâmpadas começam offline e voltam depois da primeira varredura.
+  - Feito pelo dono com lâmpadas reais; todos os testes passaram (informado em 2026-12-23).
+  - Pendente: tratar o comando de cor em lâmpada sem cor (#71). Hoje a API responde 502 com ela ligada e 200 com ela apagada; o esperado é 422. A interface já esconde o modo cor.
 - [x] Unit do `systemd` ([deploy/smarthouse.service](deploy/smarthouse.service)) e instruções de instalação ([docs/install.md](docs/install.md))
   - Os dados ficam em `/var/lib/smarthouse` (`SMARTHOUSE_DATA_DIR` absoluto na unit).
   - Banco corrompido ou `data/` sem permissão saem com código 1 e uma linha no stderr, como o erro de chave mestra.
