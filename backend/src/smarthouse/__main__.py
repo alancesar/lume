@@ -11,8 +11,9 @@ and the API answers as documented (404 for state and config until onboarding).
 
 Before serving, `DeviceRepository.verify()` checks that the master key decrypts
 the stored keys. A `DeviceStoreError` (missing, too open or wrong master key, or
-an unsupported database) prints one line to stderr and exits 1 before any
-socket is opened; its message carries paths only, never key material.
+an unsupported database), a corrupted database or an unusable `data_dir` prints
+one line to stderr and exits 1 before any socket is opened; the message carries
+paths only, never key material.
 
 `--fake` serves the demo lamps of a `FakeDriver`, with no repository and no
 cloud client (onboarding answers 503).
@@ -25,6 +26,7 @@ variable). Without a build there, only the API is served.
 """
 
 import argparse
+import sqlite3
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -74,7 +76,10 @@ def build_fake_app(settings: Settings) -> FastAPI:
 def build_real_app(settings: Settings) -> FastAPI:
     """Raises `DeviceStoreError` when the device store cannot be used."""
     repository = DeviceRepository.from_settings(settings)
-    repository.verify()
+    try:
+        repository.verify()
+    except (sqlite3.Error, OSError) as exc:
+        raise DeviceStoreError(f"cannot use {repository.db_path}: {exc}") from exc
     driver = TinyTuyaDriver(repository)
     return create_app(
         driver,
