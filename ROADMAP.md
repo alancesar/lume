@@ -25,7 +25,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
   - Chamadas bloqueantes: no máximo uma chamada por lâmpada, e um comando que estourou o timeout nunca é enviado atrasado. O socket tem timeout de 0,4 s por leitura, com pior caso de 2,5 s.
   - Descoberta: varredura a cada 60 s, limitada a 8 s, com `start()`/`aclose()`. Usa o IP salvo como fallback; a versão descoberta fica só em memória (#51).
 - `devices/`: `DeviceRepository` em `data/smarthouse.db` (modo 600, `user_version=1`). A `local_key` é cifrada com Fernet e uma chave mestra em `data/master.key` (600, criada no primeiro dispositivo). `verify()` confere a chave mestra, e a chave em texto puro só sai por `local_key_for_driver()`.
-- `onboarding/`: interface `CloudClient` com o adaptador `TinyTuyaCloudClient`. Só importa lâmpadas; cada descartado vem com o motivo. Chamada à nuvem numa thread própria, com timeout de 20 s e uma por vez. `tuya_logging.py` silencia o log do `tinytuya`, que em DEBUG vaza segredos.
+- `onboarding/`: interface `CloudClient` com o adaptador `TinyTuyaCloudClient`. Só importa lâmpadas; cada descartado vem com o motivo. Chamada à nuvem numa thread própria, com timeout de 20 s e uma por vez; a que nunca volta perde a vaga depois de 60 s (no máximo 3 abandonadas). `tuya_logging.py` silencia o log do `tinytuya`, que em DEBUG vaza segredos.
 - `config/`: schema Pydantic, validação de consistência com linha e coluna (ADR-10), `ConfigStore` (escrita atômica, backup `config.yaml.bak`, lock em processo, `create` sem sobrescrever) e `validate_config`. `config/initial.py` gera o YAML inicial (cômodo "Casa", ids em slug).
 - `state/`: `StateStore` (cache em memória, valores desejados mantidos com a lâmpada apagada, listeners), `CommandService` (lock por dispositivo, tarefa protegida contra cancelamento, releitura depois de falha genérica, sondagem de lâmpada offline) e `Reconnector` (tarefa do lifespan; backoff de 1 s a 30 s por lâmpada offline).
 - `events.py` e `api/events.py`: `EventBus` com fila limitada por cliente (cliente lento recebe `resync` e é desconectado) e ponte store → SSE.
@@ -46,7 +46,6 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
   - #48: recarregar só as lâmpadas novas depois de um cadastro.
   - #49: erros passageiros da Tuya respondem 502.
   - #51: gravar o IP e a versão descobertos ("sem desfazer"); importar ou cadastrar uma lâmpada deve disparar uma varredura.
-  - #57: uma chamada à nuvem que nunca volta deixa a importação em 503 até reiniciar.
   - #58: `DELETE /api/devices/{id}` para remover um cadastro errado ("sem desfazer").
   - #59: corrigir no PRD §6 a escala Tuya (tipo A/C 25–255, tipo B 10–1000).
 - O `ConfigStore` e o `StateStore` assumem um processo só: um worker do uvicorn e uma instância por app.

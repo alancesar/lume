@@ -36,7 +36,8 @@ Errors:
   error type and the path).
 - 503 ``{"detail": "cloud import unavailable"}`` without a cloud client.
 - 503 ``{"detail": "cloud import in progress"}`` while an earlier cloud call (even
-  one that already timed out) is still running.
+  one that already timed out) is still running. One that hangs is given up after a
+  minute, up to a small cap; see ``CloudImportRunner``.
 - 500: SQLite and file system errors are not caught; their messages carry paths only.
   ``GET /onboarding/status`` never needs the master key.
 """

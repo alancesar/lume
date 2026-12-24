@@ -17,6 +17,7 @@ from smarthouse.onboarding import (
     CloudAuthError,
     CloudCredentials,
     CloudDevice,
+    CloudImportRunner,
     CloudUnavailableError,
 )
 
@@ -299,6 +300,36 @@ def test_hung_cloud_is_502_within_the_timeout_and_one_call_at_a_time(
         again = c.post("/api/onboarding/import", json=CREDS)
         assert again.status_code == 200
         assert repo.known_devices() == ["dev-a"]
+
+
+def test_import_works_again_after_a_cloud_call_that_never_returns(
+    repo: DeviceRepository, config_store: ConfigStore
+) -> None:
+    hung = BlockingCloud()
+    app = create_app(
+        FakeDriver(),
+        config_store,
+        known_devices=repo.known_devices,
+        device_repository=repo,
+        cloud_client=hung,
+    )
+    runner = CloudImportRunner(hung, timeout=0.05, abandon_after=0.1)
+    app.state.cloud_runner = runner
+    with TestClient(app) as c:
+        try:
+            assert c.post("/api/onboarding/import", json=CREDS).status_code == 502
+            time.sleep(0.1)
+            runner.client = FakeCloud([lamp("dev-b", KEY_B)])
+            assert c.post("/api/onboarding/import", json=CREDS).status_code == 200
+            assert runner.abandoned == 1
+        finally:
+            hung.release.set()
+        deadline = time.monotonic() + 5
+        while runner.abandoned and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert runner.abandoned == 0
+        assert len(hung.calls) == 1  # it did answer, late, with dev-a
+        assert repo.known_devices() == ["dev-b"]
 
 
 # --- manual registration --------------------------------------------------
