@@ -16,7 +16,7 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 - [x] Aprovação final do design
 
 ## Contexto para a próxima sessão
-Estado em 2026-12-21: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e a Etapa 3 (frontend, milestones 5 e 6) estão concluídas e mergeadas; os milestones 1 a 6 estão fechados. O FastAPI serve o build do front (`make build-frontend`). A Etapa 2.5 (MQTT, opcional) ainda não tem milestone. O onboarding no front (milestone 6, #44) tem boas-vindas, importação pela Tuya Cloud com tela de resultado e cadastro manual; o gate de `GET /api/onboarding/status` leva à Home ao terminar. A importação já foi testada com lâmpadas reais (12 importadas). O próximo passo é a Etapa 4: o smoke test manual com lâmpadas reais, depois `systemd` e o README. A Etapa 2.5 (MQTT) e os acompanhamentos abaixo podem entrar antes, se o dono preferir. Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
+Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e a Etapa 3 (frontend, milestones 5 e 6) estão concluídas e mergeadas; os milestones 1 a 6 estão fechados. O FastAPI serve o build do front (`make build-frontend`). A Etapa 2.5 (MQTT, opcional) ainda não tem milestone. O onboarding no front (milestone 6, #44) tem boas-vindas, importação pela Tuya Cloud com tela de resultado e cadastro manual; o gate de `GET /api/onboarding/status` leva à Home ao terminar. A importação já foi testada com lâmpadas reais (12 importadas). Na Etapa 4, o smoke test com lâmpadas reais, a unit do `systemd`, o guia de instalação e o README estão feitos: a v1 está completa. A seguir, a Etapa 2.5 (MQTT, opcional) ou os acompanhamentos abaixo, na ordem que o dono preferir. Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
 
 **Estado do backend (o que já existe em `backend/src/smarthouse/`)**
 - `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura), `FakeDriver` (estado em memória, `fail_next`, `hang_next`, `device_ids()`) e `ResilientDriver` (decorador: timeout de 3 s e 1 retry só para timeout; o segundo timeout vira `DeviceOfflineError`). Regras extras de comando no ADR-09.
@@ -41,7 +41,6 @@ Estado em 2026-12-21: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - `make check` (ruff, mypy strict, pytest; 644 testes) é o comando de verificação.
 
 **Pendências do backend**
-- Teste de fumaça manual na lâmpada real (Etapa 4): conferir o timeout de 0,4 s por leitura, a tabela de Kelvin e os valores de brilho dos tipos A/C. Na inicialização, as lâmpadas começam offline até a primeira varredura terminar.
 - Follow-ups sem milestone:
   - #47: atualizar a chave ao reimportar ("sem desfazer").
   - #48: recarregar só as lâmpadas novas depois de um cadastro.
@@ -56,7 +55,7 @@ Estado em 2026-12-21: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - Custos conhecidos:
   - A ponte SSE lê e interpreta a config a cada mudança de estado enquanto há cliente conectado; dá para cachear até `config.reloaded`.
   - O lock por dispositivo pode ficar preso até 6 s (12 s com a releitura) depois de uma falha.
-  - O `data/` é relativo ao diretório de trabalho: documentar no `systemd`.
+  - O `data/` é relativo ao diretório de trabalho; a unit do `systemd` usa um caminho absoluto.
 - Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
 
 **Design (Paper, arquivo "Smarthouse")**
@@ -128,21 +127,21 @@ O milestone 5 foi fechado em 2026-12-20. O onboarding veio no milestone 6 (#44),
 Acompanhamentos do onboarding: #81 (o 201 do cadastro esconde o resultado da config inicial), #82 (gerenciador de senhas pode salvar a local key e o Secret), #83 (foco no primeiro campo inválido), #84 (botões lado a lado no desktop do resultado), #85 (dois textos raros do resultado) e #86 (tailwind-merge com os tamanhos do tema).
 
 ## Etapa 4: Integração e entrega da v1
-- [ ] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
-  - Conferir o timeout de 0,4 s por leitura (inclusive com lâmpada que responde aos poucos), a tabela de Kelvin (2700–6500 K) e os valores de brilho dos tipos A/C.
-  - Conferir cor em lâmpada tipo C (hoje 502) e os modos cena/música (aparecem como branco); decidir se o front precisa saber o tipo da lâmpada.
-  - Confirmar que as lâmpadas começam offline e voltam depois da primeira varredura.
-- [ ] Unit do `systemd` e instruções de instalação
-  - `data/` é relativo ao diretório de trabalho: definir `WorkingDirectory` ou `SMARTHOUSE_DATA_DIR` absoluto, senão o app cria outro banco e outra chave mestra.
-  - Um banco corrompido ou o `data/` sem permissão ainda mostram traceback na inicialização; trocar por uma mensagem de uma linha, como o erro de chave mestra.
-- [ ] README do projeto
+- [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
+  - Feito pelo dono com lâmpadas reais; todos os testes passaram (informado em 2026-12-23).
+  - Pendente: lâmpada que só tem brilho, sem temperatura nem cor (categoria `dsd`, #89); detalhes em "Fora da v1".
+- [x] Unit do `systemd` ([deploy/smarthouse.service](deploy/smarthouse.service)) e instruções de instalação ([docs/install.md](docs/install.md))
+  - Os dados ficam em `/var/lib/smarthouse` (`SMARTHOUSE_DATA_DIR` absoluto na unit).
+  - Conferir na primeira instalação: o serviço num `systemd` real e a descoberta das lâmpadas com as restrições da unit.
+  - Banco corrompido ou `data/` sem permissão saem com código 1 e uma linha no stderr, como o erro de chave mestra.
+- [x] README do projeto
   - Backup de `data/master.key` junto com `data/smarthouse.db`: sem a chave, as `local_key` ficam irrecuperáveis. Recuperação: apagar o banco e reimportar pela Tuya Cloud.
 
 ## Fora da v1
 - **v2:** autenticação OIDC com o Pocket ID
 - **Fase 2:** Docker
 - **Futuro:** widgets de iOS e macOS para ligar e apagar um cômodo com um toque (pequeno, médio e tela de bloqueio). Exige um app nativo em Swift (WidgetKit e App Intents, iOS 17 e macOS 14 ou mais novos) e acesso do app à API na rede local. O backend já cobre isso com `POST /rooms/{id}/command`. Design de referência na página "Widgets" do Paper.
-- **Depois: lâmpadas Tuya da categoria `dsd`** (lâmpada de filamento "vintage", só liga/desliga e brilho). Hoje a importação descarta com `not_a_light`, porque `dsd` não está em `LIGHT_CATEGORIES` (`onboarding/service.py`).
+- **Depois: lâmpadas Tuya da categoria `dsd`** (#89; lâmpada de filamento "vintage", só liga/desliga e brilho). Hoje a importação descarta com `not_a_light`, porque `dsd` não está em `LIGHT_CATEGORIES` (`onboarding/service.py`).
   - Comandos que ela oferece (visto em 2026-12-20): `switch_led`, `work_mode`, `bright_value` (provavelmente 10–1000), `scene_data`, `countdown` e `control_data`. Não tem temperatura nem cor. Na LAN usa o protocolo 3.3.
   - Não basta aceitar a categoria: o front precisa de controles novos para lâmpada só com brilho, sem slider de temperatura e sem modo cor. Hoje o front só sabe esconder a cor (`supports_color`). Precisa de um design no Paper antes.
   - Conferir na lâmpada real os números dos DPs (provavelmente 20, 21 e 22, tipo B) e a escala do brilho.

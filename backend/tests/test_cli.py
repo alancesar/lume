@@ -264,6 +264,41 @@ def test_real_mode_exits_1_when_the_master_key_is_too_open(
     assert_clean_exit(wiring, capsys, forbidden=[original], path=key_path)
 
 
+def assert_one_line_error(
+    wiring: Wiring, capsys: pytest.CaptureFixture[str], *, path: Path
+) -> None:
+    assert main([]) == 1
+    captured = capsys.readouterr()
+    assert wiring.runs == [] and wiring.drivers == []
+    assert captured.err.startswith("smarthouse: cannot open the device store: ")
+    assert captured.err.count("\n") == 1
+    assert str(path) in captured.err
+
+
+def test_real_mode_exits_1_when_the_database_is_corrupted(
+    wiring: Wiring, isolated_settings: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = isolated_settings / "smarthouse.db"
+    db_path.write_bytes(b"this is not a sqlite database" * 100)
+    assert_one_line_error(wiring, capsys, path=db_path)
+
+
+def test_real_mode_exits_1_when_the_data_dir_cannot_be_used(
+    wiring: Wiring,
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_settings: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A real chmod would not stop root, so the refusal is simulated.
+    db_path = isolated_settings / "smarthouse.db"
+
+    def refused(self: DeviceRepository) -> None:
+        raise PermissionError(13, "Permission denied", str(db_path))
+
+    monkeypatch.setattr(SpyRepository, "verify", refused)
+    assert_one_line_error(wiring, capsys, path=db_path)
+
+
 def test_real_mode_does_not_swallow_unrelated_startup_errors(
     wiring: Wiring, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -4,7 +4,12 @@ Controle de lâmpadas Tuya pela rede local, sem nuvem no dia a dia. A interface 
 
 Um processo só serve a API (`/api`) e a interface (`/`). As lâmpadas são comandadas pela LAN com [`tinytuya`](https://github.com/jasonacox/tinytuya). A nuvem da Tuya só aparece uma vez, no onboarding, para buscar as `local_key`.
 
-> Em desenvolvimento. Backend e frontend funcionam. O onboarding pela interface e o teste com lâmpadas reais ainda estão por vir; veja o [ROADMAP](ROADMAP.md).
+> A v1 está completa e testada com lâmpadas reais. O que vem depois está no [ROADMAP](ROADMAP.md).
+
+**Limites da v1**
+
+- Não tem login: quem alcança a porta controla as lâmpadas. Use só na rede local e não exponha a porta à internet.
+- Lâmpadas que só têm brilho, sem ajuste de temperatura (categoria `dsd`), ainda não são importadas ([#89](https://github.com/alancesar/smarthouse/issues/89)).
 
 ## Requisitos
 
@@ -29,12 +34,22 @@ Para desenvolver o frontend com recarga automática, veja [`frontend/README.md`]
 ## Modo real
 
 ```sh
+cd frontend && npm ci && cd ..
+make build-frontend
 cd backend && uv run python -m smarthouse
 ```
 
+Abra http://127.0.0.1:8000. Na primeira vez, a tela de boas-vindas oferece dois caminhos:
+
+- **Importar da Tuya Cloud:** pede o Access ID, o Access Secret e a região de um projeto na [Tuya IoT Platform](https://iot.tuya.com). As credenciais são usadas uma vez e não ficam salvas.
+- **Cadastrar manualmente:** para quem já tem o ID e a `local_key` de cada lâmpada.
+
+Depois disso:
+
 - As lâmpadas começam offline e aparecem depois da primeira varredura da rede.
-- Até o onboarding, a API responde 404 para o estado e o config. Por enquanto o onboarding é feito pela API: `POST /api/onboarding/import` com `access_id`, `secret` e `region` de um projeto na Tuya IoT Platform. A tela de onboarding vem no milestone 6.
 - Os cômodos e as lâmpadas de cada um ficam em `data/config.yaml`, editável na tela de configuração.
+
+Para deixar rodando num servidor Linux com `systemd`, veja [`docs/install.md`](docs/install.md).
 
 ### Configuração
 
@@ -66,6 +81,7 @@ make fmt     # formata os dois
 | `frontend/` | React, Vite, TypeScript, Tailwind e shadcn; testes com Vitest |
 | `docs/prds/` | PRD 01: escopo, API e formato do YAML |
 | `docs/decisions.md` | Decisões de arquitetura |
+| `docs/install.md`, `deploy/` | Instalação em servidor e unit do `systemd` |
 | `ROADMAP.md` | Etapas e progresso |
 
 Regras de trabalho para agentes de IA ficam em [`AGENTS.md`](AGENTS.md).
