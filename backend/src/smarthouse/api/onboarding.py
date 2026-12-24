@@ -30,12 +30,15 @@ Errors:
   answered something unexpected.
 - 502 also when the cloud does not answer within the runner's timeout (20 s by
   default; see ``CloudImportRunner``: the call runs in its own thread).
-- 503 ``{"detail": "device store unavailable"}`` without a repository,
-  ``{"detail": "cloud import unavailable"}`` without a cloud client, or
-  ``{"detail": "cloud import in progress"}`` while an earlier cloud call (even
+- 503 ``{"detail": "device store unavailable"}`` without a repository, or when the
+  master key on disk is missing, too open, malformed or does not decrypt the stored
+  keys (checked before the cloud call and again before storing; the log has the
+  error type and the path).
+- 503 ``{"detail": "cloud import unavailable"}`` without a cloud client.
+- 503 ``{"detail": "cloud import in progress"}`` while an earlier cloud call (even
   one that already timed out) is still running.
-- 500: master key or database errors are not caught; their messages carry
-  paths only.
+- 500: SQLite and file system errors are not caught; their messages carry paths only.
+  ``GET /onboarding/status`` never needs the master key.
 """
 
 import asyncio
@@ -48,6 +51,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from smarthouse.api.config import InitialConfig, ensure_initial_config
 from smarthouse.api.deps import (
     ConfigReport,
+    device_store_errors_as_503,
+    fresh_device_repository,
     get_config_store,
     get_device_repository,
     report,
@@ -133,7 +138,10 @@ async def onboarding_status(
     responses={
         422: {"model": ConfigReport, "description": "Invalid body or rejected credentials"},
         502: {"description": "Tuya Cloud unreachable or unexpected answer"},
-        503: {"description": "No device store or cloud client, or an import is running"},
+        503: {
+            "description": "No device store or cloud client, unusable master key, "
+            "or an import is running"
+        },
     },
 )
 async def import_from_cloud(
@@ -142,6 +150,9 @@ async def import_from_cloud(
     repo: Annotated[DeviceRepository, Depends(get_device_repository)],
     runner: Annotated[CloudImportRunner, Depends(get_cloud_runner)],
 ) -> Response:
+    # Before the cloud call, so an unusable key is told at once.
+    with device_store_errors_as_503():
+        await asyncio.to_thread(fresh_device_repository, repo)
     credentials = CloudCredentials(access_id=body.access_id, secret=body.secret, region=body.region)
     try:
         devices = await runner.fetch(credentials)
@@ -152,7 +163,9 @@ async def import_from_cloud(
         raise HTTPException(status_code=502, detail="tuya cloud request failed") from None
     except CloudBusyError:
         raise HTTPException(status_code=503, detail="cloud import in progress") from None
-    result = await asyncio.to_thread(import_devices, repo, devices)
+    with device_store_errors_as_503():
+        fresh = await asyncio.to_thread(fresh_device_repository, repo)
+        result = await asyncio.to_thread(import_devices, fresh, devices)
     if result.imported:
         await reload_state(request)
     initial_config = await ensure_initial_config(request)

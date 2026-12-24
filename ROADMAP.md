@@ -32,7 +32,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - API sob `/api`:
   - Config e controle: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `GET /events`.
   - Onboarding: `GET /onboarding/status`, `POST /onboarding/import` (resposta com `imported`, `skipped` e `initial_config`) e `POST /devices` (201).
-  - Códigos: todo 422 usa o formato `ConfigReport` (ADR-11). 404 sem config, 409 offline ou id duplicado, 502 falha do driver ou da nuvem, 503 sem store, repositório ou cliente da nuvem.
+  - Códigos: todo 422 usa o formato `ConfigReport` (ADR-11). 404 sem config, 409 offline ou id duplicado, 502 falha do driver ou da nuvem, 503 sem store, repositório ou cliente da nuvem, ou com a chave mestra do disco inutilizável (conferida antes de cadastrar ou importar).
 - `create_app(driver, config_store, known_devices)`, com opções só por palavra-chave: SSE, timeout, reconexão, `device_repository`, `cloud_client` e `lifecycle`.
 - CLI:
   - `python -m smarthouse` monta o repositório, o `TinyTuyaDriver` e o cliente da nuvem. Chama `verify()` antes do uvicorn; erro de chave mestra sai com código 1 e uma linha no stderr.
@@ -46,7 +46,6 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
   - #48: recarregar só as lâmpadas novas depois de um cadastro.
   - #49: erros passageiros da Tuya respondem 502.
   - #51: gravar o IP e a versão descobertos ("sem desfazer"); importar ou cadastrar uma lâmpada deve disparar uma varredura.
-  - #56: erro de chave mestra nas rotas de dispositivos responde 500; mapear para 503.
   - #57: uma chamada à nuvem que nunca volta deixa a importação em 503 até reiniciar.
   - #58: `DELETE /api/devices/{id}` para remover um cadastro errado ("sem desfazer").
   - #59: corrigir no PRD §6 a escala Tuya (tipo A/C 25–255, tipo B 10–1000).

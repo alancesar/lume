@@ -1,6 +1,8 @@
 """Pieces shared by the API routers: the config error report and dependencies."""
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,8 +19,15 @@ from smarthouse.config import (
     parse_config,
     validate_config,
 )
-from smarthouse.devices import DeviceRepository
+from smarthouse.devices import (
+    DeviceRepository,
+    DeviceStoreError,
+    DuplicateDeviceError,
+    InvalidDeviceError,
+)
 from smarthouse.state import StateStore
+
+logger = logging.getLogger(__name__)
 
 
 class IssueModel(BaseModel):
@@ -64,6 +73,35 @@ def get_device_repository(request: Request) -> DeviceRepository:
     if repo is None:
         raise HTTPException(status_code=503, detail="device store unavailable")
     return repo
+
+
+def fresh_device_repository(repo: DeviceRepository) -> DeviceRepository:
+    """`repo` reopened with the master key now on disk; use it to add devices.
+
+    `repo` caches the key it read, so with the files changed under a running app it
+    would encrypt new devices with a key that is no longer on disk, unreadable after
+    a restart. Raises `DeviceStoreError` when the key on disk is unusable. Blocking
+    (SQLite). When the key did change, `repo` (and the driver over it) still needs a
+    restart to read the new devices.
+    """
+    fresh = DeviceRepository(repo.db_path, repo.key_path)
+    fresh.verify()
+    return fresh
+
+
+@contextmanager
+def device_store_errors_as_503() -> Iterator[None]:
+    """Answer 503 when the device store is unusable, logging the error type and path.
+
+    Duplicate and invalid devices are about the request, so they pass through.
+    """
+    try:
+        yield
+    except (DuplicateDeviceError, InvalidDeviceError):
+        raise
+    except DeviceStoreError as exc:
+        logger.error("device store unusable: %s: %s", type(exc).__name__, exc)
+        raise HTTPException(status_code=503, detail="device store unavailable") from None
 
 
 def _invalid(issue: ConfigIssue) -> JSONResponse:
