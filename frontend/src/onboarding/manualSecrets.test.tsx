@@ -109,7 +109,14 @@ function sentOnceInTheBody() {
   })
 }
 
-const STORED = { id: 'bf01', name: 'Teto', ip: null, version: null, created_at: 'x' }
+const STORED = {
+  id: 'bf01',
+  name: 'Teto',
+  ip: null,
+  version: null,
+  created_at: 'x',
+  initial_config: 'created',
+}
 // Never part of the API; a sentinel to prove nothing like it is rendered.
 const SENTINEL = { ...STORED, local_key: 'LOCAL-KEY-SENTINEL' }
 const REPORT = { valid: false, issues: [{ path: ['name'], message: 'x' }], unassigned: [] }
@@ -159,6 +166,19 @@ describe('the manual local key stays in memory', () => {
     expect(document.body.innerHTML).not.toContain(KEY)
     expect(document.body.innerHTML).not.toContain('LOCAL-KEY-SENTINEL')
     expectNoKey()
+  })
+
+  it.each(['failed', 'exists'])('on the result screen (%s)', async (initial_config) => {
+    fetchMock.mockImplementation(async () => json({ ...SENTINEL, initial_config }, 201))
+    await openAndType()
+    await userEvent.click(submit())
+    await screen.findByRole('heading', { name: 'Lâmpada salva' })
+    expect(document.body.innerHTML).not.toContain(KEY)
+    expect(document.body.innerHTML).not.toContain('LOCAL-KEY-SENTINEL')
+    expectNoKey()
+    sentOnceInTheBody()
+    popTo(null)
+    await reopenEmpty()
   })
 
   it.each(['Voltar', 'Cancelar'])('leaving with "%s" drops it', async (button) => {

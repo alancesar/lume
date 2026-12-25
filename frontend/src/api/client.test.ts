@@ -3,6 +3,7 @@ import {
   IMPORT_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
   createDevice,
+  createInitialConfig,
   getConfig,
   importFromCloud,
   getOnboardingStatus,
@@ -205,6 +206,15 @@ describe('onboarding', () => {
     expect(init?.body).toBe(
       '{"id":"bf01","name":"Teto","local_key":"k3y","ip":null,"version":"3.4"}',
     )
+  })
+
+  it('createInitialConfig POSTs without a body to /api/onboarding/config', async () => {
+    fetchMock.mockResolvedValue(json(200, { initial_config: 'created' }))
+    await expect(createInitialConfig()).resolves.toEqual({ initial_config: 'created' })
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/onboarding/config')
+    expect(init?.method).toBe('POST')
+    expect(init?.body).toBeUndefined()
   })
 
   it('createDevice maps 409 (id already stored) to ConflictError', async () => {
