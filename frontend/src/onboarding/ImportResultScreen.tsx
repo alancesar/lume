@@ -1,10 +1,10 @@
 // The import result (Paper: Lâmpadas encontradas cG7/a2KW and its variants
-// b3BW, b3EB, a2Q4, a2NQ, b3AM): the summary, the imported list, "Já
-// cadastradas", the discards with their reasons and the screen's actions.
+// b3BW, b3EB, a2Q4, a2NQ, b3AM and Chave atualizada): the summary, the imported
+// list, the lamps with a new key, "Já cadastradas", the discards with their reasons and the screen's actions.
 // Devices never carry their key, and none is rendered.
 
 import { clsx } from 'clsx'
-import { Check, CircleCheck, CircleMinus } from 'lucide-react'
+import { CircleCheck, CircleMinus } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import type { CloudImportResult } from '@/api/types'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/lib/buttons'
@@ -16,9 +16,11 @@ import {
   reasonLabel,
   resultSummary,
   splitSkipped,
-  withUpdatedAsExisting,
+  updatedCaption,
+  updatedTitle,
   type ResultScreen,
 } from './importResult'
+import { DeviceRow, SavedMark } from './DeviceRow'
 import { InlineAlert, type InlineAlertProps } from './InlineAlert'
 import { OnboardingLayout } from './OnboardingLayout'
 import { ScreenHeader } from './ScreenHeader'
@@ -31,31 +33,6 @@ export interface ImportResultScreenProps {
   onRetry: () => void
   /** "Cadastrar manualmente": the manual step. */
   onManual: () => void
-}
-
-// Plain strings or clsx, never cn, where a text size meets a text color.
-const NAME = 'text-body leading-[18px] font-medium text-foreground'
-const MONO_ID = 'font-mono text-[12px] leading-4 text-muted'
-const ROW = 'flex items-center gap-3 border-t border-border'
-
-interface RowProps {
-  name: string
-  detail: string
-  mono: boolean
-  tall: boolean
-  mark: ReactNode
-}
-
-function Row({ name, detail, mono, tall, mark }: RowProps) {
-  return (
-    <li className={clsx(ROW, tall ? 'h-16 shrink-0' : 'min-h-[60px] py-2.5')}>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p className={NAME}>{name}</p>
-        <p className={mono ? MONO_ID : 'text-caption leading-[18px] text-muted'}>{detail}</p>
-      </div>
-      <span className="flex size-6 shrink-0 items-center justify-center">{mark}</span>
-    </li>
-  )
 }
 
 function Group({
@@ -118,7 +95,7 @@ const ACTION_ALERT: Partial<Record<ResultScreen, InlineAlertProps>> = {
 }
 
 export function ImportResultScreen(props: ImportResultScreenProps) {
-  const result = withUpdatedAsExisting(props.result)
+  const { result } = props
   const { screen, headline, body } = resultSummary(result)
   const { existing, discarded } = splitSkipped(result.skipped)
   const actionAlert = ACTION_ALERT[screen]
@@ -150,26 +127,40 @@ export function ImportResultScreen(props: ImportResultScreenProps) {
       {result.imported.length > 0 && (
         <ul aria-label="Lâmpadas importadas" className="flex flex-col px-6 pt-3 lg:px-0">
           {result.imported.map((device) => (
-            <Row
+            <DeviceRow
               key={device.id}
               name={deviceName(device.name)}
               detail={device.id}
               mono
               tall
-              mark={
-                <span className="flex size-6 items-center justify-center rounded-[12px] bg-accent">
-                  <Check size={14} strokeWidth={3} className="text-on-accent" aria-hidden />
-                </span>
-              }
+              mark={<SavedMark />}
             />
           ))}
         </ul>
       )}
 
+      {result.updated.length > 0 && (
+        <Group
+          title={updatedTitle(result.updated.length)}
+          caption={updatedCaption(result.updated.length)}
+        >
+          {result.updated.map((device) => (
+            <DeviceRow
+              key={device.id}
+              name={deviceName(device.name)}
+              detail={device.id}
+              mono
+              tall
+              mark={<SavedMark />}
+            />
+          ))}
+        </Group>
+      )}
+
       {existing.length > 0 && (
         <Group title={existsTitle(existing.length)} caption="Continua como estava, sem mudanças.">
           {existing.map((device) => (
-            <Row
+            <DeviceRow
               key={device.id}
               name={deviceName(device.name)}
               detail={device.id}
@@ -186,12 +177,12 @@ export function ImportResultScreen(props: ImportResultScreenProps) {
           // No lamp on the screen: the discards are just devices.
           title={discardTitle(
             discarded.length,
-            result.imported.length === 0 && existing.length === 0,
+            result.imported.length + result.updated.length + existing.length === 0,
           )}
           caption={discardCaption(discarded.length)}
         >
           {discarded.map((device, i) => (
-            <Row
+            <DeviceRow
               // `invalid` devices have no id, so the index keeps keys unique.
               key={`${i}-${device.id}`}
               name={deviceName(device.name)}

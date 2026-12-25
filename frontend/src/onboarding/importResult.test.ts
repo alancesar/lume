@@ -12,6 +12,8 @@ import {
   reasonLabel,
   resultSummary,
   splitSkipped,
+  updatedCaption,
+  updatedTitle,
 } from './importResult'
 
 const device = (id: string): StoredDevice => ({
@@ -27,10 +29,11 @@ function result(
   initial_config: CloudImportResult['initial_config'],
   imported: number,
   skipped: SkippedDevice[] = [],
+  updated = 0,
 ): CloudImportResult {
   return {
     imported: Array.from({ length: imported }, (_, i) => device(`d${i}`)),
-    updated: [],
+    updated: Array.from({ length: updated }, (_, i) => device(`u${i}`)),
     skipped,
     initial_config,
   }
@@ -151,7 +154,69 @@ describe('resultSummary', () => {
   )
 })
 
+describe('resultSummary with updated keys', () => {
+  const [a, b] = [skip('a', 'exists'), skip('b', 'not_a_light')]
+  const CASA = 'O cômodo “Casa” foi criado com'
+  it.each([
+    [
+      '1 of 3',
+      result('exists', 0, [a, a], 1),
+      'Todas já estavam cadastradas. A chave de uma delas foi atualizada.',
+    ],
+    [
+      '2 of 3',
+      result('exists', 0, [a], 2),
+      'Todas já estavam cadastradas. As chaves de 2 delas foram atualizadas.',
+    ],
+    [
+      '2 of 2',
+      result('exists', 0, [], 2),
+      'Todas já estavam cadastradas. As chaves delas foram atualizadas.',
+    ],
+    [
+      'the only one',
+      result('exists', 0, [b], 1),
+      'A lâmpada desta conta já estava cadastrada. A chave dela foi atualizada.',
+    ],
+    [
+      '1 of 2, created',
+      result('created', 0, [a], 1),
+      `Todas já estavam cadastradas. A chave de uma delas foi atualizada. ${CASA} elas.`,
+    ],
+    [
+      'the only one, created',
+      result('created', 0, [], 1),
+      `A lâmpada desta conta já estava cadastrada. A chave dela foi atualizada. ${CASA} ela.`,
+    ],
+  ] as [string, CloudImportResult, string][])('nothing imported, %s', (_, input, body) => {
+    expect(resultSummary(input)).toStrictEqual({
+      screen: 'reimport',
+      headline: 'Nenhuma lâmpada nova',
+      body,
+    })
+  })
+
+  it('with imported ones: "Elas", since the updated ones are not new in “Casa”', () => {
+    expect(resultSummary(result('created', 1, [], 1)).body).toBe(CREATED_SOME)
+  })
+
+  it('failed: the same screen and body', () => {
+    expect(resultSummary(result('failed', 0, [], 1))).toStrictEqual({
+      screen: 'failed',
+      headline: 'Nenhuma lâmpada nova',
+      body: FAILED,
+    })
+  })
+})
+
 describe('copy', () => {
+  it.each([
+    [1, '1 teve a chave atualizada', 'A chave nova da Tuya já está salva.'],
+    [2, '2 tiveram a chave atualizada', 'As chaves novas da Tuya já estão salvas.'],
+  ])('updatedTitle and updatedCaption(%i)', (n, title, caption) => {
+    expect([updatedTitle(n), updatedCaption(n)]).toEqual([title, caption])
+  })
+
   it.each([
     [1, '1 lâmpada importada'],
     [2, '2 lâmpadas importadas'],

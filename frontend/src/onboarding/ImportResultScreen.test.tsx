@@ -441,21 +441,62 @@ describe('SECONDARY_BUTTON', () => {
   })
 })
 
+// Paper: Onboarding / 3 Chave atualizada.
 describe('lamps with a new key (updated)', () => {
-  it.each([
-    ['exists' as const, 'Todas as lâmpadas desta conta já estavam cadastradas.'],
-    ['created' as const, 'Todas as lâmpadas desta conta já estavam cadastradas.'],
-  ])('%s: listed among the ones already stored', (initial_config, body) => {
-    show({
-      imported: [],
-      updated: [device('bf01', 'Luminária do teto')],
-      skipped: [],
-      initial_config,
-    })
-    expect(screen.getByRole('heading', { name: 'Nenhuma lâmpada nova' })).toBeTruthy()
-    expect(screen.getByText(body, { exact: false })).toBeTruthy()
-    const group = screen.getByRole('region', { name: '1 já estava cadastrada' })
-    expect(group.textContent).toContain('Luminária do teto')
-    expect(document.body.textContent).not.toContain('LOCAL-KEY-SENTINEL')
+  const UPDATED = [device('bf01', 'Luminária do teto')]
+  const REST = [skip('bf02', 'Abajur', 'exists'), skip('bf03', 'Fita de LED', 'exists')]
+  const follows = (a: Element, b: Element) =>
+    expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  it('only updated: their own group, above the ones already stored', () => {
+    show({ imported: [], updated: UPDATED, skipped: REST, initial_config: 'exists' })
+    expect(headline().textContent).toBe('Nenhuma lâmpada nova')
+    expect(headline().nextElementSibling?.textContent).toBe(
+      'Todas já estavam cadastradas. A chave de uma delas foi atualizada.',
+    )
+    const updated = group('1 teve a chave atualizada')
+    expect(within(updated).getByText('A chave nova da Tuya já está salva.')).toBeTruthy()
+    const row = within(updated).getByRole('listitem')
+    expect([...row.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'Luminária do teto',
+      'bf01',
+    ])
+    hasClass(row, 'h-16')
+    const mark = row.querySelector('svg')!
+    expect(mark.getAttribute('class')).toMatch(/lucide-check(\s|$)/)
+    hasClass(mark.parentElement!, 'size-6', 'rounded-[12px]', 'bg-accent')
+    const existing = group('2 já estavam cadastradas')
+    expect(within(existing).queryByText('Luminária do teto')).toBeNull()
+    follows(updated, existing)
+    expect(screen.queryByText(/Nada mudou/)).toBeNull()
+    expect(buttons()).toEqual(['Ir para a casa'])
+    expect(document.body.innerHTML).not.toContain('LOCAL-KEY-SENTINEL')
+  })
+
+  it('no other stored lamp: no "Já cadastradas" group, the discards keep their wording', () => {
+    const skipped = [skip('t1', 'Tomada', 'not_a_light')]
+    show({ imported: [], updated: UPDATED, skipped, initial_config: 'exists' })
+    expect(screen.queryByText(/já estava cadastrada$/)).toBeNull()
+    expect(group('1 ficou de fora')).toBeTruthy()
+  })
+
+  it.each(['created', 'exists'] as const)(
+    'with imported ones (%s): the imported list, then the updated group',
+    (initial_config) => {
+      show({ imported: [device('bf09')], updated: UPDATED, skipped: [], initial_config })
+      expect(headline().textContent).toBe('1 lâmpada importada')
+      const list = screen.getByRole('list', { name: 'Lâmpadas importadas' })
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+      follows(list, group('1 teve a chave atualizada'))
+    },
+  )
+
+  it('failed: the group stays, with the alert and "Tentar de novo"', () => {
+    show({ imported: [], updated: UPDATED, skipped: [], initial_config: 'failed' })
+    expect(group('1 teve a chave atualizada')).toBeTruthy()
+    expect(
+      within(screen.getByRole('alert')).getByText('Não foi possível criar a configuração'),
+    ).toBeTruthy()
+    expect(buttons()).toEqual(['Tentar de novo'])
   })
 })
