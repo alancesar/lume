@@ -35,7 +35,8 @@ class StateStore:
 
     The app fills it in its lifespan (`create_app`), so tests must use
     `with TestClient(app)`. Ids added or removed in `known_devices` after
-    `load()` are not seen until `load()` or `load_new()` is called.
+    `load()` are not seen until `load()` or `load_new()` is called, except that
+    `forget()` drops a removed one at once.
     """
 
     def __init__(self, driver: Driver, known_devices: Callable[[], Sequence[str]]) -> None:
@@ -71,8 +72,7 @@ class StateStore:
             logger.exception("known_devices provider failed; keeping current ids")
             ids = list(self._states)
         for stale in set(self._states) - set(ids):
-            del self._states[stale]
-            self._versions.pop(stale, None)
+            self.forget(stale)
         return ids
 
     async def _read(self, ids: Sequence[str]) -> None:
@@ -114,6 +114,15 @@ class StateStore:
         self._bump(device_id)
         self._set(device_id, replace(current, online=False))
 
+    def forget(self, device_id: str) -> None:
+        """Drop a removed lamp; listeners get it as offline. Unknown ids are ignored.
+
+        Bumps the version, so a read in flight does not bring the lamp back.
+        """
+        self._bump(device_id)
+        if self._states.pop(device_id, None) is not None:
+            self._notify(device_id, OFFLINE_DEFAULT)
+
     def subscribe(self, listener: StateListener) -> None:
         """Call `listener(device_id, state)` after every actual change.
 
@@ -135,6 +144,9 @@ class StateStore:
         if self._states.get(device_id) == state:
             return
         self._states[device_id] = state
+        self._notify(device_id, state)
+
+    def _notify(self, device_id: str, state: LampState) -> None:
         for listener in list(self._listeners):
             try:
                 listener(device_id, state)

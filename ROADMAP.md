@@ -44,7 +44,6 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - Follow-ups sem milestone:
   - #47: atualizar a chave ao reimportar ("sem desfazer").
   - #51: gravar o IP e a versão descobertos ("sem desfazer"); importar ou cadastrar uma lâmpada deve disparar uma varredura.
-  - #58: `DELETE /api/devices/{id}` para remover um cadastro errado ("sem desfazer").
   - #59: corrigir no PRD §6 a escala Tuya (tipo A/C 25–255, tipo B 10–1000).
 - O `ConfigStore` e o `StateStore` assumem um processo só: um worker do uvicorn e uma instância por app.
 - Sem replay no SSE: o cliente rebusca `GET /api/state` ao (re)conectar.

@@ -2,6 +2,7 @@ import logging
 import os
 import sqlite3
 import stat
+import threading
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -153,7 +154,7 @@ def test_from_settings_uses_data_dir(data_dir: Path) -> None:
 def test_schema_and_user_version(repo: DeviceRepository, data_dir: Path) -> None:
     repo.list()
     with sqlite3.connect(data_dir / "smarthouse.db") as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
         columns = {
             row[1]: (row[2], bool(row[3]), bool(row[5]))
             for row in conn.execute("PRAGMA table_info(devices)")
@@ -166,15 +167,139 @@ def test_schema_and_user_version(repo: DeviceRepository, data_dir: Path) -> None
         "local_key_enc": ("BLOB", True, False),
         "created_at": ("TEXT", True, False),
         "updated_at": ("TEXT", True, False),
+        "deleted_at": ("TEXT", False, False),
     }
 
 
 def test_newer_schema_version_is_rejected(repo: DeviceRepository, data_dir: Path) -> None:
     repo.list()
     with sqlite3.connect(data_dir / "smarthouse.db") as conn:
-        conn.execute("PRAGMA user_version = 2")
-    with pytest.raises(DeviceStoreError, match="schema version 2"):
+        conn.execute("PRAGMA user_version = 3")
+    with pytest.raises(DeviceStoreError, match="schema version 3"):
         make_repo(data_dir).list()
+
+
+# --- migration from schema version 1 ------------------------------------------
+
+V1_SCHEMA = """
+CREATE TABLE devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    ip TEXT NULL,
+    version TEXT NULL,
+    local_key_enc BLOB NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)
+"""
+
+
+def make_v1(data_dir: Path, *, version: int = 1) -> None:
+    """A database as written by the first release, with one device."""
+    data_dir.mkdir()
+    key = Fernet.generate_key()
+    replace_master_key(data_dir, key)
+    stamp = T0.isoformat()
+    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+        conn.execute(V1_SCHEMA)
+        conn.execute(
+            "INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                "d1",
+                "Teto",
+                "192.168.0.10",
+                "3.3",
+                Fernet(key).encrypt(KEY_1.encode()),
+                stamp,
+                stamp,
+            ),
+        )
+        conn.execute(f"PRAGMA user_version = {version}")
+    (data_dir / "smarthouse.db").chmod(0o600)
+
+
+# Version 0 with a table: the first release was killed between the two statements.
+@pytest.mark.parametrize("version", [0, 1])
+def test_version_1_database_is_migrated_with_its_devices(data_dir: Path, version: int) -> None:
+    make_v1(data_dir, version=version)
+    before = raw_key_column(data_dir, "d1")
+    repo = make_repo(data_dir)
+    repo.verify()
+    assert repo.get("d1") == Device("d1", "Teto", "192.168.0.10", "3.3", T0, T0)
+    assert repo.local_key_for_driver("d1") == KEY_1
+    assert raw_key_column(data_dir, "d1") == before
+    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert mode(data_dir / "smarthouse.db") == 0o600
+    repo.remove("d1")
+    assert make_repo(data_dir).list() == []
+
+
+def test_concurrent_first_access_migrates_once(data_dir: Path) -> None:
+    make_v1(data_dir)
+    barrier = threading.Barrier(8)
+    results: list[object] = []
+
+    def open_it() -> None:
+        repo = make_repo(data_dir)
+        barrier.wait()
+        try:
+            results.append(repo.known_devices())
+        except Exception as exc:
+            results.append(exc)
+
+    threads = [threading.Thread(target=open_it) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert results == [["d1"]] * 8
+
+
+# --- logical removal ----------------------------------------------------------
+
+
+def test_removed_device_is_hidden_but_its_row_and_key_stay(
+    repo: DeviceRepository, data_dir: Path
+) -> None:
+    repo.add("d1", "Teto", KEY_1)
+    repo.add("d2", "Abajur", KEY_2)
+    encrypted = raw_key_column(data_dir, "d1")
+    repo.remove("d1")
+
+    assert repo.known_devices() == ["d2"]
+    for action in (repo.get, repo.local_key_for_driver, repo.remove):
+        with pytest.raises(DeviceNotFoundError, match="d1"):
+            action("d1")
+    assert raw_key_column(data_dir, "d1") == encrypted
+    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+        rows = conn.execute("SELECT id, updated_at, deleted_at FROM devices ORDER BY id").fetchall()
+    removed_at = (T0 + timedelta(seconds=2)).isoformat()
+    assert rows[0] == ("d1", removed_at, removed_at)
+    assert rows[1][2] is None
+
+
+def test_adding_a_removed_id_brings_it_back_with_the_new_data(repo: DeviceRepository) -> None:
+    repo.add("d1", "Teto", KEY_1, ip="192.168.0.10", version="3.3")
+    repo.remove("d1")
+    back = repo.add("d1", "Teto novo", KEY_2)
+    assert back == Device("d1", "Teto novo", None, None, T0, T0 + timedelta(seconds=2))
+    assert repo.list() == [back]
+    assert repo.local_key_for_driver("d1") == KEY_2
+    with pytest.raises(DuplicateDeviceError):
+        repo.add("d1", "Teto", KEY_1)
+
+
+def test_removed_devices_still_need_their_master_key(
+    repo: DeviceRepository, data_dir: Path
+) -> None:
+    """A new key would make the removed ones unreadable, so none is created silently."""
+    repo.add("d1", "Teto", KEY_1)
+    repo.remove("d1")
+    (data_dir / "master.key").unlink()
+    with pytest.raises(MasterKeyMissingError):
+        make_repo(data_dir).add("d2", "Abajur", KEY_2)
+    assert not (data_dir / "master.key").exists()
 
 
 # --- ciphertext on disk -----------------------------------------------------

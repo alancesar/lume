@@ -70,7 +70,7 @@ O arquivo contém o banco e a chave que o decifra: guarde-o como uma senha.
 
 ## Atualizar
 
-Faça um backup antes.
+Faça um backup antes. Uma versão nova pode migrar o banco ao iniciar, e a anterior não abre um banco migrado: para voltar atrás, restaure o backup.
 
 ```sh
 cd /opt/smarthouse && sudo git pull --ff-only

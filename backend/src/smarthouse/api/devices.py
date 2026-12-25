@@ -1,4 +1,4 @@
-"""Manual device registration (PRD 01, sections 3 and 6; ADR-04).
+"""Manual device registration and removal (PRD 01, sections 3 and 6; ADR-04, ADR-12).
 
 ``POST /devices`` stores a device and its ``local_key`` through the
 ``DeviceRepository`` (encrypted) and answers 201 with the device, never the key.
@@ -15,7 +15,15 @@ end of a cloud import (``ensure_initial_config``). The 201 body is the device pl
 
 ``skipped`` (an empty repository) is in the type but cannot happen here.
 
+``DELETE /devices/{id}`` removes any stored device, manual or imported, and answers
+204 without a body. The removal is logical: the row and its encrypted key stay in the
+database, and adding or importing the same id brings the device back with the data
+sent. The lamp leaves the state store at once. The YAML is not edited (ADR-06): a lamp
+still in it is shown offline, and validating or saving the YAML reports the unknown
+device until the owner takes it out. The master key is not needed.
+
 Errors:
+- 404 ``{"detail": "device not found"}`` (DELETE): never stored, or already removed.
 - 409 ``{"detail": "device already exists"}``: the id is stored already; nothing
   is updated (no upsert yet).
 - 422 is always a ``ConfigReport``: one issue per bad field, ``path`` being the
@@ -40,7 +48,12 @@ from smarthouse.api.deps import (
     fresh_device_repository,
     get_device_repository,
 )
-from smarthouse.devices import Device, DeviceRepository, DuplicateDeviceError
+from smarthouse.devices import (
+    Device,
+    DeviceNotFoundError,
+    DeviceRepository,
+    DuplicateDeviceError,
+)
 from smarthouse.state import StateStore
 
 ProtocolVersion = Literal["3.1", "3.2", "3.3", "3.4", "3.5"]
@@ -130,3 +143,27 @@ async def add_device(
     await load_new_devices(request)
     initial_config = await ensure_initial_config(request)
     return DeviceCreatedOut(**device_out(device).model_dump(), initial_config=initial_config)
+
+
+# `:path` so that a mistyped id with a slash can be removed too.
+@router.delete(
+    "/devices/{device_id:path}",
+    status_code=204,
+    responses={
+        404: {"description": "No such device, or already removed"},
+        503: {"description": "No usable device store"},
+    },
+)
+async def remove_device(
+    device_id: str,
+    request: Request,
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+) -> None:
+    with device_store_errors_as_503():
+        try:
+            await asyncio.to_thread(repo.remove, device_id)
+        except DeviceNotFoundError:
+            raise HTTPException(status_code=404, detail="device not found") from None
+    state_store: StateStore | None = getattr(request.app.state, "state_store", None)
+    if state_store is not None:
+        state_store.forget(device_id)
