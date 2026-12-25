@@ -41,6 +41,7 @@ def create_app(
     cloud_client: CloudClient | None = None,
     cloud_timeout: float = CLOUD_TIMEOUT_SECONDS,
     lifecycle: AbstractAsyncContextManager[object] | None = None,
+    request_scan: Callable[[], None] | None = None,
     frontend_dist: Path | None = None,
 ) -> FastAPI:
     """Build the API.
@@ -70,7 +71,9 @@ def create_app(
     `cloud_timeout` seconds at most and allows one live cloud call at a time (see
     `CloudImportRunner`). Callers usually pass
     `known_devices=device_repository.known_devices`; adds load the new ids into the
-    state store so they appear at once.
+    state store so they appear at once. `request_scan` is called on the event loop after
+    an add, or an import with new lamps or keys, to look for them on the LAN right away
+    (the CLI passes the `TinyTuyaDriver`'s).
 
     Lifecycle: `lifecycle` is an optional async context manager the lifespan
     enters on startup and exits on shutdown (the CLI passes the `TinyTuyaDriver`,
@@ -120,6 +123,7 @@ def create_app(
     app.state.known_devices = known_devices
     app.state.device_repository = device_repository
     app.state.cloud_client = cloud_client
+    app.state.request_scan = request_scan
     app.state.cloud_runner = (
         CloudImportRunner(cloud_client, timeout=cloud_timeout) if cloud_client is not None else None
     )

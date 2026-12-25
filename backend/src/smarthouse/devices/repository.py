@@ -22,9 +22,10 @@ Design choices:
   one transaction, so it is safe from any thread. Calls take well under a
   millisecond on local disk; async code may call them directly or through
   ``asyncio.to_thread``. ``known_devices`` fits the ``create_app`` provider.
-- Adding an existing id is ``DuplicateDeviceError``; only ``update_local_key`` changes
-  a stored device, and only its key (the old one is overwritten). Adding a removed
-  id brings it back with the new data and key, keeping ``created_at``.
+- Adding an existing id is ``DuplicateDeviceError``. A stored device changes only
+  through ``update_local_key`` (its key) and ``update_network`` (its IP and version);
+  both overwrite the old values. Adding a removed id brings it back with the new data
+  and key, keeping ``created_at``.
 """
 
 import builtins
@@ -205,6 +206,27 @@ class DeviceRepository:
                 "UPDATE devices SET local_key_enc = ?, updated_at = ?"
                 " WHERE id = ? AND deleted_at IS NULL",
                 (token, stamp, device_id),
+            )
+            if cursor.rowcount == 0:  # removed by someone else meanwhile
+                raise DeviceNotFoundError(device_id)
+        return True
+
+    def update_network(self, device_id: str, *, ip: str, version: str | None) -> bool:
+        """Store the address found on the LAN; False, writing nothing, when unchanged.
+
+        ``version=None`` (not known) keeps the stored one. Raises
+        ``DeviceNotFoundError`` for an unknown or removed id.
+        """
+        stamp = self._now().astimezone(UTC).isoformat()
+        with self._transaction() as conn:
+            device = self._get(conn, device_id)
+            version = version or device.version
+            if (device.ip, device.version) == (ip, version):
+                return False
+            cursor = conn.execute(
+                "UPDATE devices SET ip = ?, version = ?, updated_at = ?"
+                " WHERE id = ? AND deleted_at IS NULL",
+                (ip, version, stamp, device_id),
             )
             if cursor.rowcount == 0:  # removed by someone else meanwhile
                 raise DeviceNotFoundError(device_id)

@@ -1,11 +1,12 @@
 """Manual device registration and removal (PRD 01, sections 3 and 6; ADR-04, ADR-12).
 
-``POST /devices`` stores a device and its ``local_key`` through the
-``DeviceRepository`` (encrypted) and answers 201 with the device, never the key.
-The new id is loaded into the state store at once. If there is no config file
-yet, the initial YAML (room "Casa", every stored device) is written as at the
-end of a cloud import (``ensure_initial_config``). The 201 body is the device plus
-``initial_config``, which tells what happened, as in ``POST /onboarding/import``:
+``POST /devices`` stores a device and its ``local_key`` through the ``DeviceRepository``
+(encrypted) and answers 201 with the device, never the key. The new id is loaded into
+the state store at once, and a LAN scan is asked for, so a lamp stored without an IP
+comes online without waiting for the next periodic one. If there is no config file yet,
+the initial YAML (room "Casa", every stored device) is written as at the end of a cloud
+import (``ensure_initial_config``). The 201 body is the device plus ``initial_config``,
+which tells what happened, as in ``POST /onboarding/import``:
 
 - ``created``: the file was written, with the new lamp in "Casa".
 - ``exists``: a config file was already there and is untouched, so the new lamp is
@@ -35,6 +36,7 @@ Errors:
 """
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -102,6 +104,13 @@ def device_out(device: Device) -> DeviceOut:
     )
 
 
+def request_scan(request: Request) -> None:
+    """Ask the driver, if it has discovery, to look for the lamps on the LAN now."""
+    scan: Callable[[], None] | None = getattr(request.app.state, "request_scan", None)
+    if scan is not None:
+        scan()
+
+
 async def load_new_devices(request: Request) -> None:
     """Read the lamps just stored into the state store; the others are left alone."""
     state_store: StateStore | None = getattr(request.app.state, "state_store", None)
@@ -140,6 +149,7 @@ async def add_device(
             )
     except DuplicateDeviceError:
         raise HTTPException(status_code=409, detail="device already exists") from None
+    request_scan(request)
     await load_new_devices(request)
     initial_config = await ensure_initial_config(request)
     return DeviceCreatedOut(**device_out(device).model_dump(), initial_config=initial_config)
