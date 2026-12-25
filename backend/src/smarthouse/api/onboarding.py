@@ -26,8 +26,8 @@ Errors:
 - 422 is always a ``ConfigReport``. A bad body gives one issue per field
   (values never echoed); credentials or a region the cloud rejects give one
   issue with ``path`` ``[]`` and a fixed message.
-- 502 ``{"detail": "tuya cloud request failed"}``: the cloud is unreachable or
-  answered something unexpected.
+- 502 ``{"detail": "tuya cloud request failed"}``: the cloud is unreachable, answered
+  something unexpected, or reported a temporary error (busy, too many calls, quota).
 - 502 also when the cloud does not answer within the runner's timeout (20 s by
   default; see ``CloudImportRunner``: the call runs in its own thread).
 - 503 ``{"detail": "device store unavailable"}`` without a repository, or when the
