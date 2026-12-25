@@ -267,3 +267,33 @@ async def test_raising_known_devices_provider_keeps_current_ids() -> None:
     fail = True
     await store.load()
     assert list(store.snapshot()) == ["a"]
+
+
+async def test_load_new_reads_only_unseen_ids_and_drops_the_gone_ones() -> None:
+    driver = FakeDriver()
+    ids = ["a", "b"]
+    for device in ("a", "b", "c"):
+        driver.register(device)
+    store = StateStore(driver, lambda: ids)
+    await store.load()
+    ids[:] = ["b", "c"]
+    driver.set_online("b", False)  # would turn offline if it were read again
+    await store.load_new()
+    assert {i: s.online for i, s in store.snapshot().items()} == {"b": True, "c": True}
+
+
+async def test_load_new_keeps_the_ids_when_the_provider_fails() -> None:
+    driver = FakeDriver()
+    driver.register("a")
+    broken = False
+
+    def provider() -> list[str]:
+        if broken:
+            raise RuntimeError("no database")
+        return ["a"]
+
+    store = StateStore(driver, provider)
+    await store.load()
+    broken = True
+    await store.load_new()
+    assert list(store.snapshot()) == ["a"]

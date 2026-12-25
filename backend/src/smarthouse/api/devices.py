@@ -76,11 +76,11 @@ def device_out(device: Device) -> DeviceOut:
     )
 
 
-async def reload_state(request: Request) -> None:
-    """Load new ids into the state store (they start offline until read)."""
+async def load_new_devices(request: Request) -> None:
+    """Read the lamps just stored into the state store; the others are left alone."""
     state_store: StateStore | None = getattr(request.app.state, "state_store", None)
     if state_store is not None:
-        await state_store.load()
+        await state_store.load_new()
 
 
 router = APIRouter()
@@ -114,6 +114,6 @@ async def add_device(
             )
     except DuplicateDeviceError:
         raise HTTPException(status_code=409, detail="device already exists") from None
-    await reload_state(request)
+    await load_new_devices(request)
     await ensure_initial_config(request)
     return device_out(device)

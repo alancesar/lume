@@ -58,7 +58,7 @@ from smarthouse.api.deps import (
     get_device_repository,
     report,
 )
-from smarthouse.api.devices import DeviceOut, device_out, not_blank, reload_state
+from smarthouse.api.devices import DeviceOut, device_out, load_new_devices, not_blank
 from smarthouse.config import ConfigIssue, ConfigStore
 from smarthouse.devices import DeviceRepository
 from smarthouse.onboarding import (
@@ -168,7 +168,7 @@ async def import_from_cloud(
         fresh = await asyncio.to_thread(fresh_device_repository, repo)
         result = await asyncio.to_thread(import_devices, fresh, devices)
     if result.imported:
-        await reload_state(request)
+        await load_new_devices(request)
     initial_config = await ensure_initial_config(request)
     out = ImportOut(
         imported=[device_out(d) for d in result.imported],
