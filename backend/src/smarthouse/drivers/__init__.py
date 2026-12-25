@@ -9,6 +9,7 @@ from smarthouse.drivers.models import (
     LampCommand,
     LampState,
     UnknownDeviceError,
+    UnsupportedCommandError,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "LampCommand",
     "LampState",
     "UnknownDeviceError",
+    "UnsupportedCommandError",
 ]

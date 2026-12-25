@@ -29,6 +29,10 @@ class InvalidCommandError(ValueError):
     """The command carries values outside the allowed steps/ranges (API: 422)."""
 
 
+class UnsupportedCommandError(InvalidCommandError):
+    """A valid command that this lamp has no feature for (API: 422)."""
+
+
 def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 

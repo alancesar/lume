@@ -6,6 +6,10 @@ the lamp on, power, brightness and color_temp (or color) go together so it comes
 up with the desired values. A lamp that is already on gets only the changed
 fields. Step validation stays in `LampCommand` (ADR-09); nothing is duplicated here.
 
+A color command to a lamp without color is refused here, before anything is stored
+or sent, so the answer is the same whether the lamp is on or off. An offline lamp is
+read first: until then the store does not know what it supports.
+
 Commands to the same device run one at a time (a per-device lock), so the
 read-modify-write on the store never interleaves. The background reconnect
 (`Reconnector`) takes the same lock through `reconnect`. Timeouts and retries
@@ -42,6 +46,7 @@ from smarthouse.drivers import (
     LampCommand,
     LampState,
     UnknownDeviceError,
+    UnsupportedCommandError,
 )
 from smarthouse.state.store import StateStore
 
@@ -60,7 +65,8 @@ class CommandService:
 
         Raises `UnknownDeviceError` or `DeviceOfflineError` when the lamp cannot
         be reached (the lamp is then marked offline in the store) and any other
-        `DriverError` when the driver fails. Desired values are never changed on
+        `DriverError` when the driver fails, or `UnsupportedCommandError` for a
+        color command to a lamp without color. Desired values are never changed on
         failure, but the store is not strictly untouched: the offline probe
         records the refreshed driver state (online) before the apply, and after
         a generic `DriverError` the store is resynced with the lamp (see module
@@ -120,6 +126,8 @@ class CommandService:
                 # Power is unknown while offline: refresh instead of guessing.
                 await self._refresh(device_id)
                 current = self._store.get(device_id)
+            if command.color is not None and not current.supports_color:
+                raise UnsupportedCommandError("this lamp does not support color")
             desired = _desired(current, command)
             if not desired.power and not current.power:
                 reported = desired  # off before and after: store only, send nothing
