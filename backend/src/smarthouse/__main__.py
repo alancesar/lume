@@ -4,10 +4,11 @@ Real mode (the default) reads `Settings` and wires the `DeviceRepository`
 (SQLite under `data_dir`), a `TinyTuyaDriver` over it (wrapped by `create_app`
 in a `ResilientDriver`) and the `TinyTuyaCloudClient` for the onboarding import;
 `known_devices` is the repository's. The driver is passed as the app's
-`lifecycle`, so LAN discovery starts with the lifespan and stops on shutdown.
-Lamps start offline until the first scan finds them; the reconnector brings them
-back. An empty database is fine: no master key is needed until the first device,
-and the API answers as documented (404 for state and config until onboarding).
+`lifecycle`, so LAN discovery starts with the lifespan and stops on shutdown. A
+lamp found by an earlier run is read at its saved address; the others start
+offline until a scan finds them and the reconnector brings them back. An empty
+database is fine: no master key is needed until the first device, and the API
+answers as documented (404 for state and config until onboarding).
 
 Before serving, `DeviceRepository.verify()` checks that the master key decrypts
 the stored keys. A `DeviceStoreError` (missing, too open or wrong master key, or
@@ -88,6 +89,7 @@ def build_real_app(settings: Settings) -> FastAPI:
         device_repository=repository,
         cloud_client=TinyTuyaCloudClient(),
         lifecycle=driver,
+        request_scan=driver.request_scan,
         frontend_dist=frontend_dist(settings),
     )
 

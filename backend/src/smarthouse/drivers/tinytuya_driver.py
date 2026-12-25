@@ -49,15 +49,21 @@ usually carries only the changed ones, and the budget fits.
 
 Discovery. `start()` runs a background loop (stop it with `aclose()`, or use the
 driver as an async context manager): a UDP scan for the known device ids, at
-most ``DISCOVERY_SCAN_SECONDS`` long, then a pause of ``DISCOVERY_INTERVAL``
-(60 s). A scan never overlaps the previous one, even after its coroutine was
-cancelled; `aclose()` cancels the loop without waiting for a scan thread.
-Addresses: the last discovered IP and version win; otherwise the IP and version
-stored in the repository; the version defaults to ``DEFAULT_VERSION``. A lamp
-with no IP at all is offline (`DeviceOfflineError`). A discovered version is
-kept in memory only: the repository does not store discovered ones (#51).
-tinytuya's scanner prints only with ``verbose=True``, so no stdout redirection
-is needed.
+most ``DISCOVERY_SCAN_SECONDS`` long, then a pause of ``DISCOVERY_INTERVAL`` (60
+s), which `request_scan()` cuts short (used when a lamp is added); asked for
+during a scan, it runs another one right after, since the running one does not
+look for a lamp stored after it started. A scan never overlaps the previous one,
+even after its coroutine was cancelled; `aclose()` cancels the loop without
+waiting for a scan thread. Addresses: the last discovered IP and version win;
+otherwise the IP and version stored in the repository; the version defaults to
+``DEFAULT_VERSION``. A lamp with no IP at all is offline (`DeviceOfflineError`).
+An address that differs from the stored one is saved in the repository, over
+what was there (a value typed by the owner too), so a restart does not wait for
+the first scan. The scan thread does it, away from the event loop and the
+commands; a failed save is logged and the scan still counts. A version outside
+``SUPPORTED_VERSIONS`` is never saved, and 3.1 never replaces a stored version:
+tinytuya also answers it when a broadcast has none. tinytuya's scanner prints only with
+``verbose=True``, so no stdout redirection is needed.
 
 Errors. Unreachable (tinytuya errors 901 connect, 902 timeout, 905 offline,
 socket errors, no IP) is `DeviceOfflineError`; an id missing from the repository
@@ -125,6 +131,8 @@ WORST_CASE_APPLY_SECONDS = (
     MAX_BLOCKING_WAITS_PER_APPLY * TINYTUYA_SOCKET_TIMEOUT + TINYTUYA_SLEEP_ALLOWANCE
 )
 DEFAULT_VERSION = "3.3"
+# What tinytuya's scanner answers when a broadcast carries no version.
+SCANNER_DEFAULT_VERSION = "3.1"
 SUPPORTED_VERSIONS = frozenset({"3.1", "3.2", "3.3", "3.4", "3.5"})
 OFFLINE_ERROR_CODES = frozenset({"901", "902", "905"})
 
@@ -137,6 +145,8 @@ class DeviceSource(Protocol):
     def list(self) -> builtins.list[Device]: ...
 
     def local_key_for_driver(self, device_id: str) -> str: ...
+
+    def update_network(self, device_id: str, *, ip: str, version: str | None) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -317,6 +327,7 @@ class TinyTuyaDriver:
         self._offline: set[str] = set()
         self._scan: concurrent.futures.Future[dict[str, Discovered]] | None = None
         self._task: asyncio.Task[None] | None = None
+        self._wake = asyncio.Event()
 
     def __repr__(self) -> str:
         return f"TinyTuyaDriver(discovered={len(self._discovered)}, running={self.running})"
@@ -330,6 +341,7 @@ class TinyTuyaDriver:
     async def start(self) -> None:
         """Start background discovery (idempotent)."""
         if not self.running:
+            self._wake = asyncio.Event()  # an event belongs to one event loop
             self._task = asyncio.create_task(self._discovery_loop(), name="tinytuya-discovery")
 
     async def aclose(self) -> None:
@@ -352,10 +364,28 @@ class TinyTuyaDriver:
     ) -> None:
         await self.aclose()
 
+    def request_scan(self) -> None:
+        """Scan now instead of after the pause. Ignored while discovery is stopped.
+
+        Call it on the event loop. Requests made before the next scan count as one.
+        """
+        self._wake.set()
+
     async def _discovery_loop(self) -> None:
         while True:
+            self._wake.clear()
             await self.refresh_discovery()
-            await self._sleep(self._interval)
+            await self._pause()
+
+    async def _pause(self) -> None:
+        """Wait for the interval or for `request_scan`, whichever comes first."""
+        pause = asyncio.ensure_future(self._sleep(self._interval))
+        wake = asyncio.ensure_future(self._wake.wait())
+        try:
+            await asyncio.wait({pause, wake}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            pause.cancel()
+            wake.cancel()
 
     async def refresh_discovery(self) -> bool:
         """One scan; False when one is still running or it failed."""
@@ -372,11 +402,27 @@ class TinyTuyaDriver:
         return True
 
     def _scan_blocking(self) -> dict[str, Discovered]:
-        ids = [device.id for device in self._devices.list()]
-        if not ids:
+        stored = {device.id: device for device in self._devices.list()}
+        if not stored:
             return {}
-        found = self._scanner(ids, self._scan_seconds)
-        return {k: v for k, v in found.items() if k in ids and isinstance(v, Discovered)}
+        result = self._scanner(list(stored), self._scan_seconds)
+        found = {k: v for k, v in result.items() if k in stored and isinstance(v, Discovered)}
+        for device_id, address in found.items():
+            self._save(stored[device_id], address)
+        return found
+
+    def _save(self, stored: Device, found: Discovered) -> None:
+        version = found.version if found.version in SUPPORTED_VERSIONS else None
+        if version == SCANNER_DEFAULT_VERSION and stored.version:
+            version = None  # maybe not what the lamp said: keep the stored one
+        if found.ip == stored.ip and version in (None, stored.version):
+            return
+        try:
+            self._devices.update_network(stored.id, ip=found.ip, version=version)
+        except DeviceNotFoundError:
+            pass  # removed during the scan
+        except Exception as exc:
+            logger.warning("could not save the address of %s (%s)", stored.id, type(exc).__name__)
 
     # --- Driver --------------------------------------------------------------
 

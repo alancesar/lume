@@ -46,7 +46,7 @@ Abra http://127.0.0.1:8000. Na primeira vez, a tela de boas-vindas oferece dois 
 
 Depois disso:
 
-- As lâmpadas começam offline e aparecem depois da primeira varredura da rede.
+- Uma lâmpada nova começa offline e aparece depois da varredura da rede que o cadastro dispara. O endereço fica salvo para as próximas vezes.
 - Os cômodos e as lâmpadas de cada um ficam em `data/config.yaml`, editável na tela de configuração.
 
 Para deixar rodando num servidor Linux com `systemd`, veja [`docs/install.md`](docs/install.md).

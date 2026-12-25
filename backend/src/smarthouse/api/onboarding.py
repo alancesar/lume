@@ -13,7 +13,7 @@ one (paired again in the Tuya app): the new key replaces the old, and nothing el
 device changes. The driver uses it from its next call; an offline lamp is tried again by
 the ``Reconnector`` within 30 s. The skip reasons are ``invalid`` (no id; ``id`` is ``""``),
 ``not_a_light``, ``sub_device``, ``no_local_key`` and ``exists`` (stored already, with the
-same key). Devices never carry their key.
+same key). Devices never carry their key. New lamps or keys also ask for a LAN scan.
 
 Then, if there is no config file yet, it writes the initial YAML: one room
 "Casa" with every stored device (manual ones too), ids slugged from the names
@@ -61,7 +61,13 @@ from smarthouse.api.deps import (
     get_device_repository,
     report,
 )
-from smarthouse.api.devices import DeviceOut, device_out, load_new_devices, not_blank
+from smarthouse.api.devices import (
+    DeviceOut,
+    device_out,
+    load_new_devices,
+    not_blank,
+    request_scan,
+)
 from smarthouse.config import ConfigIssue, ConfigStore
 from smarthouse.devices import DeviceRepository
 from smarthouse.onboarding import (
@@ -171,6 +177,8 @@ async def import_from_cloud(
     with device_store_errors_as_503():
         fresh = await asyncio.to_thread(fresh_device_repository, repo)
         result = await asyncio.to_thread(import_devices, fresh, devices)
+    if result.imported or result.updated:  # a re-paired lamp may have a new IP too
+        request_scan(request)
     if result.imported:
         await load_new_devices(request)
     initial_config = await ensure_initial_config(request)

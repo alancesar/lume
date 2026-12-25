@@ -495,6 +495,51 @@ def test_update_local_key_rejects_unknown_removed_and_blank(
     assert raw_key_column(data_dir, "d1") == encrypted
 
 
+# --- the discovered address ----------------------------------------------------
+
+
+def test_update_network_changes_only_ip_and_version(repo: DeviceRepository) -> None:
+    added = repo.add("d1", "Teto", KEY_1)
+    other = repo.add("d2", "Abajur", KEY_2, ip="192.168.0.11", version="3.3")
+    assert repo.update_network("d1", ip="192.168.0.10", version="3.4") is True
+    assert repo.get("d1") == replace(
+        added, ip="192.168.0.10", version="3.4", updated_at=T0 + timedelta(seconds=2)
+    )
+    assert repo.local_key_for_driver("d1") == KEY_1
+    assert repo.get("d2") == other
+
+
+def test_update_network_without_a_version_keeps_the_stored_one(repo: DeviceRepository) -> None:
+    repo.add("d1", "Teto", KEY_1, ip="192.168.0.10", version="3.3")
+    assert repo.update_network("d1", ip="192.168.0.20", version=None) is True
+    assert (repo.get("d1").ip, repo.get("d1").version) == ("192.168.0.20", "3.3")
+
+
+@pytest.mark.parametrize("version", ["3.3", None])
+def test_update_network_with_the_same_values_writes_nothing(
+    repo: DeviceRepository, version: str | None
+) -> None:
+    added = repo.add("d1", "Teto", KEY_1, ip="192.168.0.10", version="3.3")
+    assert repo.update_network("d1", ip="192.168.0.10", version=version) is False
+    assert repo.get("d1") == added
+
+
+def test_update_network_does_not_need_the_master_key(
+    repo: DeviceRepository, data_dir: Path
+) -> None:
+    repo.add("d1", "Teto", KEY_1)
+    (data_dir / "master.key").unlink()
+    assert make_repo(data_dir).update_network("d1", ip="192.168.0.10", version=None) is True
+
+
+def test_update_network_rejects_unknown_and_removed(repo: DeviceRepository) -> None:
+    repo.add("d1", "Teto", KEY_1)
+    repo.remove("d1")
+    for device_id in ("d1", "ghost"):
+        with pytest.raises(DeviceNotFoundError):
+            repo.update_network(device_id, ip="192.168.0.10", version="3.4")
+
+
 # --- secrets never leak -----------------------------------------------------
 
 

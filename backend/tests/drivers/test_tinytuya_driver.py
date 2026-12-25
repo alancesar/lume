@@ -6,12 +6,13 @@ import threading
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from smarthouse.devices.errors import DeviceNotFoundError, MasterKeyInvalidError
-from smarthouse.devices.repository import Device
+from smarthouse.devices.repository import Device, DeviceRepository
 from smarthouse.drivers import (
     Color,
     DeviceOfflineError,
@@ -58,6 +59,8 @@ class FakeRepo:
     def __init__(self, *devices: Device) -> None:
         self.devices = {d.id: d for d in devices}
         self.key_error: Exception | None = None
+        self.network_error: Exception | None = None
+        self.network_writes: list[tuple[str, str, str | None]] = []
 
     def get(self, device_id: str) -> Device:
         try:
@@ -67,6 +70,12 @@ class FakeRepo:
 
     def list(self) -> list[Device]:
         return list(self.devices.values())
+
+    def update_network(self, device_id: str, *, ip: str, version: str | None) -> bool:
+        self.network_writes.append((device_id, ip, version))
+        if self.network_error is not None:
+            raise self.network_error
+        return True
 
     def local_key_for_driver(self, device_id: str) -> str:
         self.get(device_id)
@@ -638,3 +647,145 @@ async def test_local_key_is_not_a_local_in_failing_frames() -> None:
         tb = tb.tb_next
     assert "_client" in names  # the frame that fetched the key is captured
     assert all(KEY not in text for text in seen)
+
+
+# --- saving what discovery found (issue #51) ----------------------------------
+
+
+async def test_discovered_address_survives_a_restart(tmp_path: Path) -> None:
+    repo = DeviceRepository(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo.add("a", "Lamp a", KEY)
+    scanner = FakeScanner({"a": Discovered(ip="10.0.0.9", version="3.5")})
+    first = TinyTuyaDriver(repo, client_factory=Factory({"a": FakeLamp(B_WHITE)}), scanner=scanner)
+    await first.refresh_discovery()
+    # A new process: nothing in memory and no scan yet.
+    again = DeviceRepository(repo.db_path, repo.key_path)
+    factory = Factory({"a": FakeLamp(B_WHITE)})
+    fresh = TinyTuyaDriver(again, client_factory=factory, scanner=FakeScanner())
+    assert (await fresh.get_state("a")).online is True
+    [config] = factory.configs
+    assert (config.ip, config.version) == ("10.0.0.9", "3.5")
+
+
+@pytest.mark.parametrize(
+    ("found", "writes"),
+    [
+        (Discovered("10.0.0.5", "3.4"), []),
+        (Discovered("10.0.0.5", None), []),
+        (Discovered("10.0.0.9", "3.4"), [("a", "10.0.0.9", "3.4")]),
+        (Discovered("10.0.0.5", "3.5"), [("a", "10.0.0.5", "3.5")]),
+        # A version this driver cannot speak never replaces a stored one.
+        (Discovered("10.0.0.5", "9.9"), []),
+        (Discovered("10.0.0.9", "9.9"), [("a", "10.0.0.9", None)]),
+        # tinytuya answers 3.1 also when the lamp did not say its version.
+        (Discovered("10.0.0.5", "3.1"), []),
+        (Discovered("10.0.0.9", "3.1"), [("a", "10.0.0.9", None)]),
+    ],
+)
+async def test_only_a_changed_address_is_saved(
+    found: Discovered, writes: list[tuple[str, str, str | None]]
+) -> None:
+    repo = FakeRepo(device("a", ip="10.0.0.5", version="3.4"))
+    driver, _, _, _ = make(repo=repo, scanner=FakeScanner({"a": found}))
+    await driver.refresh_discovery()
+    assert repo.network_writes == writes
+
+
+@pytest.mark.parametrize(
+    "error", [DeviceNotFoundError("a"), MasterKeyInvalidError("x"), OSError("disk full")]
+)
+async def test_a_failed_save_does_not_lose_the_scan(error: Exception) -> None:
+    repo = FakeRepo(device("a"), device("b"))
+    repo.network_error = error
+    scanner = FakeScanner({"a": Discovered("10.0.0.9", None), "b": Discovered("10.0.0.8", None)})
+    driver, _, factory, _ = make(repo=repo, scanner=scanner)
+    assert await driver.refresh_discovery() is True
+    assert [w[0] for w in repo.network_writes] == ["a", "b"]
+    await driver.get_state("a")
+    assert factory.configs[0].ip == "10.0.0.9"
+
+
+# --- scanning on request ------------------------------------------------------
+
+
+async def scans(scanner: FakeScanner, count: int) -> None:
+    async with asyncio.timeout(WAIT):
+        while len(scanner.calls) < count:
+            await asyncio.sleep(0.005)
+
+
+async def test_request_scan_cuts_the_pause_short() -> None:
+    driver, _, _, scanner = make()  # a real 60 s pause
+    async with driver:
+        await scans(scanner, 1)
+        await asyncio.sleep(0.05)  # now pausing
+        driver.request_scan()
+        driver.request_scan()  # joined with the one above
+        await scans(scanner, 2)
+        await asyncio.sleep(0.05)
+        assert len(scanner.calls) == 2
+
+
+async def test_request_during_a_scan_runs_another_one_after_it() -> None:
+    """The running scan took its list of ids before the new lamp was stored."""
+    repo = FakeRepo(device("a"))
+    scanner = FakeScanner()
+    scanner.block = threading.Event()
+    driver, _, _, _ = make(repo=repo, scanner=scanner)
+    async with driver:
+        try:
+            assert await asyncio.to_thread(scanner.entered.wait, WAIT)
+            repo.devices["b"] = device("b")
+            driver.request_scan()
+        finally:
+            scanner.block.set()
+        await scans(scanner, 2)
+    assert [ids for ids, _ in scanner.calls] == [["a"], ["a", "b"]]
+
+
+async def test_no_task_is_left_behind_by_a_request_or_the_shutdown() -> None:
+    before = asyncio.all_tasks()
+    driver, _, _, scanner = make()
+    async with driver:
+        await scans(scanner, 1)
+        await asyncio.sleep(0.02)
+        driver.request_scan()
+        await scans(scanner, 2)
+        await asyncio.sleep(0.02)
+        # The loop, its pause and its wake-up; the first pause is gone.
+        assert len(asyncio.all_tasks() - before) == 3
+    await asyncio.sleep(0)
+    assert asyncio.all_tasks() == before
+
+
+def test_discovery_can_restart_on_another_event_loop() -> None:
+    driver, _, _, scanner = make()
+
+    async def run(count: int) -> None:
+        async with driver:
+            await scans(scanner, count - 1)
+            await asyncio.sleep(0.02)
+            driver.request_scan()
+            await scans(scanner, count)
+            await asyncio.sleep(0.02)
+            assert len(scanner.calls) == count  # pausing, not scanning in a loop
+
+    asyncio.run(run(2))
+    asyncio.run(run(4))
+
+
+async def test_request_scan_is_ignored_while_stopped() -> None:
+    driver, _, _, scanner = make()
+    driver.request_scan()
+    async with driver:
+        await scans(scanner, 1)
+    driver.request_scan()
+    await asyncio.sleep(0.02)
+    assert len(scanner.calls) == 1
+
+
+async def test_a_version_of_3_1_is_saved_when_none_is_stored() -> None:
+    repo = FakeRepo(device("a", ip=None, version=None))
+    driver, _, _, _ = make(repo=repo, scanner=FakeScanner({"a": Discovered("10.0.0.9", "3.1")}))
+    await driver.refresh_discovery()
+    assert repo.network_writes == [("a", "10.0.0.9", "3.1")]

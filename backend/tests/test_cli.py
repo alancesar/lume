@@ -192,6 +192,7 @@ def test_real_mode_builds_repository_driver_and_cloud_client_from_settings(
     assert app.state.driver is driver
     assert app.state.known_devices == repo.known_devices
     assert app.state.cloud_client is StubCloudClient.instances[0]
+    assert app.state.request_scan == wiring.drivers[0][0].request_scan
     assert app.state.config_store.path == data_dir / "config.yaml"
 
 

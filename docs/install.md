@@ -46,7 +46,7 @@ systemctl status smarthouse
 curl http://127.0.0.1:8000/api/health    # {"status":"ok"}
 ```
 
-Abra `http://<ip-do-servidor>:8000`. As lâmpadas começam offline e aparecem depois da primeira varredura da rede.
+Abra `http://<ip-do-servidor>:8000`. Uma lâmpada nova começa offline e aparece depois de uma varredura da rede.
 
 ## Mudar a configuração
 
