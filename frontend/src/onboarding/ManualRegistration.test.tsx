@@ -381,6 +381,33 @@ describe('the lamp is stored but in no room', () => {
     expect(await screen.findByText('Não foi possível criar a configuração')).toBeTruthy()
   })
 
+  it('a lost answer may have created "Casa": "exists" on the next retry is not "kept"', async () => {
+    await save(saved('failed'), new TypeError('Failed to fetch'), retried('exists'))
+    await userEvent.click(retry())
+    await screen.findByText('Não foi possível falar com o Smarthouse')
+    await userEvent.click(retry())
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Sua configuração foi mantida')).toBeNull()
+  })
+
+  it('the lamp was removed meanwhile (skipped): back to the empty form', async () => {
+    await save(saved('failed'), retried('skipped'))
+    await userEvent.click(retry())
+    expect(await screen.findByRole('button', { name: 'Adicionar lâmpada' })).toBeTruthy()
+    expect(shown()).toEqual(['', '', '', '', ''])
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('leaving mid-retry: a late "created" still makes the gate check again', async () => {
+    await save(saved('failed'))
+    let resolve!: (response: Response) => void
+    fetchMock.mockImplementation(() => new Promise<Response>((r) => (resolve = r)))
+    await userEvent.click(retry())
+    cleanup()
+    resolve(retried('created'))
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+  })
+
   it('while retrying: busy, and a second click sends nothing', async () => {
     await save(saved('failed'))
     fetchMock.mockImplementation(() => new Promise<Response>(() => {}))

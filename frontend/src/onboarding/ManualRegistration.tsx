@@ -100,7 +100,9 @@ export function ManualRegistration({ onBack, onDone }: ManualRegistrationProps) 
     )
   }
 
-  if (result) return <ManualResultScreen {...result} onDone={onDone} />
+  if (result) {
+    return <ManualResultScreen {...result} onDone={onDone} onRemoved={() => setResult(null)} />
+  }
 
   const text = (key: 'name' | 'id' | 'local_key' | 'ip', label: string, hint?: string) => ({
     id: `manual-${key}`,

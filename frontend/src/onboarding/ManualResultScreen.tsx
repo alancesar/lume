@@ -20,6 +20,8 @@ export interface ManualResultScreenProps {
   config: 'failed' | 'exists'
   /** The gate checks the status again. */
   onDone: () => void
+  /** The lamp is not stored any more (removed elsewhere): back to the form. */
+  onRemoved: () => void
 }
 
 const CONFIG_FAILED: InlineAlertProps = {
@@ -27,12 +29,14 @@ const CONFIG_FAILED: InlineAlertProps = {
   message: 'Tente de novo: a lâmpada continua salva e o cômodo “Casa” é criado com ela.',
 }
 
-export function ManualResultScreen({ device, config, onDone }: ManualResultScreenProps) {
+export function ManualResultScreen({ device, config, onDone, onRemoved }: ManualResultScreenProps) {
   const [kept, setKept] = useState(config === 'exists')
   const [alert, setAlert] = useState(CONFIG_FAILED)
   const [retrying, setRetrying] = useState(false)
   // Synchronous guard: a second click before the re-render must not re-send.
   const inFlight = useRef(false)
+  // A retry got no usable answer, so it may have written the file after all.
+  const unanswered = useRef(false)
   const live = useRef(true)
   useEffect(() => {
     live.current = true
@@ -52,15 +56,18 @@ export function ManualResultScreen({ device, config, onDone }: ManualResultScree
     createInitialConfig().then(
       ({ initial_config }) => {
         // Stays busy until the gate swaps the screen; also after leaving mid-retry.
-        if (initial_config === 'created') return onDone()
+        const created =
+          initial_config === 'created' || (initial_config === 'exists' && unanswered.current)
+        if (created) return onDone()
         if (!live.current) return
         settle()
         if (initial_config === 'exists') setKept(true)
         else if (initial_config === 'failed') setAlert(CONFIG_FAILED)
-        else onDone() // `skipped`: the lamp was removed meanwhile
+        else onRemoved()
       },
       () => {
         if (!live.current) return
+        unanswered.current = true
         settle()
         setAlert(UNREACHABLE)
       },
