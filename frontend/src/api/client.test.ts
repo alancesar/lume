@@ -176,7 +176,14 @@ describe('onboarding', () => {
   })
 
   it('createDevice POSTs exactly {id, name, local_key, ip, version} to /api/devices', async () => {
-    const stored = { id: 'bf01', name: 'Teto', ip: null, version: '3.4', created_at: 'x' }
+    const stored = {
+      id: 'bf01',
+      name: 'Teto',
+      ip: null,
+      version: '3.4',
+      created_at: 'x',
+      initial_config: 'created',
+    }
     const body: DeviceCreateRequest = {
       id: 'bf01',
       name: 'Teto',
