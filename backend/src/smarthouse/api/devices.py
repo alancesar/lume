@@ -4,7 +4,16 @@
 ``DeviceRepository`` (encrypted) and answers 201 with the device, never the key.
 The new id is loaded into the state store at once. If there is no config file
 yet, the initial YAML (room "Casa", every stored device) is written as at the
-end of a cloud import (``ensure_initial_config``); the 201 body is unchanged.
+end of a cloud import (``ensure_initial_config``). The 201 body is the device plus
+``initial_config``, which tells what happened, as in ``POST /onboarding/import``:
+
+- ``created``: the file was written, with the new lamp in "Casa".
+- ``exists``: a config file was already there and is untouched, so the new lamp is
+  in no room until the owner adds it to the YAML.
+- ``failed``: the device is stored, but the file could not be written. Sending the
+  same device again is a 409; a later import or add of another device retries.
+
+``skipped`` (an empty repository) is in the type but cannot happen here.
 
 Errors:
 - 409 ``{"detail": "device already exists"}``: the id is stored already; nothing
@@ -24,7 +33,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, SecretStr, field_validator
 
-from smarthouse.api.config import ensure_initial_config
+from smarthouse.api.config import InitialConfig, ensure_initial_config
 from smarthouse.api.deps import (
     ConfigReport,
     device_store_errors_as_503,
@@ -66,6 +75,10 @@ class DeviceOut(BaseModel):
     created_at: datetime
 
 
+class DeviceCreatedOut(DeviceOut):
+    initial_config: InitialConfig
+
+
 def device_out(device: Device) -> DeviceOut:
     return DeviceOut(
         id=device.id,
@@ -76,11 +89,11 @@ def device_out(device: Device) -> DeviceOut:
     )
 
 
-async def reload_state(request: Request) -> None:
-    """Load new ids into the state store (they start offline until read)."""
+async def load_new_devices(request: Request) -> None:
+    """Read the lamps just stored into the state store; the others are left alone."""
     state_store: StateStore | None = getattr(request.app.state, "state_store", None)
     if state_store is not None:
-        await state_store.load()
+        await state_store.load_new()
 
 
 router = APIRouter()
@@ -89,7 +102,7 @@ router = APIRouter()
 @router.post(
     "/devices",
     status_code=201,
-    response_model=DeviceOut,
+    response_model=DeviceCreatedOut,
     responses={
         409: {"description": "A device with this id already exists"},
         422: {"model": ConfigReport, "description": "Invalid body"},
@@ -100,7 +113,7 @@ async def add_device(
     body: DeviceIn,
     request: Request,
     repo: Annotated[DeviceRepository, Depends(get_device_repository)],
-) -> DeviceOut:
+) -> DeviceCreatedOut:
     try:
         with device_store_errors_as_503():
             fresh = await asyncio.to_thread(fresh_device_repository, repo)
@@ -114,6 +127,6 @@ async def add_device(
             )
     except DuplicateDeviceError:
         raise HTTPException(status_code=409, detail="device already exists") from None
-    await reload_state(request)
-    await ensure_initial_config(request)
-    return device_out(device)
+    await load_new_devices(request)
+    initial_config = await ensure_initial_config(request)
+    return DeviceCreatedOut(**device_out(device).model_dump(), initial_config=initial_config)

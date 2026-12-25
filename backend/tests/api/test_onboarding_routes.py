@@ -341,7 +341,7 @@ def test_manual_add_stores_the_device_and_returns_it_without_key(
     response = client.post("/api/devices", json=manual(ip="192.168.1.20", version="3.3"))
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"id", "name", "ip", "version", "created_at"}
+    assert set(body) == {"id", "name", "ip", "version", "created_at", "initial_config"}
     assert (body["id"], body["name"], body["ip"], body["version"]) == (
         "dev-m",
         "Desk",

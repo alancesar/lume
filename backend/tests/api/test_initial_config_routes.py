@@ -206,14 +206,15 @@ def test_failed_write_keeps_the_import_result(
         assert leak not in logged
 
 
-def test_manual_device_creates_the_initial_config_with_unchanged_body(
+def test_manual_device_creates_the_initial_config_and_says_so(
     client: TestClient, store: ConfigStore, events: list[Event]
 ) -> None:
     response = client.post(
         "/api/devices", json={"id": "dev-m", "name": "Abajur", "local_key": KEY_M}
     )
     assert response.status_code == 201
-    assert set(response.json()) == {"id", "name", "ip", "version", "created_at"}
+    assert set(response.json()) == {"id", "name", "ip", "version", "created_at", "initial_config"}
+    assert response.json()["initial_config"] == "created"
     text = store.read_text()
     assert text is not None
     assert "abajur" in text and KEY_M not in text
@@ -222,6 +223,28 @@ def test_manual_device_creates_the_initial_config_with_unchanged_body(
 
     # A second manual device does not rewrite the config.
     second = {"id": "dev-n", "name": "Teto", "local_key": KEY_M}
-    assert client.post("/api/devices", json=second).status_code == 201
+    again = client.post("/api/devices", json=second)
+    assert again.status_code == 201
+    assert again.json()["initial_config"] == "exists"
     assert store.read_text() == text
     assert len(reloaded(events)) == 1
+
+
+def test_manual_device_is_kept_and_the_failed_config_is_told(
+    client: TestClient,
+    store: ConfigStore,
+    repo: DeviceRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(self: ConfigStore, text: str, known: Any) -> bool:
+        raise OSError("disk on fire")
+
+    monkeypatch.setattr(ConfigStore, "create", broken)
+    response = client.post(
+        "/api/devices", json={"id": "dev-m", "name": "Abajur", "local_key": KEY_M}
+    )
+    assert response.status_code == 201
+    assert response.json()["initial_config"] == "failed"
+    assert KEY_M not in response.text and "disk on fire" not in response.text
+    assert repo.known_devices() == ["dev-m"]
+    assert not store.path.exists()

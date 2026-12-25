@@ -49,7 +49,7 @@ def create_app(
     provider called on every request (the CLI passes the `DeviceRepository`'s).
     `app.state.state_store` caches lamp state; it is loaded in the lifespan, so tests
     must use `with TestClient(app)`. Ids added or removed after startup need
-    another `state_store.load()`.
+    another `state_store.load()` or `load_new()`.
 
     `app.state.event_bus` feeds `GET /api/events`; the lifespan closes it on shutdown
     so open SSE streams end. `sse_keepalive` (seconds) and `sse_max_queue` (events per
@@ -68,8 +68,8 @@ def create_app(
     (503 without it; tests pass a fake). Both are kept in `app.state`; the client
     runs through `app.state.cloud_runner`, which waits `cloud_timeout` seconds at
     most and allows one live cloud call at a time (see `CloudImportRunner`). Callers
-    usually pass `known_devices=device_repository.known_devices`; adds reload the
-    state store so new ids appear at once.
+    usually pass `known_devices=device_repository.known_devices`; adds load
+    the new ids into the state store so they appear at once.
 
     Lifecycle: `lifecycle` is an optional async context manager the lifespan
     enters on startup and exits on shutdown (the CLI passes the `TinyTuyaDriver`,

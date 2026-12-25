@@ -35,7 +35,7 @@ class StateStore:
 
     The app fills it in its lifespan (`create_app`), so tests must use
     `with TestClient(app)`. Ids added or removed in `known_devices` after
-    `load()` are not seen until `load()` is called again.
+    `load()` are not seen until `load()` or `load_new()` is called.
     """
 
     def __init__(self, driver: Driver, known_devices: Callable[[], Sequence[str]]) -> None:
@@ -53,6 +53,18 @@ class StateStore:
         desired values. If the `known_devices` provider raises, the error is
         logged and the current ids are kept, so startup is not taken down.
         """
+        await self._read(self._sync_ids())
+
+    async def load_new(self) -> None:
+        """Like `load()`, but reads only the ids not in the store yet.
+
+        For use after adding devices: a lamp already known is not read again, so
+        an unreachable one cannot delay the caller.
+        """
+        await self._read([i for i in self._sync_ids() if i not in self._states])
+
+    def _sync_ids(self) -> list[str]:
+        """The known ids, after dropping the states of the ones that are gone."""
         try:
             ids = list(self._known_devices())
         except Exception:
@@ -61,6 +73,9 @@ class StateStore:
         for stale in set(self._states) - set(ids):
             del self._states[stale]
             self._versions.pop(stale, None)
+        return ids
+
+    async def _read(self, ids: Sequence[str]) -> None:
         await asyncio.gather(*(self._load_one(device_id) for device_id in ids))
 
     async def _load_one(self, device_id: str) -> None:

@@ -145,6 +145,11 @@ export interface SkippedDevice {
 
 export type InitialConfig = 'created' | 'exists' | 'failed' | 'skipped'
 
+/** 201 of POST /api/devices: `initial_config` tells what happened to config.yaml. */
+export interface CreatedDevice extends StoredDevice {
+  initial_config: InitialConfig
+}
+
 /** 200 of POST /api/onboarding/import. */
 export interface CloudImportResult {
   imported: StoredDevice[]
