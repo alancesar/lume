@@ -12,7 +12,7 @@ which tells what happened, as in ``POST /onboarding/import``:
 - ``exists``: a config file was already there and is untouched, so the new lamp is
   in no room until the owner adds it to the YAML.
 - ``failed``: the device is stored, but the file could not be written. Sending the
-  same device again is a 409; a later import or add of another device retries.
+  same device again is a 409; ``POST /onboarding/config`` retries only the file.
 
 ``skipped`` (an empty repository) is in the type but cannot happen here.
 
