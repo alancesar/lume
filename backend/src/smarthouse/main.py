@@ -63,13 +63,14 @@ def create_app(
     `reconnect_tick` (seconds per tick) are injectable for tests.
 
     Onboarding (PRD 01, section 3): `device_repository` backs `GET
-    /api/onboarding/status`, `POST /api/onboarding/import` and `POST /api/devices`
-    (503 without it); `cloud_client` lists the Tuya Cloud devices for the import
-    (503 without it; tests pass a fake). Both are kept in `app.state`; the client
-    runs through `app.state.cloud_runner`, which waits `cloud_timeout` seconds at
-    most and allows one live cloud call at a time (see `CloudImportRunner`). Callers
-    usually pass `known_devices=device_repository.known_devices`; adds load
-    the new ids into the state store so they appear at once.
+    /api/onboarding/status`, `POST /api/onboarding/import`, `POST /api/devices` and
+    `DELETE /api/devices/{id}` (503 without it); `cloud_client` lists the Tuya Cloud
+    devices for the import (503 without it; tests pass a fake). Both are kept in
+    `app.state`; the client runs through `app.state.cloud_runner`, which waits
+    `cloud_timeout` seconds at most and allows one live cloud call at a time (see
+    `CloudImportRunner`). Callers usually pass
+    `known_devices=device_repository.known_devices`; adds load the new ids into the
+    state store so they appear at once.
 
     Lifecycle: `lifecycle` is an optional async context manager the lifespan
     enters on startup and exits on shutdown (the CLI passes the `TinyTuyaDriver`,
