@@ -170,7 +170,12 @@ def test_empty_repository_skips_the_config(
 ) -> None:
     cloud.devices = []
     body = client.post("/api/onboarding/import", json=CREDS).json()
-    assert body == {"imported": [], "skipped": [], "initial_config": "skipped"}
+    assert body == {
+        "imported": [],
+        "updated": [],
+        "skipped": [],
+        "initial_config": "skipped",
+    }
     assert not store.path.exists()
     assert reloaded(events) == []
 

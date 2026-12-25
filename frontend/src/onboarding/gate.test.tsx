@@ -69,7 +69,7 @@ beforeEach(() => {
       return json({ id: 'bf01', name: 'Teto', ip: null, version: null, created_at: 'x' }, 201)
     }
     if (url === '/api/onboarding/import') {
-      return json({ imported: [], skipped: [], initial_config: 'created' })
+      return json({ imported: [], updated: [], skipped: [], initial_config: 'created' })
     }
     throw new Error(`unexpected request ${url}`)
   })

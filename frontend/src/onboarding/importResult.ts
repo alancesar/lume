@@ -59,6 +59,15 @@ export function deviceName(name: string): string {
   return name.trim() === '' ? 'Sem nome' : name
 }
 
+/**
+ * The result with its `updated` lamps (stored ones with a new key) among the
+ * `exists`: Paper has no group for them yet, and they are not new nor discarded.
+ */
+export function withUpdatedAsExisting(result: CloudImportResult): CloudImportResult {
+  const updated = result.updated.map(({ id, name }) => ({ id, name, reason: 'exists' as const }))
+  return { ...result, updated: [], skipped: [...updated, ...result.skipped] }
+}
+
 /** `exists` goes to "Já cadastradas"; every other reason is a discard. */
 export function splitSkipped(skipped: SkippedDevice[]): {
   existing: SkippedDevice[]

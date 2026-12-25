@@ -98,10 +98,13 @@ describe('onboarding steps', () => {
     vi.stubGlobal(
       'fetch',
       async () =>
-        new Response(JSON.stringify({ imported: [], skipped: [], initial_config: 'skipped' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+        new Response(
+          JSON.stringify({ imported: [], updated: [], skipped: [], initial_config: 'skipped' }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
     )
     render(<Onboarding onDone={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: CLOUD }))

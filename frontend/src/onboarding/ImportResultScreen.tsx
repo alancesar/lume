@@ -16,6 +16,7 @@ import {
   reasonLabel,
   resultSummary,
   splitSkipped,
+  withUpdatedAsExisting,
   type ResultScreen,
 } from './importResult'
 import { InlineAlert, type InlineAlertProps } from './InlineAlert'
@@ -117,7 +118,7 @@ const ACTION_ALERT: Partial<Record<ResultScreen, InlineAlertProps>> = {
 }
 
 export function ImportResultScreen(props: ImportResultScreenProps) {
-  const { result } = props
+  const result = withUpdatedAsExisting(props.result)
   const { screen, headline, body } = resultSummary(result)
   const { existing, discarded } = splitSkipped(result.skipped)
   const actionAlert = ACTION_ALERT[screen]

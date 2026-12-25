@@ -25,7 +25,7 @@ function result(
   imported: StoredDevice[],
   skipped: SkippedDevice[] = [],
 ): CloudImportResult {
-  return { imported, skipped, initial_config }
+  return { imported, updated: [], skipped, initial_config }
 }
 
 let onDone: ReturnType<typeof vi.fn<() => void>>
@@ -438,5 +438,24 @@ describe('SECONDARY_BUTTON', () => {
       'rounded-[26px]',
     ])
       expect(list).toContain(token)
+  })
+})
+
+describe('lamps with a new key (updated)', () => {
+  it.each([
+    ['exists' as const, 'Todas as lâmpadas desta conta já estavam cadastradas.'],
+    ['created' as const, 'Todas as lâmpadas desta conta já estavam cadastradas.'],
+  ])('%s: listed among the ones already stored', (initial_config, body) => {
+    show({
+      imported: [],
+      updated: [device('bf01', 'Luminária do teto')],
+      skipped: [],
+      initial_config,
+    })
+    expect(screen.getByRole('heading', { name: 'Nenhuma lâmpada nova' })).toBeTruthy()
+    expect(screen.getByText(body, { exact: false })).toBeTruthy()
+    const group = screen.getByRole('region', { name: '1 já estava cadastrada' })
+    expect(group.textContent).toContain('Luminária do teto')
+    expect(document.body.textContent).not.toContain('LOCAL-KEY-SENTINEL')
   })
 })
