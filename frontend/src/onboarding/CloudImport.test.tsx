@@ -23,7 +23,12 @@ function report(...paths: (string | number)[][]): ConfigReport {
   }
 }
 
-const NONE: CloudImportResult = { imported: [], skipped: [], initial_config: 'skipped' }
+const NONE: CloudImportResult = {
+  imported: [],
+  updated: [],
+  skipped: [],
+  initial_config: 'skipped',
+}
 const ID = 'my-access-id'
 const SECRET = 'my-very-secret'
 

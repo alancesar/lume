@@ -82,9 +82,10 @@ O 0 é a luz mais quente, não "apagada". Os nomes são só de apresentação (v
 - `POST /rooms/{id}/command` recebe `{power}`.
 - `GET /config`, `POST /config/validate` e `PUT /config` cuidam do YAML.
 - `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices` cuidam do onboarding e do cadastro manual.
+- Reimportar pela nuvem troca a `local_key` guardada quando a da conta é outra (lâmpada pareada de novo) e lista essas lâmpadas em `updated`. O nome e o resto do cadastro não mudam.
 - `DELETE /devices/{id}` remove uma lâmpada (exclusão lógica, ADR-12). Cadastrar ou importar o mesmo id a traz de volta. O YAML não é editado: enquanto ainda citar a lâmpada, ela aparece offline e a validação acusa o dispositivo desconhecido.
 
-Os valores são normalizados (brilho nos degraus acima, temperatura nos degraus 0, 25, 50, 75 e 100). A conversão para a escala Tuya (v1 de 10–1000, v2 e outras) fica só no `Driver`.
+Os valores são normalizados (brilho nos degraus acima, temperatura nos degraus 0, 25, 50, 75 e 100). A conversão para a escala Tuya fica só no `Driver`: o brilho vai de 25 a 255 nas lâmpadas tipo A e C (DP v1) e de 10 a 1000 nas do tipo B (DP v2).
 
 ## 7. MQTT (opcional)
 - Fica ligado por config no `.env`. Sem broker, o app funciona normalmente, e a UI usa SSE.

@@ -186,7 +186,9 @@ describe('cloud credentials stay in memory', () => {
     popTo(null)
     expect(screen.getByRole('heading', { name: 'Vamos encontrar suas lâmpadas' })).toBeTruthy()
     await act(async () => {
-      reply.resolve(json({ imported: [device('bf01')], skipped: [], initial_config: 'created' }))
+      reply.resolve(
+        json({ imported: [device('bf01')], updated: [], skipped: [], initial_config: 'created' }),
+      )
       await reply.promise
     })
     expect(screen.getByRole('heading', { name: 'Vamos encontrar suas lâmpadas' })).toBeTruthy()
@@ -202,7 +204,12 @@ describe('cloud credentials stay in memory', () => {
 
   it('after a successful import: the result shows no secret nor local key', async () => {
     fetchMock.mockImplementation(async () =>
-      json({ imported: [device('bf01'), device('bf02')], skipped: [], initial_config: 'created' }),
+      json({
+        imported: [device('bf01'), device('bf02')],
+        updated: [],
+        skipped: [],
+        initial_config: 'created',
+      }),
     )
     await openAndType()
     await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
@@ -217,6 +224,7 @@ describe('cloud credentials stay in memory', () => {
     fetchMock.mockImplementation(async () =>
       json({
         imported: [],
+        updated: [],
         skipped: [{ id: 't1', name: 'Tomada', reason: 'not_a_light' }],
         initial_config: 'skipped',
       }),

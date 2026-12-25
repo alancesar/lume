@@ -22,8 +22,9 @@ Design choices:
   one transaction, so it is safe from any thread. Calls take well under a
   millisecond on local disk; async code may call them directly or through
   ``asyncio.to_thread``. ``known_devices`` fits the ``create_app`` provider.
-- No update/upsert yet: adding an existing id is ``DuplicateDeviceError``. Adding
-  a removed id brings it back with the new data and key, keeping ``created_at``.
+- Adding an existing id is ``DuplicateDeviceError``; only ``update_local_key`` changes
+  a stored device, and only its key (the old one is overwritten). Adding a removed
+  id brings it back with the new data and key, keeping ``created_at``.
 """
 
 import builtins
@@ -188,6 +189,27 @@ class DeviceRepository:
             if cursor.rowcount == 0:
                 raise DeviceNotFoundError(device_id)
 
+    def update_local_key(self, device_id: str, local_key: str) -> bool:
+        """Replace the stored key; False, writing nothing, when it is the same one.
+
+        The old key is overwritten. Raises ``DeviceNotFoundError`` for an unknown or
+        removed id, and ``MasterKeyError`` when the stored key cannot be read.
+        """
+        _require(local_key, "local_key")
+        stamp = self._now().astimezone(UTC).isoformat()
+        with self._transaction() as conn:
+            if self._local_key(conn, device_id) == local_key:
+                return False
+            token = self._cipher(conn, create=False).encrypt(local_key.encode())
+            cursor = conn.execute(
+                "UPDATE devices SET local_key_enc = ?, updated_at = ?"
+                " WHERE id = ? AND deleted_at IS NULL",
+                (token, stamp, device_id),
+            )
+            if cursor.rowcount == 0:  # removed by someone else meanwhile
+                raise DeviceNotFoundError(device_id)
+        return True
+
     def known_devices(self) -> builtins.list[str]:
         """Device ids, oldest first. Usable as the ``create_app`` provider."""
         return [device.id for device in self.list()]
@@ -195,13 +217,16 @@ class DeviceRepository:
     def local_key_for_driver(self, device_id: str) -> str:
         """The decrypted local_key. For the driver only: never log or return it."""
         with self._transaction() as conn:
-            row = conn.execute(
-                "SELECT local_key_enc FROM devices WHERE id = ? AND deleted_at IS NULL",
-                (device_id,),
-            ).fetchone()
-            if row is None:
-                raise DeviceNotFoundError(device_id)
-            return self._decrypt(conn, row[0])
+            return self._local_key(conn, device_id)
+
+    def _local_key(self, conn: sqlite3.Connection, device_id: str) -> str:
+        row = conn.execute(
+            "SELECT local_key_enc FROM devices WHERE id = ? AND deleted_at IS NULL",
+            (device_id,),
+        ).fetchone()
+        if row is None:
+            raise DeviceNotFoundError(device_id)
+        return self._decrypt(conn, row[0])
 
     def verify(self) -> None:
         """Check that the master key decrypts a stored key, of a removed device too.

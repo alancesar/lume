@@ -25,7 +25,7 @@ device until the owner takes it out. The master key is not needed.
 Errors:
 - 404 ``{"detail": "device not found"}`` (DELETE): never stored, or already removed.
 - 409 ``{"detail": "device already exists"}``: the id is stored already; nothing
-  is updated (no upsert yet).
+  is updated (a cloud import can update its key).
 - 422 is always a ``ConfigReport``: one issue per bad field, ``path`` being the
   field and ``message`` pydantic's text. The submitted values are never echoed.
 - 503 ``{"detail": "device store unavailable"}`` when the app has no repository, or

@@ -164,7 +164,12 @@ describe('onboarding', () => {
   })
 
   it('importFromCloud POSTs exactly {access_id, secret, region} as JSON', async () => {
-    const result: CloudImportResult = { imported: [], skipped: [], initial_config: 'skipped' }
+    const result: CloudImportResult = {
+      imported: [],
+      updated: [],
+      skipped: [],
+      initial_config: 'skipped',
+    }
     const body: CloudImportRequest = { access_id: 'id-1', secret: 's3cret', region: 'eu' }
     fetchMock.mockResolvedValue(json(200, result))
     await expect(importFromCloud(body)).resolves.toEqual(result)

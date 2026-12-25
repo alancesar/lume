@@ -153,6 +153,8 @@ export interface CreatedDevice extends StoredDevice {
 /** 200 of POST /api/onboarding/import. */
 export interface CloudImportResult {
   imported: StoredDevice[]
+  /** Already stored; the cloud sent a different key, which replaced the old one. */
+  updated: StoredDevice[]
   skipped: SkippedDevice[]
   initial_config: InitialConfig
 }

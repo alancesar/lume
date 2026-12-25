@@ -7,10 +7,13 @@
 lists the account's devices once through the app's ``CloudClient`` (in its own
 thread, with a deadline) and stores the lights with their keys through the ``DeviceRepository``.
 The credentials live only for that call: never stored, logged or echoed. It
-answers 200 ``{imported: [device], skipped: [{id, name, reason}], initial_config}``
-with reasons ``invalid`` (no id; ``id`` is ``""``), ``not_a_light``, ``sub_device``,
-``no_local_key`` and ``exists`` (re-import skips
-stored ids, no update). Devices never carry their key.
+answers 200 ``{imported: [device], updated: [device], skipped: [{id, name, reason}],
+initial_config}``. ``updated`` has the stored lamps whose key in the cloud is a different
+one (paired again in the Tuya app): the new key replaces the old, and nothing else of the
+device changes. The driver uses it from its next call; an offline lamp is tried again by
+the ``Reconnector`` within 30 s. The skip reasons are ``invalid`` (no id; ``id`` is ``""``),
+``not_a_light``, ``sub_device``, ``no_local_key`` and ``exists`` (stored already, with the
+same key). Devices never carry their key.
 
 Then, if there is no config file yet, it writes the initial YAML: one room
 "Casa" with every stored device (manual ones too), ids slugged from the names
@@ -99,6 +102,7 @@ class SkippedOut(BaseModel):
 
 class ImportOut(BaseModel):
     imported: list[DeviceOut]
+    updated: list[DeviceOut]
     skipped: list[SkippedOut]
     initial_config: InitialConfig
 
@@ -172,6 +176,7 @@ async def import_from_cloud(
     initial_config = await ensure_initial_config(request)
     out = ImportOut(
         imported=[device_out(d) for d in result.imported],
+        updated=[device_out(d) for d in result.updated],
         skipped=[skipped_out(s) for s in result.skipped],
         initial_config=initial_config,
     )

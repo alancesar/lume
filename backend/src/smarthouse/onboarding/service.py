@@ -2,16 +2,24 @@
 
 Only lights are imported; every device that is not stored comes back in
 ``skipped`` with a reason, so the owner sees what was dropped (``invalid`` is a
-cloud entry without an id, reported with ``id`` ``""``). Re-import skips
-ids already stored (``exists``) and never updates them: no upsert yet, so a
-lamp re-paired with a new key must be removed and added again.
+cloud entry without an id, reported with ``id`` ``""``).
+
+Re-import compares the key of an id already stored: a different one (the lamp was
+paired again in the Tuya app) replaces it and the device comes back in ``updated``;
+the same one is skipped as ``exists``. Nothing else of a stored device changes.
 """
 
 import builtins
+import contextlib
 from dataclasses import dataclass
 from typing import Literal
 
-from smarthouse.devices import Device, DeviceRepository, DuplicateDeviceError
+from smarthouse.devices import (
+    Device,
+    DeviceNotFoundError,
+    DeviceRepository,
+    DuplicateDeviceError,
+)
 from smarthouse.onboarding.cloud import CloudDevice
 
 # Tuya product categories imported as lamps: dj = light bulb, dd = light strip,
@@ -32,6 +40,7 @@ class SkippedDevice:
 @dataclass(frozen=True)
 class ImportResult:
     imported: builtins.list[Device]
+    updated: builtins.list[Device]
     skipped: builtins.list[SkippedDevice]
 
 
@@ -48,8 +57,9 @@ def _reason(device: CloudDevice) -> SkipReason | None:
 
 
 def import_devices(repo: DeviceRepository, devices: builtins.list[CloudDevice]) -> ImportResult:
-    """Store the lights among ``devices``. Blocking (SQLite)."""
+    """Store the lights among ``devices``, or their new keys. Blocking (SQLite)."""
     imported: list[Device] = []
+    updated: list[Device] = []
     skipped: list[SkippedDevice] = []
     for device in devices:
         name = device.name.strip() or device.id
@@ -60,5 +70,10 @@ def import_devices(repo: DeviceRepository, devices: builtins.list[CloudDevice]) 
                 continue
             except DuplicateDeviceError:
                 reason = "exists"
+                # Removed since the add: leave it removed and go on with the others.
+                with contextlib.suppress(DeviceNotFoundError):
+                    if repo.update_local_key(device.id, device.local_key):
+                        updated.append(repo.get(device.id))
+                        continue
         skipped.append(SkippedDevice(device.id, name, reason))
-    return ImportResult(imported, skipped)
+    return ImportResult(imported, updated, skipped)

@@ -1,5 +1,6 @@
 """Onboarding and manual device routes (PRD 01, sections 3 and 6; ADR-04, ADR-11)."""
 
+import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -26,6 +27,7 @@ ACCESS_ID = "sentinel-access-id-7f3a"
 SECRET = "sentinel-cloud-secret-9c1d"
 KEY_A = "sentinel-key-a-1111"
 KEY_B = "sentinel-key-b-2222"
+KEY_ROTATED = "sentinel-key-rotated-4444"
 KEY_MANUAL = "sentinel-key-manual-3333"
 
 CREDS = {"access_id": ACCESS_ID, "secret": SECRET, "region": "eu"}
@@ -187,14 +189,44 @@ def test_import_reports_every_filtered_device(client: TestClient, cloud: FakeClo
     ]
 
 
-def test_reimport_skips_existing_ids_without_updating(
+def test_reimport_updates_only_the_keys_that_changed(
+    client: TestClient,
+    cloud: FakeCloud,
+    repo: DeviceRepository,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client.post("/api/onboarding/import", json=CREDS)
+    before = repo.get("dev-a")
+    cloud.devices = [
+        CloudDevice(id="dev-a", name="Renamed", local_key=KEY_ROTATED, category="dj", sub=False),
+        lamp("dev-b", KEY_B),
+        lamp("dev-c", "k-c"),
+    ]
+    caplog.set_level(logging.DEBUG)
+    response = client.post("/api/onboarding/import", json=CREDS)
+    body = response.json()
+    assert [d["id"] for d in body["imported"]] == ["dev-c"]
+    assert body["skipped"] == [{"id": "dev-b", "name": "Lamp dev-b", "reason": "exists"}]
+    [updated] = body["updated"]
+    # Only the key changes: the name the owner sees stays.
+    assert set(updated) == {"id", "name", "ip", "version", "created_at"}
+    assert (updated["id"], updated["name"]) == ("dev-a", before.name)
+    # The app's own repository, which the driver reads, gives the new key at once.
+    assert repo.local_key_for_driver("dev-a") == KEY_ROTATED
+    assert repo.local_key_for_driver("dev-b") == KEY_B
+    for key in (KEY_A, KEY_B, KEY_ROTATED):
+        assert key not in response.text
+        assert key not in caplog.text
+
+
+def test_a_cloud_lamp_without_a_key_keeps_the_stored_one(
     client: TestClient, cloud: FakeCloud, repo: DeviceRepository
 ) -> None:
     client.post("/api/onboarding/import", json=CREDS)
-    cloud.devices = [lamp("dev-a", "rotated-key"), lamp("dev-c", "k-c")]
+    cloud.devices = [lamp("dev-a", " ")]
     body = client.post("/api/onboarding/import", json=CREDS).json()
-    assert [d["id"] for d in body["imported"]] == ["dev-c"]
-    assert body["skipped"] == [{"id": "dev-a", "name": "Lamp dev-a", "reason": "exists"}]
+    assert body["updated"] == []
+    assert body["skipped"][0]["reason"] == "no_local_key"
     assert repo.local_key_for_driver("dev-a") == KEY_A
 
 

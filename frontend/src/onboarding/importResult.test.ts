@@ -30,6 +30,7 @@ function result(
 ): CloudImportResult {
   return {
     imported: Array.from({ length: imported }, (_, i) => device(`d${i}`)),
+    updated: [],
     skipped,
     initial_config,
   }

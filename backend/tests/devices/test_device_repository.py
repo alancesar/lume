@@ -4,6 +4,7 @@ import sqlite3
 import stat
 import threading
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -454,6 +455,44 @@ def test_empty_fields_are_rejected(
         repo.add(device_id, name, local_key)
     assert repo.known_devices() == []
     assert issubclass(InvalidDeviceError, ValueError)
+
+
+# --- replacing a key ----------------------------------------------------------
+
+
+def test_update_local_key_replaces_only_the_key(repo: DeviceRepository, data_dir: Path) -> None:
+    added = repo.add("d1", "Teto", KEY_1, ip="192.168.0.10", version="3.3")
+    repo.add("d2", "Abajur", KEY_1)
+    assert repo.update_local_key("d1", KEY_2) is True
+    assert repo.local_key_for_driver("d1") == KEY_2
+    assert repo.local_key_for_driver("d2") == KEY_1
+    assert repo.get("d1") == replace(added, updated_at=T0 + timedelta(seconds=2))
+    assert KEY_2.encode() not in raw_key_column(data_dir, "d1")
+
+
+def test_update_local_key_with_the_same_key_writes_nothing(
+    repo: DeviceRepository, data_dir: Path
+) -> None:
+    added = repo.add("d1", "Teto", KEY_1)
+    encrypted = raw_key_column(data_dir, "d1")
+    assert repo.update_local_key("d1", KEY_1) is False
+    assert repo.get("d1") == added
+    assert raw_key_column(data_dir, "d1") == encrypted
+
+
+def test_update_local_key_rejects_unknown_removed_and_blank(
+    repo: DeviceRepository, data_dir: Path
+) -> None:
+    repo.add("d1", "Teto", KEY_1)
+    with pytest.raises(InvalidDeviceError):
+        repo.update_local_key("d1", " ")
+    with pytest.raises(DeviceNotFoundError):
+        repo.update_local_key("ghost", KEY_2)
+    encrypted = raw_key_column(data_dir, "d1")
+    repo.remove("d1")
+    with pytest.raises(DeviceNotFoundError):
+        repo.update_local_key("d1", KEY_2)
+    assert raw_key_column(data_dir, "d1") == encrypted
 
 
 # --- secrets never leak -----------------------------------------------------

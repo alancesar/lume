@@ -31,7 +31,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - `events.py` e `api/events.py`: `EventBus` com fila limitada por cliente (cliente lento recebe `resync` e é desconectado) e ponte store → SSE.
 - API sob `/api`:
   - Config e controle: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `GET /events`.
-  - Onboarding: `GET /onboarding/status`, `POST /onboarding/import` (resposta com `imported`, `skipped` e `initial_config`), `POST /devices` (201) e `DELETE /devices/{id}` (204).
+  - Onboarding: `GET /onboarding/status`, `POST /onboarding/import` (resposta com `imported`, `updated`, `skipped` e `initial_config`; reimportar troca a chave que mudou na nuvem), `POST /devices` (201) e `DELETE /devices/{id}` (204).
   - Códigos: todo 422 usa o formato `ConfigReport` (ADR-11). 404 sem config, 409 offline ou id duplicado, 502 falha do driver ou da nuvem, 503 sem store, repositório ou cliente da nuvem, ou com a chave mestra do disco inutilizável (conferida antes de cadastrar ou importar).
 - `create_app(driver, config_store, known_devices)`, com opções só por palavra-chave: SSE, timeout, reconexão, `device_repository`, `cloud_client` e `lifecycle`.
 - CLI:
@@ -42,9 +42,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 
 **Pendências do backend**
 - Follow-ups sem milestone:
-  - #47: atualizar a chave ao reimportar ("sem desfazer").
   - #51: gravar o IP e a versão descobertos ("sem desfazer"); importar ou cadastrar uma lâmpada deve disparar uma varredura.
-  - #59: corrigir no PRD §6 a escala Tuya (tipo A/C 25–255, tipo B 10–1000).
 - O `ConfigStore` e o `StateStore` assumem um processo só: um worker do uvicorn e uma instância por app.
 - Sem replay no SSE: o cliente rebusca `GET /api/state` ao (re)conectar.
 - Custos conhecidos:

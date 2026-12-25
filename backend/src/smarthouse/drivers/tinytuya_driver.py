@@ -55,7 +55,7 @@ cancelled; `aclose()` cancels the loop without waiting for a scan thread.
 Addresses: the last discovered IP and version win; otherwise the IP and version
 stored in the repository; the version defaults to ``DEFAULT_VERSION``. A lamp
 with no IP at all is offline (`DeviceOfflineError`). A discovered version is
-kept in memory only: the repository has no update method (follow-up issue).
+kept in memory only: the repository does not store discovered ones (#51).
 tinytuya's scanner prints only with ``verbose=True``, so no stdout redirection
 is needed.
 
