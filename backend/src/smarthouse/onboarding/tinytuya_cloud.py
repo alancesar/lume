@@ -7,10 +7,12 @@ tinytuya's quirks handled here:
   at ``os.devnull``.
 - The constructor fetches a token and does not raise on failure; it only sets
   ``.error``. After a token failure ``getdevices()`` returns ``[]`` instead of
-  an error, so a missing token is checked explicitly. Only a JSON rejection
-  carries Tuya's ``msg`` (``"Cloud _gettoken() failed: 'sign invalid'"``) and
-  becomes ``CloudAuthError``; a non-JSON or empty answer (``failed: None``, e.g.
-  a 5xx page) is ``CloudUnavailableError``. Tested against the real class.
+  an error, so a missing token is checked explicitly. Only a JSON refusal
+  carries Tuya's ``msg`` (``"Cloud _gettoken() failed: 'sign invalid'"``); it
+  becomes ``CloudAuthError``, or ``CloudUnavailableError`` when its code is one of
+  ``TRANSIENT_CODES``. A non-JSON or empty answer (``failed: None``, e.g. a 5xx
+  page) is ``CloudUnavailableError``. Tested against the real class.
+- ``.error`` drops Tuya's numeric ``code``, so a subclass keeps the last one.
 - No request timeout can be passed; ``CloudImportRunner`` bounds the wait.
 - Failures come back as ``{"Error": ...}`` dicts or as ``requests`` exceptions;
   both become ``CloudUnavailableError`` without the original text (``from None``).
@@ -18,6 +20,7 @@ tinytuya's quirks handled here:
   discovery finds the lamp by id.
 """
 
+import logging
 import os
 from typing import Any
 
@@ -36,6 +39,45 @@ from smarthouse.tuya_logging import silence_tinytuya
 # WARNING so a DEBUG root logger can never write them (ADR-04).
 silence_tinytuya()
 
+logger = logging.getLogger(__name__)
+
+# Tuya's codes for "busy, too many calls or out of quota": the credentials may be
+# right, and the same request can work later. Sources, Tuya's error code tables:
+# https://developer.tuya.com/en/docs/cubeprivate-cloud/error-code?id=Kbrv2ex5geadd (500, 11xx)
+# https://developer.tuya.com/en/docs/iot/error-code?id=K989ruxx88swc (2884xxxx)
+#
+# Every other code, unknown ones included, counts as a refusal (422). Most of the
+# rest needs a change in the Tuya project (credentials, region, expired plan, API
+# not authorized), so "check your project" helps more than "try again later". The
+# code is logged, so a wrong guess can be found and added here.
+TRANSIENT_CODES = frozenset(
+    {
+        500,  # system error
+        1110,  # concurrent request over limit
+        1111,  # system is busy, please retry later
+        1112,  # the user is syncing in the background, please try again later
+        1113,  # do not repeat the operation in a short time
+        1199,  # your requests are too frequent
+        28841004,  # Trial Edition quota is exhausted (it refreshes)
+        28841104,  # API quota is exhausted (it refreshes)
+    }
+)
+
+
+def _open_cloud(**kwargs: Any) -> Any:
+    """A `tinytuya.Cloud` that also keeps the code of the last answer in `last_code`."""
+
+    class CodeKeepingCloud(tinytuya.Cloud):  # type: ignore[misc]
+        last_code: int | None = None
+
+        def _tuyaplatform(self, *args: Any, **kwargs: Any) -> Any:
+            answer = super()._tuyaplatform(*args, **kwargs)
+            code = answer.get("code") if isinstance(answer, dict) else None
+            self.last_code = code if isinstance(code, int) else None
+            return answer
+
+    return CodeKeepingCloud(**kwargs)
+
 
 class TinyTuyaCloudClient:
     def fetch_devices(self, credentials: CloudCredentials) -> list[CloudDevice]:
@@ -44,7 +86,7 @@ class TinyTuyaCloudClient:
         if not access_id.strip() or not secret.strip():
             raise CloudAuthError()
         try:
-            cloud = tinytuya.Cloud(
+            cloud = _open_cloud(
                 apiRegion=credentials.region,
                 apiKey=access_id,
                 apiSecret=secret,
@@ -53,7 +95,10 @@ class TinyTuyaCloudClient:
         except Exception:
             raise CloudUnavailableError() from None
         if not cloud.token:
-            raise CloudAuthError() if _is_rejection(cloud.error) else CloudUnavailableError()
+            logger.warning("Tuya Cloud gave no token (code %s)", cloud.last_code)
+            if _is_rejection(cloud.error) and cloud.last_code not in TRANSIENT_CODES:
+                raise CloudAuthError()
+            raise CloudUnavailableError()
         try:
             result = cloud.getdevices(verbose=False)
         except Exception:
@@ -68,7 +113,7 @@ _NO_TUYA_MESSAGE = ("None", "'no response'")
 
 
 def _is_rejection(error: Any) -> bool:
-    """True when Tuya answered the token request with a JSON refusal."""
+    """True when Tuya answered the token request with a JSON refusal (any code)."""
     payload = error.get("Payload") if isinstance(error, dict) else None
     if not isinstance(payload, str) or not payload.startswith(_TOKEN_FAILED):
         return False

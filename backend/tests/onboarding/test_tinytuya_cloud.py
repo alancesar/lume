@@ -1,5 +1,6 @@
 """The tinytuya Cloud adapter, with `tinytuya.Cloud` replaced: never the network."""
 
+import json
 import logging
 import os
 from typing import Any
@@ -164,6 +165,49 @@ def test_real_tinytuya_token_answers_are_classified(
     with pytest.raises(expected):
         TinyTuyaCloudClient().fetch_devices(creds())
     assert calls and all("token" in url for url in calls)
+
+
+def answer(code: Any, msg: str) -> str:
+    return json.dumps({"success": False, "code": code, "msg": msg, "t": 1})
+
+
+@pytest.mark.parametrize(
+    ("code", "msg", "expected"),
+    [
+        (1001, "secret invalid", CloudAuthError),
+        (1005, "clientId invalid", CloudAuthError),
+        (28841002, "Cloud development plan expired", CloudAuthError),
+        (28841105, "Project is not authorized to use this API", CloudAuthError),
+        (500, "system error, please contact the admin", CloudUnavailableError),
+        (1110, "concurrent request over limit", CloudUnavailableError),
+        (1111, "system is busy, please retry later", CloudUnavailableError),
+        (1199, "your requests are too frequent", CloudUnavailableError),
+        (28841004, "Trial Edition quota is exhausted", CloudUnavailableError),
+        (28841104, "API quota is exhausted", CloudUnavailableError),
+        # Unknown, missing or odd codes: see TRANSIENT_CODES for why it is this side.
+        (987654, "brand new error", CloudAuthError),
+        (None, "no code", CloudAuthError),
+        (["500"], "odd code", CloudAuthError),
+    ],
+)
+def test_tuya_codes_tell_temporary_errors_from_refusals(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    code: Any,
+    msg: str,
+    expected: type[Exception],
+) -> None:
+    """The real `tinytuya.Cloud`, which drops the code, with `requests` answering offline."""
+    monkeypatch.undo()
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(requests, "get", lambda *a, **k: FakeResponse(200, answer(code, msg)))
+    with pytest.raises(expected) as info:
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert msg not in str(info.value)
+    if isinstance(code, int):
+        assert str(code) in caplog.text
+    for secret in (ACCESS_ID, SECRET):
+        assert secret not in caplog.text
 
 
 @pytest.mark.parametrize(

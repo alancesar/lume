@@ -9,16 +9,16 @@ Errors:
   gives one issue per error with ``path`` being the field (``["color", "h"]``)
   and ``message`` pydantic's text; ADR-09 and step errors
   (``InvalidCommandError``) give one issue with ``path`` ``[]`` and the error
-  message. An invalid stored config gives the report of ``GET /state``.
+  message. A ``color`` command to a lamp with ``supports_color: false``, on or
+  off, gives one issue with ``path`` ``["color"]``. An invalid stored
+  config gives the report of ``GET /state``.
 - 409 ``{"detail": "lamp offline"}``: the lamp cannot be reached, including no
   answer after 3 s and one retry (at most about 6 s); it is marked offline, its
   desired values are kept and the background reconnect brings it back.
 - 502 ``{"detail": "lamp command failed"}``: any other driver failure (including
   a stored brightness that is not a step; drivers must normalize). Desired values
   are kept; the store is resynced with the lamp after the failure (best effort),
-  so a lamp that changed before failing is not left out of date. A ``color``
-  command to a lamp with ``supports_color: false`` is also a 502 (the driver
-  rejects it) when the lamp is on or being turned on.
+  so a lamp that changed before failing is not left out of date.
 - 503 when the app has no state store.
 """
 
@@ -44,6 +44,7 @@ from smarthouse.drivers import (
     InvalidCommandError,
     LampCommand,
     UnknownDeviceError,
+    UnsupportedCommandError,
 )
 from smarthouse.state import StateStore
 from smarthouse.state.commands import CommandService
@@ -67,8 +68,8 @@ class CommandIn(BaseModel):
     color: ColorIn | None = None
 
 
-def _bad_command(message: str) -> JSONResponse:
-    return JSONResponse(report([ConfigIssue((), message)], []).model_dump(), status_code=422)
+def _bad_command(message: str, path: tuple[str, ...] = ()) -> JSONResponse:
+    return JSONResponse(report([ConfigIssue(path, message)], []).model_dump(), status_code=422)
 
 
 router = APIRouter()
@@ -80,7 +81,10 @@ router = APIRouter()
     responses={
         404: {"description": "No config file yet, or unknown lamp id"},
         409: {"description": "The lamp is offline"},
-        422: {"model": ConfigReport, "description": "Invalid body or invalid stored config"},
+        422: {
+            "model": ConfigReport,
+            "description": "Invalid body, color on a lamp without it, or invalid stored config",
+        },
         502: {"description": "The driver failed"},
     },
 )
@@ -109,6 +113,8 @@ async def post_lamp_command(
     service: CommandService = request.app.state.command_service
     try:
         await service.execute(lamp.device, command)
+    except UnsupportedCommandError as exc:
+        return _bad_command(str(exc), ("color",))
     except (DeviceOfflineError, UnknownDeviceError):
         raise HTTPException(status_code=409, detail="lamp offline") from None
     except DriverError:

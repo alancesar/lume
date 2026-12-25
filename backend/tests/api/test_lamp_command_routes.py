@@ -74,24 +74,67 @@ def test_response_shape_equals_state_lamp(client: TestClient) -> None:
     assert response.json()["supports_color"] is True
 
 
-def test_color_to_lamp_without_color_is_502_and_sends_nothing(
-    driver: FakeDriver, store: ConfigStore
-) -> None:
+NO_COLOR_REPORT = {
+    "valid": False,
+    "issues": [
+        {
+            "path": ["color"],
+            "message": "this lamp does not support color",
+            "line": None,
+            "column": None,
+        }
+    ],
+    "unassigned": [],
+}
+
+
+@pytest.fixture
+def white_client(driver: FakeDriver, store: ConfigStore) -> Any:
+    """The app with `ceiling` being a lamp without color."""
     driver.register("dev-a", supports_color=False)
     app = create_app(driver, store, known_devices=lambda: driver.device_ids())
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.mark.parametrize("power", [True, False])
+@pytest.mark.parametrize("extra", [{}, {"power": True}, {"power": False}, {"brightness": 25}])
+def test_color_to_lamp_without_color_is_422_and_changes_nothing(
+    white_client: TestClient, driver: FakeDriver, power: bool, extra: dict[str, Any]
+) -> None:
+    post(white_client, {"power": power})
+    before = lamp_in_state(white_client)
+    assert (before["power"], before["supports_color"]) == (power, False)
+    driver.sent.clear()
+    response = post(white_client, {"color": {"h": 120, "s": 80}, **extra})
+    assert response.status_code == 422
+    assert response.json() == NO_COLOR_REPORT
+    assert sent(driver) == []
+    assert lamp_in_state(white_client) == before
+    ok = post(white_client, {"brightness": 25})
+    assert ok.status_code == 200
+    assert ok.json()["supports_color"] is False
+
+
+def test_color_to_an_unreachable_lamp_without_color_is_still_409(
+    white_client: TestClient, driver: FakeDriver
+) -> None:
+    driver.set_online("dev-a", False)
+    for _ in range(2):  # the store learns it is offline, then probes it
+        assert post(white_client, {"power": True}).status_code == 409
+    assert post(white_client, {"color": {"h": 1, "s": 1}}).status_code == 409
+
+
+def test_color_support_is_read_before_judging_a_lamp_never_read(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    """The placeholder of a lamp offline since startup says `supports_color: false`."""
+    driver.set_online("dev-a", False)
+    app = create_app(driver, store, known_devices=lambda: driver.device_ids(), reconnect_tick=3600)
     with TestClient(app) as client:
-        post(client, {"power": True})
-        before = lamp_in_state(client)
-        assert before["supports_color"] is False
-        driver.sent.clear()
-        response = post(client, {"color": {"h": 120, "s": 80}})
-        assert response.status_code == 502
-        assert response.json() == {"detail": "lamp command failed"}
-        assert sent(driver) == []
-        assert lamp_in_state(client) == before
-        ok = post(client, {"brightness": 25})
-        assert ok.status_code == 200
-        assert ok.json()["supports_color"] is False
+        assert lamp_in_state(client)["supports_color"] is False
+        driver.set_online("dev-a", True)
+        assert post(client, {"color": {"h": 1, "s": 1}}).status_code == 200
 
 
 def test_off_to_on_no_fields_uses_stored(client: TestClient, driver: FakeDriver) -> None:
