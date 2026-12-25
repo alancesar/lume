@@ -297,3 +297,37 @@ async def test_load_new_keeps_the_ids_when_the_provider_fails() -> None:
     broken = True
     await store.load_new()
     assert list(store.snapshot()) == ["a"]
+
+
+async def test_forget_drops_the_lamp_and_tells_listeners_it_is_offline() -> None:
+    _, store = make("a", "b")
+    await store.load()
+    seen: list[tuple[str, LampState]] = []
+    store.subscribe(lambda device_id, state: seen.append((device_id, state)))
+    store.forget("a")
+    assert list(store.snapshot()) == ["b"]
+    with pytest.raises(UnknownDeviceError):
+        store.get("a")
+    assert seen == [("a", OFFLINE_DEFAULT)]
+    store.forget("a")  # unknown: nothing to do
+    assert len(seen) == 1
+
+
+async def test_a_read_in_flight_does_not_bring_a_forgotten_lamp_back() -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+
+    class SlowDriver(FakeDriver):
+        async def get_state(self, device_id: str) -> LampState:
+            started.set()
+            await release.wait()
+            return await super().get_state(device_id)
+
+    driver = SlowDriver()
+    driver.register("a")
+    store = StateStore(driver, lambda: ["a"])
+    reading = asyncio.create_task(store.load_new())
+    await started.wait()
+    store.forget("a")
+    release.set()
+    await reading
+    assert store.snapshot() == {}

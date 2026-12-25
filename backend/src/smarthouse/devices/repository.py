@@ -2,8 +2,12 @@
 
 Design choices:
 
-- One table, ``devices``; ``PRAGMA user_version = 1`` marks the schema so later
-  versions can migrate. A database with a newer version is refused.
+- One table, ``devices``; ``PRAGMA user_version`` marks the schema. Version 2 added
+  ``deleted_at``; a version 1 database is migrated in place on first access, under
+  a write lock. A database with a newer version is refused.
+- ``remove`` is logical (ADR-12): it sets ``deleted_at`` and keeps the row and its
+  encrypted key. Every read ignores removed devices, except the checks about the
+  master key, which must keep protecting them.
 - The database file is pre-created with ``O_CREAT | O_EXCL`` and forced to mode
   600 with ``fchmod`` (umask-independent); SQLite journals inherit that mode.
 - ``local_key`` is encrypted with Fernet under the master key in
@@ -18,7 +22,8 @@ Design choices:
   one transaction, so it is safe from any thread. Calls take well under a
   millisecond on local disk; async code may call them directly or through
   ``asyncio.to_thread``. ``known_devices`` fits the ``create_app`` provider.
-- No update/upsert yet: adding an existing id is ``DuplicateDeviceError``.
+- No update/upsert yet: adding an existing id is ``DuplicateDeviceError``. Adding
+  a removed id brings it back with the new data and key, keeping ``created_at``.
 """
 
 import builtins
@@ -45,7 +50,7 @@ from smarthouse.settings import Settings
 
 DB_FILENAME = "smarthouse.db"
 MASTER_KEY_FILENAME = "master.key"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DB_FILE_MODE = 0o600
 
 _SCHEMA = """
@@ -56,7 +61,8 @@ CREATE TABLE IF NOT EXISTS devices (
     version TEXT NULL,
     local_key_enc BLOB NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT NULL
 )
 """
 _COLUMNS = "id, name, ip, version, created_at, updated_at"
@@ -125,9 +131,21 @@ class DeviceRepository:
         _require(local_key, "local_key")
         stamp = self._now().astimezone(UTC).isoformat()
         with self._transaction() as conn:
-            if conn.execute("SELECT 1 FROM devices WHERE id = ?", (device_id,)).fetchone():
+            row = conn.execute(
+                "SELECT deleted_at FROM devices WHERE id = ?", (device_id,)
+            ).fetchone()
+            if row is not None and row[0] is None:
                 raise DuplicateDeviceError(device_id)
             token = self._cipher(conn, create=True).encrypt(local_key.encode())
+            if row is not None:
+                cursor = conn.execute(
+                    "UPDATE devices SET name = ?, ip = ?, version = ?, local_key_enc = ?,"
+                    " updated_at = ?, deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL",
+                    (name, ip, version, token, stamp, device_id),
+                )
+                if cursor.rowcount == 0:  # brought back by someone else meanwhile
+                    raise DuplicateDeviceError(device_id)
+                return self._get(conn, device_id)
             try:
                 conn.execute(
                     "INSERT INTO devices (id, name, ip, version, local_key_enc, created_at,"
@@ -136,13 +154,16 @@ class DeviceRepository:
                 )
             except sqlite3.IntegrityError:
                 raise DuplicateDeviceError(device_id) from None
-        return self.get(device_id)
+            return self._get(conn, device_id)
 
     def get(self, device_id: str) -> Device:
         with self._transaction() as conn:
-            row = conn.execute(
-                f"SELECT {_COLUMNS} FROM devices WHERE id = ?", (device_id,)
-            ).fetchone()
+            return self._get(conn, device_id)
+
+    def _get(self, conn: sqlite3.Connection, device_id: str) -> Device:
+        row = conn.execute(
+            f"SELECT {_COLUMNS} FROM devices WHERE id = ? AND deleted_at IS NULL", (device_id,)
+        ).fetchone()
         if row is None:
             raise DeviceNotFoundError(device_id)
         return _device(row)
@@ -150,12 +171,20 @@ class DeviceRepository:
     def list(self) -> builtins.list[Device]:
         """All devices, oldest first."""
         with self._transaction() as conn:
-            rows = conn.execute(f"SELECT {_COLUMNS} FROM devices ORDER BY created_at, id")
+            rows = conn.execute(
+                f"SELECT {_COLUMNS} FROM devices WHERE deleted_at IS NULL ORDER BY created_at, id"
+            )
             return [_device(row) for row in rows]
 
     def remove(self, device_id: str) -> None:
+        """Hide a device, keeping its row and encrypted key; ``add`` brings it back."""
+        stamp = self._now().astimezone(UTC).isoformat()
         with self._transaction() as conn:
-            cursor = conn.execute("DELETE FROM devices WHERE id = ?", (device_id,))
+            cursor = conn.execute(
+                "UPDATE devices SET updated_at = ?, deleted_at = ?"
+                " WHERE id = ? AND deleted_at IS NULL",
+                (stamp, stamp, device_id),
+            )
             if cursor.rowcount == 0:
                 raise DeviceNotFoundError(device_id)
 
@@ -167,14 +196,18 @@ class DeviceRepository:
         """The decrypted local_key. For the driver only: never log or return it."""
         with self._transaction() as conn:
             row = conn.execute(
-                "SELECT local_key_enc FROM devices WHERE id = ?", (device_id,)
+                "SELECT local_key_enc FROM devices WHERE id = ? AND deleted_at IS NULL",
+                (device_id,),
             ).fetchone()
             if row is None:
                 raise DeviceNotFoundError(device_id)
             return self._decrypt(conn, row[0])
 
     def verify(self) -> None:
-        """Check that the master key decrypts a stored key. No-op when empty."""
+        """Check that the master key decrypts a stored key, of a removed device too.
+
+        No-op when the database has no rows.
+        """
         with self._transaction() as conn:
             row = conn.execute("SELECT local_key_enc FROM devices LIMIT 1").fetchone()
             if row is not None:
@@ -224,12 +257,25 @@ class DeviceRepository:
             os.close(fd)
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:
-        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if self._schema_version(conn) == SCHEMA_VERSION:
+            return
+        # Look again under the write lock: another thread or process may have migrated.
+        conn.execute("BEGIN IMMEDIATE")
+        if self._schema_version(conn) < SCHEMA_VERSION:
+            conn.execute(_SCHEMA)
+            # The table may be there already: version 1, or 0 when the first release
+            # was stopped between creating the table and marking the version.
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(devices)")}
+            if "deleted_at" not in columns:
+                conn.execute("ALTER TABLE devices ADD COLUMN deleted_at TEXT NULL")
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.commit()
+
+    def _schema_version(self, conn: sqlite3.Connection) -> int:
+        version: int = conn.execute("PRAGMA user_version").fetchone()[0]
         if version > SCHEMA_VERSION:
             raise DeviceStoreError(
                 f"{self.db_path} has schema version {version}; "
                 f"this build supports up to {SCHEMA_VERSION}"
             )
-        if version < SCHEMA_VERSION:
-            conn.execute(_SCHEMA)
-            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        return version
