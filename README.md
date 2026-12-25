@@ -64,7 +64,7 @@ Variáveis de ambiente, ou um `.env` em `backend/`:
 
 ### Backup
 
-`data/` guarda `smarthouse.db`, com as `local_key` cifradas, e `master.key`, a chave que as decifra. **Faça backup dos dois juntos.** Sem a `master.key` as `local_key` não têm como ser recuperadas. Nesse caso, apague o banco e reimporte pela Tuya Cloud. Nunca publique nenhum dos dois.
+`data/` guarda `smarthouse.db`, com as `local_key` cifradas, e `master.key`, a chave que as decifra. **Faça backup dos dois juntos.** Sem a `master.key` as `local_key` não têm como ser recuperadas. Nesse caso, pare o app, apague o banco, inicie de novo e reimporte pela Tuya Cloud. Nunca publique nenhum dos dois.
 
 ## Desenvolvimento
 

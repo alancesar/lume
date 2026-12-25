@@ -11,9 +11,10 @@ Errors:
   is updated (no upsert yet).
 - 422 is always a ``ConfigReport``: one issue per bad field, ``path`` being the
   field and ``message`` pydantic's text. The submitted values are never echoed.
-- 503 ``{"detail": "device store unavailable"}`` when the app has no repository.
-- 500: master key or database errors are not caught; their messages carry
-  paths only.
+- 503 ``{"detail": "device store unavailable"}`` when the app has no repository, or
+  when the master key on disk is missing, too open, malformed or does not decrypt
+  the stored keys. Nothing is stored; the log has the error type and the path.
+- 500: SQLite and file system errors are not caught; their messages carry paths only.
 """
 
 import asyncio
@@ -24,7 +25,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, IPvAnyAddress, SecretStr, field_validator
 
 from smarthouse.api.config import ensure_initial_config
-from smarthouse.api.deps import ConfigReport, get_device_repository
+from smarthouse.api.deps import (
+    ConfigReport,
+    device_store_errors_as_503,
+    fresh_device_repository,
+    get_device_repository,
+)
 from smarthouse.devices import Device, DeviceRepository, DuplicateDeviceError
 from smarthouse.state import StateStore
 
@@ -87,7 +93,7 @@ router = APIRouter()
     responses={
         409: {"description": "A device with this id already exists"},
         422: {"model": ConfigReport, "description": "Invalid body"},
-        503: {"description": "No device store configured"},
+        503: {"description": "No device store, or its master key is unusable"},
     },
 )
 async def add_device(
@@ -96,14 +102,16 @@ async def add_device(
     repo: Annotated[DeviceRepository, Depends(get_device_repository)],
 ) -> DeviceOut:
     try:
-        device = await asyncio.to_thread(
-            repo.add,
-            body.id,
-            body.name,
-            body.local_key.get_secret_value(),
-            ip=str(body.ip) if body.ip is not None else None,
-            version=body.version,
-        )
+        with device_store_errors_as_503():
+            fresh = await asyncio.to_thread(fresh_device_repository, repo)
+            device = await asyncio.to_thread(
+                fresh.add,
+                body.id,
+                body.name,
+                body.local_key.get_secret_value(),
+                ip=str(body.ip) if body.ip is not None else None,
+                version=body.version,
+            )
     except DuplicateDeviceError:
         raise HTTPException(status_code=409, detail="device already exists") from None
     await reload_state(request)

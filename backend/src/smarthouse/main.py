@@ -67,7 +67,7 @@ def create_app(
     (503 without it); `cloud_client` lists the Tuya Cloud devices for the import
     (503 without it; tests pass a fake). Both are kept in `app.state`; the client
     runs through `app.state.cloud_runner`, which waits `cloud_timeout` seconds at
-    most and allows one cloud call at a time (see `CloudImportRunner`). Callers
+    most and allows one live cloud call at a time (see `CloudImportRunner`). Callers
     usually pass `known_devices=device_repository.known_devices`; adds reload the
     state store so new ids appear at once.
 
