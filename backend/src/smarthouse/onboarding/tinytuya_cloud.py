@@ -13,6 +13,9 @@ tinytuya's quirks handled here:
   ``TRANSIENT_CODES``. A non-JSON or empty answer (``failed: None``, e.g. a 5xx
   page) is ``CloudUnavailableError``. Tested against the real class.
 - ``.error`` drops Tuya's numeric ``code``, so a subclass keeps the last one.
+- When Tuya answers "token invalid" to the token request itself, tinytuya asks for
+  another token, and again, until ``RecursionError`` (hundreds of requests). The same
+  subclass stops at the first refusal; a token that expires later is still renewed.
 - No request timeout can be passed; ``CloudImportRunner`` bounds the wait.
 - Failures come back as ``{"Error": ...}`` dicts or as ``requests`` exceptions;
   both become ``CloudUnavailableError`` without the original text (``from None``).
@@ -65,18 +68,20 @@ TRANSIENT_CODES = frozenset(
 
 
 def _open_cloud(**kwargs: Any) -> Any:
-    """A `tinytuya.Cloud` that also keeps the code of the last answer in `last_code`."""
+    """A `tinytuya.Cloud` that keeps the last answer's code and never loops for a token."""
 
-    class CodeKeepingCloud(tinytuya.Cloud):  # type: ignore[misc]
+    class SafeCloud(tinytuya.Cloud):  # type: ignore[misc]
         last_code: int | None = None
 
-        def _tuyaplatform(self, *args: Any, **kwargs: Any) -> Any:
-            answer = super()._tuyaplatform(*args, **kwargs)
+        def _tuyaplatform(self, uri: str, *args: Any, **kwargs: Any) -> Any:
+            if uri.startswith("token?"):
+                kwargs["recursive"] = True  # "already a retry": do not renew from here
+            answer = super()._tuyaplatform(uri, *args, **kwargs)
             code = answer.get("code") if isinstance(answer, dict) else None
             self.last_code = code if isinstance(code, int) else None
             return answer
 
-    return CodeKeepingCloud(**kwargs)
+    return SafeCloud(**kwargs)
 
 
 class TinyTuyaCloudClient:
