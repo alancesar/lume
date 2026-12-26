@@ -27,6 +27,8 @@ export interface ManualRegistrationProps {
   onBack: () => void
   /** The lamp is stored and in a room (or the user moves on): the gate checks the status again. */
   onDone: () => void
+  /** The lamp is stored, but the result screen shows before `onDone`. */
+  onStored?: () => void
 }
 
 const HINTS = {
@@ -46,7 +48,7 @@ function unplaced({ id, name, initial_config: config }: CreatedDevice): Unplaced
 /** Ids and keys: no autofill, spelling or capitals. */
 const CODE_INPUT = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'none' } as const
 
-export function ManualRegistration({ onBack, onDone }: ManualRegistrationProps) {
+export function ManualRegistration({ onBack, onDone, onStored }: ManualRegistrationProps) {
   const [values, setValues] = useState<ManualDevice>(EMPTY_DEVICE)
   const [errors, setErrors] = useState<DeviceErrors>({})
   const [alert, setAlert] = useState<InlineAlertProps | null>(null)
@@ -83,6 +85,7 @@ export function ManualRegistration({ onBack, onDone }: ManualRegistrationProps) 
           const next = unplaced(created)
           if (next) {
             setResult(next)
+            onStored?.()
             return
           }
         }

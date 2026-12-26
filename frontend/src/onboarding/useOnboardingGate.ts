@@ -3,9 +3,12 @@
 // so there is nothing to onboard), `onboarding` when pending, `error` on
 // anything else (network, timeout, other statuses). Once it settles on `home`
 // or `onboarding` nothing checks again.
+//
+// Lamps stored without a config.yaml mean that its first write failed. The gate
+// asks for it once more, so a reload is never stuck on a form that answers 409.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getOnboardingStatus } from '@/api/client'
+import { createInitialConfig, getOnboardingStatus } from '@/api/client'
 import { UnavailableError } from '@/api/errors'
 
 export type GateState = 'checking' | 'home' | 'onboarding' | 'error'
@@ -33,9 +36,15 @@ export function useOnboardingGate(): OnboardingGate {
       setRetrying(false)
       setState(next)
     }
-    getOnboardingStatus().then(
-      (status) => settle(status.onboarded ? 'home' : 'onboarding'),
-      (error: unknown) => settle(error instanceof UnavailableError ? 'home' : 'error'),
+    const check = async (): Promise<GateState> => {
+      const status = await getOnboardingStatus()
+      if (status.onboarded) return 'home'
+      if (!live || status.device_count === 0 || status.has_config) return 'onboarding'
+      const { initial_config } = await createInitialConfig()
+      return initial_config === 'created' || initial_config === 'exists' ? 'home' : 'onboarding'
+    }
+    check().then(settle, (error: unknown) =>
+      settle(error instanceof UnavailableError ? 'home' : 'error'),
     )
     return () => {
       live = false
