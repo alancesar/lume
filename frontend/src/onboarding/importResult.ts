@@ -27,6 +27,16 @@ export function existsTitle(count: number): string {
   return count === 1 ? '1 já estava cadastrada' : `${count} já estavam cadastradas`
 }
 
+export function updatedTitle(count: number): string {
+  return count === 1 ? '1 teve a chave atualizada' : `${count} tiveram a chave atualizada`
+}
+
+export function updatedCaption(count: number): string {
+  return count === 1
+    ? 'A chave nova da Tuya já está salva.'
+    : 'As chaves novas da Tuya já estão salvas.'
+}
+
 /** `devices`: the a2NQ wording, when nothing was imported. */
 export function discardTitle(count: number, devices: boolean): string {
   if (count === 1) return devices ? '1 dispositivo ficou de fora' : '1 ficou de fora'
@@ -59,15 +69,6 @@ export function deviceName(name: string): string {
   return name.trim() === '' ? 'Sem nome' : name
 }
 
-/**
- * The result with its `updated` lamps (stored ones with a new key) among the
- * `exists`: Paper has no group for them yet, and they are not new nor discarded.
- */
-export function withUpdatedAsExisting(result: CloudImportResult): CloudImportResult {
-  const updated = result.updated.map(({ id, name }) => ({ id, name, reason: 'exists' as const }))
-  return { ...result, updated: [], skipped: [...updated, ...result.skipped] }
-}
-
 /** `exists` goes to "Já cadastradas"; every other reason is a discard. */
 export function splitSkipped(skipped: SkippedDevice[]): {
   existing: SkippedDevice[]
@@ -79,20 +80,42 @@ export function splitSkipped(skipped: SkippedDevice[]): {
   }
 }
 
+/** Stored lamps the account sent, `known` in all, `count` of them with a new key. */
+function updatedKeys(count: number, known: number): string {
+  if (known === 1) return 'A lâmpada desta conta já estava cadastrada. A chave dela foi atualizada.'
+  const keys =
+    count === 1
+      ? 'A chave de uma delas foi atualizada.'
+      : count === known
+        ? 'As chaves delas foram atualizadas.'
+        : `As chaves de ${count} delas foram atualizadas.`
+  return `Todas já estavam cadastradas. ${keys}`
+}
+
 // "Nenhuma lâmpada nova": what the account sent, then what happened to the
 // config (`exists`: untouched; `created`: "Casa" was made from what is stored).
-function nothingNewBody(config: 'created' | 'exists', skipped: SkippedDevice[]): string {
+function nothingNewBody(
+  config: 'created' | 'exists',
+  updated: number,
+  skipped: SkippedDevice[],
+): string {
   const { existing, discarded } = splitSkipped(skipped)
-  const allStored = existing.length > 0
-  const found = allStored
-    ? 'Todas as lâmpadas desta conta já estavam cadastradas.'
-    : discarded.length > 0
-      ? 'A conta tem dispositivos, mas nenhum pôde ser usado na rede local.'
-      : 'A Tuya Cloud não devolveu nenhum dispositivo desta conta.'
+  const known = updated + existing.length
+  if (updated > 0) {
+    const keys = updatedKeys(updated, known)
+    if (config === 'exists') return keys
+    return `${keys} O cômodo “Casa” foi criado com ${known === 1 ? 'ela' : 'elas'}.`
+  }
+  const found =
+    known > 0
+      ? 'Todas as lâmpadas desta conta já estavam cadastradas.'
+      : discarded.length > 0
+        ? 'A conta tem dispositivos, mas nenhum pôde ser usado na rede local.'
+        : 'A Tuya Cloud não devolveu nenhum dispositivo desta conta.'
   const outcome =
     config === 'exists'
       ? 'Nada mudou na sua casa.'
-      : allStored
+      : known > 0
         ? 'O cômodo “Casa” foi criado com elas.'
         : 'O cômodo “Casa” foi criado com as lâmpadas que você já tinha.'
   return `${found} ${outcome}`
@@ -100,6 +123,7 @@ function nothingNewBody(config: 'created' | 'exists', skipped: SkippedDevice[]):
 
 export function resultSummary({
   imported,
+  updated,
   skipped,
   initial_config,
 }: CloudImportResult): ResultSummary {
@@ -129,7 +153,7 @@ export function resultSummary({
         return {
           screen: 'reimport',
           headline: NOTHING_NEW,
-          body: nothingNewBody(initial_config, skipped),
+          body: nothingNewBody(initial_config, updated.length, skipped),
         }
       }
       if (initial_config === 'exists') {
@@ -138,7 +162,7 @@ export function resultSummary({
       return {
         screen: 'imported',
         headline: importedTitle(count),
-        body: `${skipped.length > 0 ? 'Elas' : 'Todas'} foram para o cômodo “Casa”. Depois você reorganiza no editor de YAML.`,
+        body: `${updated.length + skipped.length > 0 ? 'Elas' : 'Todas'} foram para o cômodo “Casa”. Depois você reorganiza no editor de YAML.`,
       }
   }
 }

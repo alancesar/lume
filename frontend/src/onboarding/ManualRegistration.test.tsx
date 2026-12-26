@@ -15,6 +15,8 @@ function json(body: unknown, status = 200): Response {
 }
 
 const STORED = { id: 'bf01', name: 'Teto', ip: '192.168.0.42', version: '3.4', created_at: 'x' }
+const saved = (initial_config: string) => json({ ...STORED, initial_config }, 201)
+const retried = (initial_config: string) => json({ initial_config })
 
 const fetchMock = vi.fn<typeof fetch>()
 let desktop: boolean
@@ -210,7 +212,7 @@ describe('save', () => {
   it('201: POSTs exactly the five keys once, clears the form, then hands back', async () => {
     fetchMock.mockImplementation(async () => {
       expect(onDone).not.toHaveBeenCalled()
-      return json(STORED, 201)
+      return saved('created')
     })
     renderForm()
     await fill()
@@ -288,5 +290,132 @@ describe('save', () => {
     expect(shown()).toEqual(FILLED)
     await userEvent.click(submit())
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+// Paper: Onboarding / 4 Manual / Falha na config and Config mantida.
+describe('the lamp is stored but in no room', () => {
+  const headline = () => screen.findByRole('heading', { level: 2, name: 'Lâmpada salva' })
+  const retry = () => screen.getByRole('button', { name: 'Tentar de novo' })
+  const urls = () => fetchMock.mock.calls.map(([input]) => String(input))
+
+  async function save(...replies: (Response | Error)[]) {
+    for (const reply of replies) {
+      if (reply instanceof Error) fetchMock.mockRejectedValueOnce(reply)
+      else fetchMock.mockResolvedValueOnce(reply)
+    }
+    renderForm()
+    await fill()
+    await userEvent.click(submit())
+    await headline()
+  }
+
+  function expectLamp() {
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('heading', { level: 1, name: 'Cadastro manual' })).toBeTruthy()
+    expect(within(header).getByText('Resultado')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Voltar' })).toBeNull()
+    const row = within(screen.getByRole('list', { name: 'Lâmpada salva' })).getByRole('listitem')
+    expect([...row.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Teto', 'bf01'])
+    expect(row.querySelector('svg')!.getAttribute('class')).toMatch(/lucide-check(\s|$)/)
+  }
+
+  const expectAlert = (title: string, message: string) =>
+    expect(screen.getByRole('alert').textContent).toBe(title + message)
+
+  it('failed: what happened, and "Tentar de novo" does not send the lamp again', async () => {
+    await save(saved('failed'), retried('created'))
+    expectLamp()
+    expect(screen.getByText('Mas o cômodo “Casa” não foi criado.')).toBeTruthy()
+    expectAlert(
+      'Não foi possível criar a configuração',
+      'Tente de novo: a lâmpada continua salva e o cômodo “Casa” é criado com ela.',
+    )
+    expect(screen.getByRole('alert').className).toMatch(/--color-danger\)_14%/)
+    expect(screen.getAllByRole('button')).toEqual([retry()])
+    expect(onDone).not.toHaveBeenCalled()
+    await userEvent.click(retry())
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(urls()).toEqual(['/api/devices', '/api/onboarding/config'])
+    expect(fetchMock.mock.calls[1]![1]?.body).toBeUndefined()
+  })
+
+  it('exists: the notice to place it in a room, then "Ir para a casa"', async () => {
+    await save(saved('exists'))
+    expectLamp()
+    expectAlert(
+      'Sua configuração foi mantida',
+      'Já havia um config.yaml. Coloque a nova lâmpada em um cômodo no editor de YAML.',
+    )
+    expect(screen.getByRole('alert').className).toMatch(/--color-accent\)_14%/)
+    expect(screen.queryByText(/não foi criado/)).toBeNull()
+    expect(onDone).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Ir para a casa' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a retry that fails again keeps the screen and can be repeated', async () => {
+    await save(saved('failed'), retried('failed'), retried('created'))
+    await userEvent.click(retry())
+    await vi.waitFor(() => expect(retry().getAttribute('aria-busy')).toBe('false'))
+    expect(screen.getByText('Não foi possível criar a configuração')).toBeTruthy()
+    expect(onDone).not.toHaveBeenCalled()
+    await userEvent.click(retry())
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+  })
+
+  it('a retry that finds a config.yaml shows that it was kept', async () => {
+    await save(saved('failed'), retried('exists'))
+    await userEvent.click(retry())
+    expect(await screen.findByText('Sua configuração foi mantida')).toBeTruthy()
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('a retry without network says so, and the next failure is about the config again', async () => {
+    await save(saved('failed'), new TypeError('Failed to fetch'), retried('failed'))
+    await userEvent.click(retry())
+    await screen.findByText('Não foi possível falar com o Smarthouse')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    await userEvent.click(retry())
+    expect(await screen.findByText('Não foi possível criar a configuração')).toBeTruthy()
+  })
+
+  it('a lost answer may have created "Casa": "exists" on the next retry is not "kept"', async () => {
+    await save(saved('failed'), new TypeError('Failed to fetch'), retried('exists'))
+    await userEvent.click(retry())
+    await screen.findByText('Não foi possível falar com o Smarthouse')
+    await userEvent.click(retry())
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Sua configuração foi mantida')).toBeNull()
+  })
+
+  it('the lamp was removed meanwhile (skipped): back to the empty form', async () => {
+    await save(saved('failed'), retried('skipped'))
+    await userEvent.click(retry())
+    expect(await screen.findByRole('button', { name: 'Adicionar lâmpada' })).toBeTruthy()
+    expect(shown()).toEqual(['', '', '', '', ''])
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  it('leaving mid-retry: a late "created" still makes the gate check again', async () => {
+    await save(saved('failed'))
+    let resolve!: (response: Response) => void
+    fetchMock.mockImplementation(() => new Promise<Response>((r) => (resolve = r)))
+    await userEvent.click(retry())
+    cleanup()
+    resolve(retried('created'))
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+  })
+
+  it('while retrying: busy, and a second click sends nothing', async () => {
+    await save(saved('failed'))
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}))
+    await userEvent.click(retry())
+    expect(retry().getAttribute('aria-busy')).toBe('true')
+    hasClass(retry(), 'opacity-85')
+    hasClass(retry().querySelector('svg')!, 'animate-spin')
+    await userEvent.click(retry())
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

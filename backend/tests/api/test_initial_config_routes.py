@@ -253,3 +253,58 @@ def test_manual_device_is_kept_and_the_failed_config_is_told(
     assert KEY_M not in response.text and "disk on fire" not in response.text
     assert repo.known_devices() == ["dev-m"]
     assert not store.path.exists()
+
+
+def test_retry_creates_the_config_that_failed_without_sending_the_device_again(
+    client: TestClient,
+    store: ConfigStore,
+    events: list[Event],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(self: ConfigStore, text: str, known: Any) -> bool:
+        raise OSError("disk on fire")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ConfigStore, "create", broken)
+        device = {"id": "dev-m", "name": "Abajur", "local_key": KEY_M}
+        assert client.post("/api/devices", json=device).json()["initial_config"] == "failed"
+        still = client.post("/api/onboarding/config")
+        assert (still.status_code, still.json()) == (200, {"initial_config": "failed"})
+        assert "disk on fire" not in still.text
+
+    retry = client.post("/api/onboarding/config")
+    assert (retry.status_code, retry.json()) == (200, {"initial_config": "created"})
+    text = store.read_text()
+    assert text is not None
+    config = validate_config(text, ["dev-m"]).config
+    assert config is not None
+    assert [(r.id, [lamp.device for lamp in r.lamps]) for r in config.rooms] == [
+        ("casa", ["dev-m"])
+    ]
+    assert KEY_M not in text
+    assert len(reloaded(events)) == 1
+    assert client.get("/api/onboarding/status").json()["onboarded"] is True
+
+
+def test_retry_never_overwrites_a_config(
+    client: TestClient, store: ConfigStore, events: list[Event]
+) -> None:
+    store.path.parent.mkdir(parents=True, exist_ok=True)
+    store.path.write_text(EXISTING)
+    device = {"id": "dev-m", "name": "Abajur", "local_key": KEY_M}
+    assert client.post("/api/devices", json=device).status_code == 201
+    assert client.post("/api/onboarding/config").json() == {"initial_config": "exists"}
+    assert store.path.read_bytes() == EXISTING.encode()
+    assert reloaded(events) == []
+
+
+def test_retry_with_no_device_writes_nothing(client: TestClient, store: ConfigStore) -> None:
+    assert client.post("/api/onboarding/config").json() == {"initial_config": "skipped"}
+    assert not store.path.exists()
+
+
+def test_retry_without_a_device_store_is_503(store: ConfigStore) -> None:
+    with TestClient(create_app(FakeDriver(), store, known_devices=lambda: [])) as client:
+        response = client.post("/api/onboarding/config")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "device store unavailable"}

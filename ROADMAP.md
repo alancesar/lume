@@ -31,7 +31,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - `events.py` e `api/events.py`: `EventBus` com fila limitada por cliente (cliente lento recebe `resync` e é desconectado) e ponte store → SSE.
 - API sob `/api`:
   - Config e controle: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `GET /events`.
-  - Onboarding: `GET /onboarding/status`, `POST /onboarding/import` (resposta com `imported`, `updated`, `skipped` e `initial_config`; reimportar troca a chave que mudou na nuvem), `POST /devices` (201) e `DELETE /devices/{id}` (204).
+  - Onboarding: `GET /onboarding/status`, `POST /onboarding/import` (resposta com `imported`, `updated`, `skipped` e `initial_config`; reimportar troca a chave que mudou na nuvem), `POST /onboarding/config` (tenta de novo só o YAML inicial), `POST /devices` (201) e `DELETE /devices/{id}` (204).
   - Códigos: todo 422 usa o formato `ConfigReport` (ADR-11). 404 sem config, 409 offline ou id duplicado, 502 falha do driver ou da nuvem, 503 sem store, repositório ou cliente da nuvem, ou com a chave mestra do disco inutilizável (conferida antes de cadastrar ou importar).
 - `create_app(driver, config_store, known_devices)`, com opções só por palavra-chave: SSE, timeout, reconexão, `device_repository`, `cloud_client`, `lifecycle` e `request_scan`.
 - CLI:
@@ -115,7 +115,7 @@ React, Vite e shadcn, fiel ao design aprovado, consumindo a API do backend em `-
 - [x] Build servido pelo FastAPI
 
 O milestone 5 foi fechado em 2026-12-20. O onboarding veio no milestone 6 (#44), fechado em 2026-12-21. Acompanhamentos: #65 (nomes das lâmpadas não atribuídas), #69 (teste instável) e #72 (scroll da Home).
-Acompanhamentos do onboarding: #81 (a API já devolve `initial_config` no 201 do cadastro; faltam as telas de "falhou" e "mantida", que começam no Paper, e como tentar de novo sem 409), #82 (gerenciador de senhas pode salvar a local key e o Secret), #83 (foco no primeiro campo inválido), #84 (botões lado a lado no desktop do resultado), #85 (dois textos raros do resultado) e #86 (tailwind-merge com os tamanhos do tema).
+Acompanhamentos do onboarding: #82 (gerenciador de senhas pode salvar a local key e o Secret), #83 (foco no primeiro campo inválido), #84 (botões lado a lado no desktop do resultado), #85 (dois textos raros do resultado) e #86 (tailwind-merge com os tamanhos do tema).
 
 ## Etapa 4: Integração e entrega da v1
 - [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)

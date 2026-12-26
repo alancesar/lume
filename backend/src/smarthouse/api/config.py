@@ -157,11 +157,11 @@ InitialConfig = Literal["created", "exists", "failed", "skipped"]
 async def ensure_initial_config(request: Request) -> InitialConfig:
     """Write the initial YAML (room "Casa", every stored device) if there is none.
 
-    Runs at the end of onboarding: after a cloud import and after a manual
-    ``POST /devices``. Goes through ``ConfigStore.create``, so it validates
-    against the app's known devices and never overwrites a file. Emits
-    ``config.reloaded`` only when the file was written. Never raises: a
-    failure is logged (exception type only, no content) and answered as
+    Runs at the end of onboarding: after a cloud import, after a manual ``POST
+    /devices`` and on ``POST /onboarding/config`` (a retry). Goes through
+    ``ConfigStore.create``, so it validates against the app's known devices and never
+    overwrites a file. Emits ``config.reloaded`` only when the file was written. Never
+    raises: a failure is logged (exception type only, no content) and answered as
     ``"failed"``, so the devices already stored are not hidden by an error.
     ``"skipped"`` means the repository is empty.
     """

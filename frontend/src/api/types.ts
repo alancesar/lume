@@ -150,6 +150,11 @@ export interface CreatedDevice extends StoredDevice {
   initial_config: InitialConfig
 }
 
+/** 200 of POST /api/onboarding/config. */
+export interface InitialConfigResult {
+  initial_config: InitialConfig
+}
+
 /** 200 of POST /api/onboarding/import. */
 export interface CloudImportResult {
   imported: StoredDevice[]

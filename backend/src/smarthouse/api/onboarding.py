@@ -22,8 +22,13 @@ Then, if there is no config file yet, it writes the initial YAML: one room
 - ``created``: the file was written and ``config.reloaded`` was emitted.
 - ``exists``: a config file was already there; it is left untouched, no event.
 - ``failed``: writing it failed (logged without content). Still 200: the
-  devices above are stored; a later import or manual add retries.
+  devices above are stored; ``POST /onboarding/config`` retries, and so does a later
+  import or manual add.
 - ``skipped``: the repository is empty, so there is nothing to write.
+
+``POST /onboarding/config`` (no body) only does that last step again, for a ``failed``: it
+stores no device and never overwrites a file. It answers 200 ``{initial_config}`` with the
+same values, ``failed`` included.
 
 Errors:
 - 422 is always a ``ConfigReport``. A bad body gives one issue per field
@@ -113,6 +118,10 @@ class ImportOut(BaseModel):
     initial_config: InitialConfig
 
 
+class InitialConfigOut(BaseModel):
+    initial_config: InitialConfig
+
+
 def skipped_out(skipped: SkippedDevice) -> SkippedOut:
     return SkippedOut(id=skipped.id, name=skipped.name, reason=skipped.reason)
 
@@ -189,3 +198,12 @@ async def import_from_cloud(
         initial_config=initial_config,
     )
     return JSONResponse(out.model_dump(mode="json"))
+
+
+@router.post(
+    "/onboarding/config",
+    responses={503: {"description": "No device store configured"}},
+    dependencies=[Depends(get_device_repository)],
+)
+async def retry_initial_config(request: Request) -> InitialConfigOut:
+    return InitialConfigOut(initial_config=await ensure_initial_config(request))

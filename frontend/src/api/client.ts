@@ -21,6 +21,7 @@ import type {
   ConfigText,
   CreatedDevice,
   DeviceCreateRequest,
+  InitialConfigResult,
   Lamp,
   LampCommand,
   OnboardingStatus,
@@ -170,4 +171,12 @@ export function importFromCloud(credentials: CloudImportRequest): Promise<CloudI
  */
 export function createDevice(device: DeviceCreateRequest): Promise<CreatedDevice> {
   return request<CreatedDevice>('/devices', 'POST', device)
+}
+
+/**
+ * Tries again to write the first config.yaml from the stored lamps, after an
+ * `initial_config: "failed"`. Nothing is stored again and no file is overwritten.
+ */
+export function createInitialConfig(): Promise<InitialConfigResult> {
+  return request<InitialConfigResult>('/onboarding/config', 'POST')
 }

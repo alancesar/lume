@@ -27,7 +27,11 @@ const WELCOME = 'Vamos encontrar suas lâmpadas'
 const ERROR_TITLE = 'Não foi possível verificar a instalação'
 const ERROR_BODY = 'Sem conexão com o Smarthouse. Confira a rede e tente de novo.'
 
+const NO_CONFIG: OnboardingStatus = { device_count: 1, has_config: false, onboarded: false }
+
 let statusReplies: Reply[]
+let deviceConfig: string
+let configReply: Reply
 let desktop: boolean
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
 
@@ -48,6 +52,8 @@ const networkDown: Reply = () => Promise.reject(new TypeError('Failed to fetch')
 
 beforeEach(() => {
   statusReplies = [() => json(ONBOARDED)]
+  deviceConfig = 'created'
+  configReply = () => json({ initial_config: 'created' })
   desktop = false
   window.history.replaceState(null, '')
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -66,8 +72,10 @@ beforeEach(() => {
     }
     if (url === '/api/state') return json(STATE)
     if (url === '/api/devices') {
-      return json({ id: 'bf01', name: 'Teto', ip: null, version: null, created_at: 'x' }, 201)
+      const stored = { id: 'bf01', name: 'Teto', ip: null, version: null, created_at: 'x' }
+      return json({ ...stored, initial_config: deviceConfig }, 201)
     }
+    if (url === '/api/onboarding/config') return configReply(init)
     if (url === '/api/onboarding/import') {
       return json({ imported: [], updated: [], skipped: [], initial_config: 'created' })
     }
@@ -234,4 +242,80 @@ describe('onboarding gate', () => {
     expect(within(banner).getByText('Smarthouse')).toBeTruthy()
     expect(screen.queryByRole('navigation')).toBeNull()
   })
+})
+
+// The config step of an import or manual add failed and its screen is gone.
+describe('lamps stored without a config.yaml', () => {
+  const configCalls = () =>
+    fetchMock.mock.calls.filter(([input]) => String(input) === '/api/onboarding/config').length
+
+  it.each(['created', 'exists'])(
+    'opening the app writes it (%s) and shows the Home',
+    async (is) => {
+      replyStatus(() => json(NO_CONFIG))
+      configReply = () => json({ initial_config: is })
+      renderApp()
+      expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+      expect([statusCalls(), configCalls()]).toEqual([1, 1])
+    },
+  )
+
+  it.each(['failed', 'skipped'])('still not possible (%s): onboarding, tried once', async (is) => {
+    replyStatus(() => json(NO_CONFIG))
+    configReply = () => json({ initial_config: is })
+    renderApp()
+    expect(await screen.findByRole('heading', { name: WELCOME })).toBeTruthy()
+    expect(configCalls()).toBe(1)
+    expect(stateCalls()).toBe(0)
+  })
+
+  it('no answer: the error screen, whose "Tentar de novo" checks everything again', async () => {
+    replyStatus(() => json(NO_CONFIG))
+    configReply = networkDown
+    renderApp()
+    expect(await screen.findByRole('heading', { name: ERROR_TITLE })).toBeTruthy()
+    configReply = () => json({ initial_config: 'created' })
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+    expect([statusCalls(), configCalls()]).toEqual([2, 2])
+  })
+
+  it.each([
+    ['no lamp', PENDING],
+    ['onboarded', ONBOARDED],
+    ['a config but no lamp', { device_count: 0, has_config: true, onboarded: false }],
+  ])('%s: never asks for the config', async (_, status) => {
+    replyStatus(() => json(status))
+    renderApp()
+    await screen.findByRole('heading', { name: status.onboarded ? 'Casa' : WELCOME })
+    expect(configCalls()).toBe(0)
+  })
+
+  it.each([
+    ['failed', NO_CONFIG, 1],
+    ['exists', ONBOARDED, 0],
+  ] as const)(
+    'the back gesture on the manual result (%s) checks again and shows the Home',
+    async (config, status, calls) => {
+      replyStatus(
+        () => json(PENDING),
+        () => json(status),
+      )
+      deviceConfig = config
+      renderApp()
+      await userEvent.click(await screen.findByRole('button', { name: /Cadastrar manualmente/ }))
+      await userEvent.type(screen.getByLabelText('Nome'), 'Teto')
+      await userEvent.type(screen.getByLabelText('Device ID'), 'bf01')
+      await userEvent.type(screen.getByLabelText('Local key'), 'k')
+      await userEvent.click(screen.getByRole('button', { name: 'Adicionar lâmpada' }))
+      await screen.findByRole('heading', { name: 'Lâmpada salva' })
+      expect(statusCalls()).toBe(1)
+      act(() => {
+        window.history.replaceState(null, '')
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
+      })
+      expect(await screen.findByRole('heading', { name: 'Casa' })).toBeTruthy()
+      expect([statusCalls(), configCalls()]).toEqual([2, calls])
+    },
+  )
 })

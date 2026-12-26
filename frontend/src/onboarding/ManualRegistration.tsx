@@ -6,7 +6,7 @@ import { clsx } from 'clsx'
 import { ChevronDown, LoaderCircle } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createDevice } from '@/api/client'
-import type { ProtocolVersion } from '@/api/types'
+import type { CreatedDevice, ProtocolVersion } from '@/api/types'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/lib/buttons'
 import { Field, fieldAria, fieldControl } from './Field'
 import {
@@ -19,13 +19,16 @@ import {
   type ManualDevice,
 } from './manualDevice'
 import { InlineAlert, type InlineAlertProps } from './InlineAlert'
+import { ManualResultScreen, type ManualResultScreenProps } from './ManualResultScreen'
 import { OnboardingLayout } from './OnboardingLayout'
 import { ScreenHeader } from './ScreenHeader'
 
 export interface ManualRegistrationProps {
   onBack: () => void
-  /** The lamp is stored: the gate checks the status again. */
+  /** The lamp is stored and in a room (or the user moves on): the gate checks the status again. */
   onDone: () => void
+  /** The lamp is stored, but the result screen shows before `onDone`. */
+  onStored?: () => void
 }
 
 const HINTS = {
@@ -35,14 +38,22 @@ const HINTS = {
   version: 'Sem escolher, vale a descoberta na rede (ou 3.3).',
 }
 
+type Unplaced = Pick<ManualResultScreenProps, 'device' | 'config'>
+
+/** The stored lamp when it is in no room, which needs its own screen; null when all went well. */
+function unplaced({ id, name, initial_config: config }: CreatedDevice): Unplaced | null {
+  return config === 'failed' || config === 'exists' ? { device: { id, name }, config } : null
+}
+
 /** Ids and keys: no autofill, spelling or capitals. */
 const CODE_INPUT = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'none' } as const
 
-export function ManualRegistration({ onBack, onDone }: ManualRegistrationProps) {
+export function ManualRegistration({ onBack, onDone, onStored }: ManualRegistrationProps) {
   const [values, setValues] = useState<ManualDevice>(EMPTY_DEVICE)
   const [errors, setErrors] = useState<DeviceErrors>({})
   const [alert, setAlert] = useState<InlineAlertProps | null>(null)
   const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<Unplaced | null>(null)
   // Synchronous guard: a second submit before the re-render must not re-send.
   const inFlight = useRef(false)
   const live = useRef(true)
@@ -66,11 +77,17 @@ export function ManualRegistration({ onBack, onDone }: ManualRegistrationProps) 
     inFlight.current = true
     setSaving(true)
     createDevice(deviceBody(values)).then(
-      () => {
+      (created) => {
         if (live.current) {
           inFlight.current = false
           setSaving(false)
           setValues(EMPTY_DEVICE) // the key goes with it
+          const next = unplaced(created)
+          if (next) {
+            setResult(next)
+            onStored?.()
+            return
+          }
         }
         // Even after leaving mid-save: the lamp is stored, so the gate checks again.
         onDone()
@@ -84,6 +101,10 @@ export function ManualRegistration({ onBack, onDone }: ManualRegistrationProps) 
         else setErrors(failure.fields)
       },
     )
+  }
+
+  if (result) {
+    return <ManualResultScreen {...result} onDone={onDone} onRemoved={() => setResult(null)} />
   }
 
   const text = (key: 'name' | 'id' | 'local_key' | 'ip', label: string, hint?: string) => ({
