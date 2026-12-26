@@ -5,7 +5,7 @@
 
 import { ConfigReportError, ConflictError } from '@/api/errors'
 import type { DeviceCreateRequest, ProtocolVersion } from '@/api/types'
-import { EMPTY, UNREACHABLE } from './credentials'
+import { EMPTY, UNREACHABLE, serverAlert } from './credentials'
 import type { InlineAlertProps } from './InlineAlert'
 
 export const VERSIONS: ProtocolVersion[] = ['3.1', '3.2', '3.3', '3.4', '3.5']
@@ -98,5 +98,5 @@ export function saveFailure(error: unknown, values: ManualDevice): SaveFailure {
     }
     return { fields }
   }
-  return { alert: UNREACHABLE }
+  return { alert: serverAlert(error) }
 }

@@ -156,10 +156,21 @@ describe('saveFailure', () => {
     ['422 on a known and an unknown path', new ConfigReportError(report(['name'], ['dsd']))],
     ['network', new NetworkError(new TypeError('Failed to fetch'))],
     ['timeout', new TimeoutError(10_000)],
-    ['503', new UnavailableError('device store unavailable', 503, 'device store unavailable')],
+    ['another 503', new UnavailableError('x', 503, 'state store unavailable')],
+    ['503 without a detail', new UnavailableError('x', 503, null)],
     ['500', new ApiError('request failed with status 500', 500, null)],
     ['anything else', new Error('boom')],
   ])('%s: the one alert', (_, error) => {
     expect(saveFailure(error, VALID)).toEqual({ alert: UNREACHABLE })
+  })
+
+  it('503 for an unusable device store: not a network problem', () => {
+    const detail = 'device store unavailable'
+    expect(saveFailure(new UnavailableError(detail, 503, detail), VALID)).toEqual({
+      alert: {
+        title: 'O Smarthouse não conseguiu acessar os dados salvos',
+        message: 'Sua rede está bem. O motivo está no log do servidor.',
+      },
+    })
   })
 })
