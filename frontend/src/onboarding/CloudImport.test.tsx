@@ -287,6 +287,13 @@ describe('import errors', () => {
       NOTICE,
     ],
     [
+      '503 device store unavailable',
+      () => json({ detail: 'device store unavailable' }, 503),
+      'O Smarthouse não conseguiu acessar os dados salvos',
+      'Sua rede está bem. O motivo está no log do servidor.',
+      DANGER,
+    ],
+    [
       '503 unavailable',
       () => json({ detail: 'cloud import unavailable' }, 503),
       'Não foi possível falar com o Smarthouse',

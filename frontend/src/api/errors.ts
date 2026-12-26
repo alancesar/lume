@@ -45,7 +45,7 @@ export class UpstreamError extends ApiError {
   override name = 'UpstreamError'
 }
 
-/** 503: the backend was started without the needed store or client. */
+/** 503: the needed store or client is missing, unusable or busy; `detail` says which. */
 export class UnavailableError extends ApiError {
   override name = 'UnavailableError'
 }

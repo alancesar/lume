@@ -62,6 +62,17 @@ export const UNREACHABLE: InlineAlertProps = {
   title: 'Não foi possível falar com o Smarthouse',
   message: 'Confira a rede e tente de novo.',
 }
+const STORE_UNUSABLE: InlineAlertProps = {
+  title: 'O Smarthouse não conseguiu acessar os dados salvos',
+  message: 'Sua rede está bem. O motivo está no log do servidor.',
+}
+
+/** The alert for an error no field or cloud message explains. */
+export function serverAlert(error: unknown): InlineAlertProps {
+  // The master key is missing, too open or does not open the stored keys.
+  const unusable = error instanceof UnavailableError && error.detail === 'device store unavailable'
+  return unusable ? STORE_UNUSABLE : UNREACHABLE
+}
 
 const FIELDS = new Set<string>(['access_id', 'secret', 'region'])
 
@@ -84,5 +95,5 @@ export function importFailure(error: unknown, values: Credentials): ImportFailur
   if (error instanceof UnavailableError && error.detail === 'cloud import in progress') {
     return { alert: IN_PROGRESS }
   }
-  return { alert: UNREACHABLE }
+  return { alert: serverAlert(error) }
 }
