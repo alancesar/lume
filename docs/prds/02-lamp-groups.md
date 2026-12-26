@@ -12,11 +12,18 @@ O grupo é um nível intermediário: **cômodo → grupos → lâmpadas**. Ele �
 **Pronto quando:** o dono declara um grupo no YAML, o cartão aparece na Home e um único gesto muda todas as lâmpadas online do grupo.
 
 ## 2. Referência de design
-Paper, arquivo "Smarthouse", página "Experimentos", pranchetas "Grupos · A, C, D e E". São protótipos: antes do front, o `@designer` leva o design escolhido para as páginas oficiais.
+Paper, arquivo "Smarthouse". As telas oficiais estão nas páginas Mobile e Desktop:
 
-O design escolhido é o **cartão enxuto (E)**: só o brilho fica no cartão, e temperatura e cor ficam no sheet "Luz".
+- **"Home / Grupos / …"**: a nova Home, com a lista do grupo aberta, a falha parcial e o carregamento.
+- **"Luz / …"**: o sheet, em branco e em cor.
+- **"Grupos / Estados e toasts / …"** (só em Mobile): os estados do cartão e os avisos de falha.
+
+Os componentes (`GroupCard`, `LightSheet`, `LightButton` e `GroupLampItem`) estão na página Componentes, na seção "Grupos de lâmpadas".
+
+O design escolhido é o **cartão enxuto**: só o brilho fica no cartão, e temperatura e cor ficam no sheet "Luz". Ele era a opção E dos protótipos. Os protótipos de grupos foram apagados da página "Experimentos" depois do design oficial.
 
 ## 3. Decisões técnicas
+Registradas em [`docs/decisions.md`](../decisions.md), do ADR-13 ao ADR-16.
 
 | Tema | Decisão | Motivo |
 |---|---|---|
@@ -118,14 +125,14 @@ Os grupos ficam fora dos tópicos MQTT por enquanto.
 | Valores diferentes | Mostra "valores diferentes" ao lado do valor. Mover o controle iguala todas as online. |
 | Todas offline | Botão desabilitado e controles sem resposta ao toque. |
 
-O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo não estão escritos no protótipo; são propostas deste PRD.
+O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo não vieram dos protótipos; foram definidos neste PRD.
 
 **Capacidades.** O grupo mostra só os controles que todas as suas lâmpadas online suportam. Se uma delas não tem cor, o grupo não oferece cor.
 
 - **Cor:** usa o `supports_color` de hoje.
 - **Só brilho:** depende da [#89](https://github.com/alancesar/smarthouse/issues/89), que propõe um `supports_color_temp`. Até lá, o grupo mostra a temperatura sempre, como a tela da lâmpada já faz. Depois dela, `color_temp` segue a mesma regra de 422 da cor.
 
-**Última cor.** No protótipo, tocar em "Cor" volta à última cor usada. Hoje isso não acontece: ao passar para branco, o backend descarta a cor (`color: null`), e a tela da lâmpada usa uma cor padrão. Proposta: o backend guarda a última cor em memória e a expõe num campo novo, `last_color`, sem mudar o sentido de `color`. O valor se perde quando o backend reinicia, como os outros valores guardados.
+**Última cor.** Tocar em "Cor" deve voltar à última cor usada. Hoje isso não acontece: ao passar para branco, o backend descarta a cor (`color: null`), e a tela da lâmpada usa uma cor padrão. Decisão (ADR-16): o backend guarda a última cor em memória e a expõe num campo novo, `last_color`, sem mudar o sentido de `color`. O valor se perde quando o backend reinicia, como os outros valores guardados.
 
 ## 7. Interface
 A Home é a visão mais simplificada possível. Ajustes finos ficam para as páginas futuras de cada entidade (cômodo, grupo e lâmpada), fora deste PRD.
@@ -178,8 +185,8 @@ Aceitas em 2026-12-26.
 | 4 | Lâmpadas do grupo no YAML | Citadas por `id`. |
 
 ## 11. Ordem de trabalho
-1. **Aprovação deste PRD** (merge) e registro das decisões de arquitetura em `docs/decisions.md`.
-2. **Design no Paper:** telas oficiais do cartão, do sheet e da Home. Faltam as versões desktop e tema claro e a falha parcial.
+1. **Aprovação deste PRD** (feita, PR #101) e registro das decisões de arquitetura em `docs/decisions.md` (ADR-13 a ADR-16).
+2. **Design no Paper:** telas oficiais do cartão, do sheet e da Home, em mobile e desktop, com tema claro e falha parcial. Desenhadas em 2026-12-26; falta a revisão do dono.
 3. **Backend:** schema e regras do YAML; `groups` no estado; comando de grupo; `last_color`.
 4. **Frontend:** cálculo do estado do grupo; cartão e nova Home; sheet "Luz". O projeto não tem componente de sheet: usar o `<dialog>` nativo ou pedir aprovação para uma dependência.
 5. **Smoke test** com lâmpadas reais.
