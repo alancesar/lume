@@ -1,6 +1,6 @@
 # PRD 02: Grupos de lâmpadas
 
-Status: proposta, aguardando aprovação do dono (nenhum código escrito ainda)
+Status: decisões de produto aceitas pelo dono em 2026-12-26 (seção 10); nenhum código escrito ainda
 
 Complementa o [PRD 01](01-smarthouse-lan-lamp-control.md). O que não é citado aqui continua como está lá.
 
@@ -14,11 +14,11 @@ O grupo é um nível intermediário: **cômodo → grupos → lâmpadas**. Ele �
 ## 2. Referência de design
 Paper, arquivo "Smarthouse", página "Experimentos", pranchetas "Grupos · A, C, D e E". São protótipos: antes do front, o `@designer` leva o design escolhido para as páginas oficiais.
 
-Este PRD assume o **cartão enxuto (E)**: só o brilho fica no cartão, e temperatura e cor ficam no sheet "Luz". O contrato do backend é o mesmo se a escolha for o cartão A (decisão 1 da seção 10).
+O design escolhido é o **cartão enxuto (E)**: só o brilho fica no cartão, e temperatura e cor ficam no sheet "Luz".
 
-## 3. Decisões propostas
+## 3. Decisões técnicas
 
-| Tema | Proposta | Motivo |
+| Tema | Decisão | Motivo |
 |---|---|---|
 | Declaração | Grupos no YAML, dentro do cômodo, citando lâmpadas por `id` | Mantém o YAML como fonte única (ADR-06). A lista `lamps` do cômodo não muda, então quem já a lê (comandos, SSE, validação) continua funcionando. |
 | Comando | Endpoint próprio, `POST /groups/{id}/command` | O slider envia durante o arraste: uma requisição por ajuste, e não uma por lâmpada. O resultado parcial vem numa resposta só. |
@@ -128,14 +128,15 @@ O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo n
 **Última cor.** No protótipo, tocar em "Cor" volta à última cor usada. Hoje isso não acontece: ao passar para branco, o backend descarta a cor (`color: null`), e a tela da lâmpada usa uma cor padrão. Proposta: o backend guarda a última cor em memória e a expõe num campo novo, `last_color`, sem mudar o sentido de `color`. O valor se perde quando o backend reinicia, como os outros valores guardados.
 
 ## 7. Interface
+A Home é a visão mais simplificada possível. Ajustes finos ficam para as páginas futuras de cada entidade (cômodo, grupo e lâmpada), fora deste PRD.
 
 **Cartão do grupo**
 - Cabeçalho com nome, resumo da luz ("Acolhedora ›"), botão redondo com o tom atual e botão de ligar. Tocar no nome, no resumo ou no botão redondo abre o sheet; o botão de ligar só liga e desliga.
 - Slider de brilho com os cinco degraus e nomes do PRD 01.
-- Rodapé com a contagem ("3 lâmpadas · 2 acesas · 1 offline"). A linha inteira abre a lista de lâmpadas, que sempre começa fechada e é só informativa.
+- Rodapé com a contagem ("3 lâmpadas · 2 acesas · 1 offline"). A linha inteira abre a lista de lâmpadas, que sempre começa fechada e é só informativa: tocar numa lâmpada não faz nada por enquanto.
 - Um grupo só com brilho não tem sheet nem botão redondo.
 
-**Lâmpada sem grupo.** Vira um cartão com os mesmos controles, sem a lista, e usa o endpoint de lâmpada.
+**Lâmpada sem grupo.** Vira um cartão com os mesmos controles, sem a lista, e usa o endpoint de lâmpada. Com isso, a tela atual da lâmpada deixa de ter entrada pela Home.
 
 **Sheet "Luz · nome do grupo"**
 - O subtítulo diz o alcance: "Vale para as 2 online · 1 offline".
@@ -143,7 +144,7 @@ O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo n
 - Abrir não muda nada nas lâmpadas. Tocar em "Cor" aplica a última cor, e em "Branco", a última temperatura.
 - Fecha arrastando para baixo, tocando fora ou no X. Também precisa fechar com Esc e devolver o foco ao cartão.
 
-**Cômodo na Home.** Perde o botão de ligar/desligar. O `POST /rooms/{id}/command` continua existindo e serve aos futuros widgets.
+**Cômodo na Home.** Não tem botão de ligar/desligar. O `POST /rooms/{id}/command` continua existindo e serve aos futuros widgets.
 
 **Envio e erros.** Segue o que a tela da lâmpada já faz: atualização otimista, espera de 250 ms após o último ajuste, liga/desliga imediato e no máximo um comando em andamento por grupo.
 - Falha total: desfaz o ajuste e mostra um toast com "Tentar de novo".
@@ -161,22 +162,24 @@ O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo n
 **Fora por enquanto:**
 - criar ou editar grupos por formulário (a edição é no editor de YAML);
 - grupos com lâmpadas de cômodos diferentes, grupos dentro de grupos e uma lâmpada em vários grupos;
-- páginas `/device/{id}` e `/room/{id}`;
+- páginas de cômodo, grupo e lâmpada. Até a da lâmpada existir, a UI não ajusta sozinha uma lâmpada que está num grupo;
+- ligar ou desligar um cômodo inteiro pela Home;
 - grupos no MQTT e nos widgets;
 - cenas e automações.
 
-## 10. Decisões em aberto
+## 10. Decisões do dono
+Aceitas em 2026-12-26.
 
-| # | Pergunta | Recomendação |
+| # | Tema | Decisão |
 |---|---|---|
-| 1 | Cartão atual (A) ou enxuto (E)? | **E.** É 58 a 82 px mais baixo no protótipo e deixa mais cartões visíveis. O custo é um toque a mais para mudar a temperatura. |
-| 2 | Como ajustar só uma lâmpada de um grupo? No protótipo a lista não responde ao toque, então a tela da lâmpada, que existe hoje, ficaria inacessível para as agrupadas. | **Tocar na lâmpada da lista abre a tela atual dela**, até existir `/device/{id}`. Evita perder uma função. |
-| 3 | O cômodo perde mesmo o botão de ligar/desligar? Apagar a sala passaria a exigir um toque por cartão. | **Seguir o protótipo**, sabendo dessa perda. Manter o botão não exige nada do backend. |
-| 4 | Grupos citam lâmpadas por `id` ou contêm as lâmpadas? | **Por `id`.** Agrupar é acrescentar um bloco, sem mover o que já existe. O custo é repetir os ids e validar as referências. |
+| 1 | Cartão | O enxuto (E), não o atual (A). |
+| 2 | Ajustar uma lâmpada do grupo | Fica para a página da lâmpada: no futuro, tocar nela na lista leva até lá. Não faz parte deste PRD. |
+| 3 | Botão do cômodo | Sai da Home, que deve ser a visão mais simplificada possível. O controle do cômodo fica para a página dele. |
+| 4 | Lâmpadas do grupo no YAML | Citadas por `id`. |
 
 ## 11. Ordem de trabalho
-1. **Aprovação deste PRD** e registro das decisões aceitas em `docs/decisions.md`.
-2. **Design no Paper:** telas oficiais do cartão, do sheet e da Home. Faltam as versões desktop e tema claro, a falha parcial e a lista com toque (decisão 2).
+1. **Aprovação deste PRD** (merge) e registro das decisões de arquitetura em `docs/decisions.md`.
+2. **Design no Paper:** telas oficiais do cartão, do sheet e da Home. Faltam as versões desktop e tema claro e a falha parcial.
 3. **Backend:** schema e regras do YAML; `groups` no estado; comando de grupo; `last_color`.
 4. **Frontend:** cálculo do estado do grupo; cartão e nova Home; sheet "Luz". O projeto não tem componente de sheet: usar o `<dialog>` nativo ou pedir aprovação para uma dependência.
 5. **Smoke test** com lâmpadas reais.
