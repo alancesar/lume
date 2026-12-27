@@ -1,6 +1,6 @@
 # PRD 02: Grupos de lâmpadas
 
-Status: decisões de produto aceitas pelo dono em 2026-12-26 (seção 10); nenhum código escrito ainda
+Status: decisões de produto aceitas pelo dono em 2026-12-26 (seção 10); backend implementado, frontend pendente
 
 Complementa o [PRD 01](01-smarthouse-lan-lamp-control.md). O que não é citado aqui continua como está lá.
 
@@ -164,7 +164,7 @@ A Home é a visão mais simplificada possível. Ajustes finos ficam para as pág
 ## 8. Testes
 - **Backend** (`FakeDriver`, teste falhando primeiro): regras do YAML com linha e coluna; YAML sem `groups`; `groups` no estado; comando com lâmpadas acesas, apagadas e offline; falha parcial e total; cor com uma lâmpada sem suporte, verificando que nada foi enviado; `last_color` ao ir para branco e voltar.
 - **Frontend** (Vitest): cálculo do estado do grupo, incluindo valores e modos diferentes; atualização otimista e desfazer; abrir o sheet não envia comando; ordem dos cartões; uso por teclado.
-- O modo `--fake` ganha um grupo de exemplo.
+- O modo `--fake` ganha um grupo de exemplo, em `config.fake.yaml`, usado quando não há `config.yaml`. O arquivo é separado porque o modo real usa a mesma pasta de dados e tomaria as lâmpadas falsas pelas do dono.
 - Smoke test manual com lâmpadas reais, feito pelo dono: arrastar o brilho de um grupo e observar o atraso entre as lâmpadas.
 
 ## 9. Escopo
@@ -191,8 +191,8 @@ Aceitas em 2026-12-26.
 
 ## 11. Ordem de trabalho
 1. **Aprovação deste PRD** (feita, PR #101) e registro das decisões de arquitetura em `docs/decisions.md` (ADR-13 a ADR-16).
-2. **Design no Paper:** telas oficiais do cartão, do sheet e da Home, em mobile e desktop, com tema claro e falha parcial. Desenhadas em 2026-12-26; falta a revisão do dono.
-3. **Backend:** schema e regras do YAML; `groups` no estado; comando de grupo; `last_color`.
+2. **Design no Paper:** telas oficiais do cartão, do sheet e da Home, em mobile e desktop, com tema claro e falha parcial. Desenhadas em 2026-12-26 e aprovadas pelo dono em 2026-12-27.
+3. **Backend:** schema e regras do YAML; `groups` no estado; comando de grupo; `last_color` (feito).
 4. **Frontend:** cálculo do estado do grupo; cartão e nova Home; sheet "Luz". O projeto não tem componente de sheet: usar o `<dialog>` nativo ou pedir aprovação para uma dependência.
 5. **Smoke test** com lâmpadas reais.
 
