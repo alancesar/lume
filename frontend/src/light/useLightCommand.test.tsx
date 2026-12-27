@@ -48,7 +48,6 @@ function beginRequest(): RequestTicket {
   const ticket = { replaced: [] as Lamp[], done: false }
   tickets.push(ticket)
   return {
-    replaceRoom: () => {},
     replaceLamps: (lamps: Lamp[]) => ticket.replaced.push(...lamps),
     done: () => {
       ticket.done = true

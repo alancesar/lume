@@ -9,7 +9,7 @@
 // With mixed values (the lamps of a group differ) the step shown is not
 // everyone's, so choosing it again is reported too.
 
-import { Lightbulb, Snowflake, Sun, type LucideIcon } from 'lucide-react'
+import { Lightbulb, Sun, type LucideIcon } from 'lucide-react'
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import {
   BRIGHTNESS_STEPS,
@@ -242,8 +242,6 @@ export interface TemperatureSliderProps {
   off: boolean
   disabled: boolean
   onChange: (value: number) => void
-  /** Gap between the slider and the end labels (14px mobile, 12px desktop). */
-  labelsGapClassName?: string
 }
 
 export function TemperatureSlider({
@@ -252,51 +250,30 @@ export function TemperatureSlider({
   off,
   disabled,
   onChange,
-  labelsGapClassName = 'gap-3',
 }: TemperatureSliderProps) {
   const step = TEMPERATURE_STEPS[nearestStepIndex(TEMPERATURE_STEPS, value)]!.value
   return (
-    <div className={cn('flex flex-col', labelsGapClassName)}>
-      <StepSlider
-        label="Temperatura"
-        steps={TEMPERATURE_STEPS}
-        value={value}
-        mixed={mixed}
-        disabled={disabled}
-        onChange={onChange}
-        trackStyle={{
-          background:
-            'linear-gradient(90deg, var(--color-temp-0), var(--color-temp-50) 50%, var(--color-temp-100))',
-          opacity: off ? 0.22 : 1,
-        }}
-        thumb={{
-          tone: off ? 'var(--color-muted)' : `var(--color-temp-${step})`,
-          opacity: off ? 0.45 : 1,
-          icon: Sun,
-          iconClassName: iconClass(off),
-        }}
-        dot={() =>
-          off
-            ? { className: 'bg-muted', opacity: 0.5 }
-            : { className: 'bg-on-accent', opacity: 0.45 }
-        }
-      />
-      <div
-        data-part="labels"
-        className={cn(
-          'flex justify-between text-caption leading-4 text-muted',
-          off && 'opacity-50',
-        )}
-      >
-        <span className="flex items-center gap-1.5">
-          <Sun size={14} className="text-temp-warm" aria-hidden />
-          Quente
-        </span>
-        <span className="flex items-center gap-1.5">
-          Fria
-          <Snowflake size={14} className="text-temp-cool" aria-hidden />
-        </span>
-      </div>
-    </div>
+    <StepSlider
+      label="Temperatura"
+      steps={TEMPERATURE_STEPS}
+      value={value}
+      mixed={mixed}
+      disabled={disabled}
+      onChange={onChange}
+      trackStyle={{
+        background:
+          'linear-gradient(90deg, var(--color-temp-0), var(--color-temp-50) 50%, var(--color-temp-100))',
+        opacity: off ? 0.22 : 1,
+      }}
+      thumb={{
+        tone: off ? 'var(--color-muted)' : `var(--color-temp-${step})`,
+        opacity: off ? 0.45 : 1,
+        icon: Sun,
+        iconClassName: iconClass(off),
+      }}
+      dot={() =>
+        off ? { className: 'bg-muted', opacity: 0.5 } : { className: 'bg-on-accent', opacity: 0.45 }
+      }
+    />
   )
 }

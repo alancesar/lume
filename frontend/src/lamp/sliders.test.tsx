@@ -195,7 +195,7 @@ describe('BrightnessSlider', () => {
 })
 
 describe('TemperatureSlider', () => {
-  it('names the step, moves by step and shows the end labels', async () => {
+  it('names the step, moves by step and has no end labels', async () => {
     const onChange = vi.fn<(value: number) => void>()
     render(<TemperatureSlider value={0} off={false} disabled={false} onChange={onChange} />)
     const slider = screen.getByRole('slider', { name: 'Temperatura' })
@@ -203,8 +203,9 @@ describe('TemperatureSlider', () => {
     slider.focus()
     await userEvent.keyboard('{ArrowRight}')
     expect(onChange).toHaveBeenCalledWith(25)
-    expect(screen.getByText('Quente')).toBeTruthy()
-    expect(screen.getByText('Fria')).toBeTruthy()
+    // The label row above it already names the step (Paper: LightSheet).
+    expect(screen.queryByText('Quente')).toBeNull()
+    expect(screen.queryByText('Fria')).toBeNull()
   })
 
   it('snaps a tap to the nearest step', () => {
