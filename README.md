@@ -46,6 +46,8 @@ Abra http://127.0.0.1:8000. Na primeira vez, a tela de boas-vindas oferece dois 
 - **Importar da Tuya Cloud:** pede o Access ID, o Access Secret e a região de um projeto na [Tuya IoT Platform](https://iot.tuya.com). As credenciais são usadas uma vez e não ficam salvas.
 - **Cadastrar manualmente:** para quem já tem o ID e a `local_key` de cada lâmpada.
 
+Ao iniciar, o terminal mostra a pasta de dados em uso (`smarthouse: data folder: ...`). O padrão é `backend/data`, de onde quer que o comando rode; é a ela que `data/` se refere neste README.
+
 Depois disso:
 
 - Uma lâmpada nova começa offline e aparece depois da varredura da rede que o cadastro dispara. O endereço fica salvo para as próximas vezes.
@@ -61,7 +63,7 @@ Variáveis de ambiente, ou um `.env` em `backend/`:
 |---|---|---|
 | `SMARTHOUSE_HOST` | `0.0.0.0` | Endereço do servidor |
 | `SMARTHOUSE_PORT` | `8000` | Porta |
-| `SMARTHOUSE_DATA_DIR` | `data` | Banco, chave mestra e config; relativo ao diretório atual |
+| `SMARTHOUSE_DATA_DIR` | `backend/data` do repositório | Banco, chave mestra e config; um caminho relativo parte de `backend/`, não do diretório atual |
 | `SMARTHOUSE_FRONTEND_DIST` | `frontend/dist` do repositório | Build servido em `/` |
 
 ### Backup

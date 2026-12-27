@@ -4,6 +4,11 @@ from pathlib import Path
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# backend/src/smarthouse/settings.py -> backend/. Right for the `uv run` editable
+# install; a non-editable install should set an absolute SMARTHOUSE_DATA_DIR.
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_DIR = BACKEND_DIR / "data"
+
 
 class Settings(BaseSettings):
     """Runtime settings read from SMARTHOUSE_* environment variables or `.env`."""
@@ -16,7 +21,9 @@ class Settings(BaseSettings):
 
     host: str = "0.0.0.0"
     port: int = 8000
-    data_dir: Path = Path("data")
+    # Always absolute: a relative value is taken from `backend/`, not from the cwd,
+    # which would start an empty database wherever the app happened to be run.
+    data_dir: Path = DEFAULT_DATA_DIR
     # The Vite build served with the API; `None` means the CLI default (see __main__).
     frontend_dist: Path | None = None
 
@@ -26,6 +33,17 @@ class Settings(BaseSettings):
     mqtt_username: str | None = None
     mqtt_password: SecretStr | None = None
     mqtt_topic_prefix: str = "smarthouse"
+
+    @field_validator("data_dir", mode="before")
+    @classmethod
+    def _empty_data_dir_is_the_default(cls, value: object) -> object:
+        # An empty env var would become `Path(".")`, i.e. `backend/` itself.
+        return DEFAULT_DATA_DIR if value == "" else value
+
+    @field_validator("data_dir")
+    @classmethod
+    def _data_dir_is_absolute(cls, value: Path) -> Path:
+        return BACKEND_DIR / value
 
     @field_validator("frontend_dist", mode="before")
     @classmethod

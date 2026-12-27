@@ -46,7 +46,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - Custos conhecidos:
   - A ponte SSE lê e interpreta a config a cada mudança de estado enquanto há cliente conectado; dá para cachear até `config.reloaded`.
   - O lock por dispositivo pode ficar preso até 6 s (12 s com a releitura) depois de uma falha.
-  - O `data/` é relativo ao diretório de trabalho; a unit do `systemd` usa um caminho absoluto.
+  - A pasta de dados é `backend/data`, de onde quer que o app rode, e aparece no terminal ao iniciar; a unit do `systemd` usa um caminho absoluto.
 - Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
 
 **Design (Paper, arquivo "Smarthouse")**
