@@ -15,7 +15,7 @@ import {
   type Credentials,
   type FieldErrors,
 } from './credentials'
-import { Field, fieldAria, fieldControl } from './Field'
+import { Field, SECRET_INPUT, fieldAria, fieldControl } from './Field'
 import { ImportResultScreen } from './ImportResultScreen'
 import { InlineAlert, type InlineAlertProps } from './InlineAlert'
 import { OnboardingLayout } from './OnboardingLayout'
@@ -132,12 +132,11 @@ export function CloudImport({ onBack, onDone, onManual }: CloudImportProps) {
                 errors.secret,
                 'Encontre os dois no seu projeto em iot.tuya.com.',
               )}
-              type="password"
+              {...SECRET_INPUT}
               disabled={importing}
-              autoComplete="off"
               value={values.secret}
               onChange={(e) => set('secret')(e.target.value)}
-              className={fieldControl(errors.secret, { mono: true })}
+              className={fieldControl(errors.secret, { mono: true, masked: true })}
             />
           </Field>
           <Field id="cloud-region" label="Região" error={errors.region} disabled={importing}>
