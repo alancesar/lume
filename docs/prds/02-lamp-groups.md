@@ -1,6 +1,6 @@
 # PRD 02: Grupos de lâmpadas
 
-Status: decisões de produto aceitas pelo dono em 2026-12-26 (seção 10); backend implementado, frontend pendente
+Status: decisões de produto aceitas pelo dono em 2026-12-26 (seção 10); backend e frontend implementados, falta o smoke test com lâmpadas reais
 
 Complementa o [PRD 01](01-smarthouse-lan-lamp-control.md). O que não é citado aqui continua como está lá.
 
@@ -193,7 +193,7 @@ Aceitas em 2026-12-26.
 1. **Aprovação deste PRD** (feita, PR #101) e registro das decisões de arquitetura em `docs/decisions.md` (ADR-13 a ADR-16).
 2. **Design no Paper:** telas oficiais do cartão, do sheet e da Home, em mobile e desktop, com tema claro e falha parcial. Desenhadas em 2026-12-26 e aprovadas pelo dono em 2026-12-27.
 3. **Backend:** schema e regras do YAML; `groups` no estado; comando de grupo; `last_color` (feito).
-4. **Frontend:** cálculo do estado do grupo; cartão e nova Home; sheet "Luz". O projeto não tem componente de sheet: usar o `<dialog>` nativo ou pedir aprovação para uma dependência.
+4. **Frontend:** cálculo do estado do grupo; cartão e nova Home; sheet "Luz" (feito). O sheet é próprio, sem dependência nova: o `<dialog>` nativo aberto como modal deixa inerte tudo fora dele, inclusive o "Tentar de novo" dos avisos de falha.
 5. **Smoke test** com lâmpadas reais.
 
 A #89 pode vir antes ou depois; só os grupos só com brilho dependem dela. O YAML, a API e a UI são mudanças da faixa "Cleanup undo" do AGENTS.md: cada uma passa por `make check` e pelo `@reviewer`.

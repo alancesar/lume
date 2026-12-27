@@ -2,8 +2,14 @@
 // sliders: 44px tall, 28px track, 44px thumb; a tap or drag snaps to the
 // nearest step and the arrow keys move one step. The position of step p
 // (0..100) keeps the 44px thumb inside the track: left = p% − p·0.44px.
+//
+// A touch only counts once it moves sideways or lifts: the Home is a list of
+// sliders, and a scroll that starts on one must not change a lamp.
+//
+// With mixed values (the lamps of a group differ) the step shown is not
+// everyone's, so choosing it again is reported too.
 
-import { Lightbulb, Snowflake, Sun, type LucideIcon } from 'lucide-react'
+import { Lightbulb, Sun, type LucideIcon } from 'lucide-react'
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import {
   BRIGHTNESS_STEPS,
@@ -15,6 +21,8 @@ import {
 import { cn } from '@/lib/utils'
 
 const THUMB = 44
+/** How far a finger goes sideways before it drags instead of tapping. */
+const TOUCH_SLOP = 6
 
 type ToneStyle = CSSProperties & Record<`--${string}`, string>
 
@@ -32,6 +40,7 @@ interface StepSliderProps {
   label: string
   steps: readonly Step[]
   value: number
+  mixed?: boolean
   disabled: boolean
   onChange: (value: number) => void
   trackClassName?: string
@@ -50,6 +59,7 @@ function StepSlider({
   label,
   steps,
   value,
+  mixed = false,
   disabled,
   onChange,
   trackClassName,
@@ -58,20 +68,29 @@ function StepSlider({
   thumb,
   dot,
 }: StepSliderProps) {
-  const dragging = useRef(false)
+  /** The press in progress: `waiting` is a touch that may still be a scroll. */
+  const press = useRef<{
+    startX: number
+    startY: number
+    waiting: boolean
+    reported: boolean
+  } | null>(null)
   const current = nearestStepIndex(steps, value)
   const last = steps.length - 1
 
-  const moveTo = (index: number) => {
+  /** `settle`: the choice is final, so with mixed values the current step counts. */
+  const moveTo = (index: number, settle: boolean) => {
     const next = Math.min(last, Math.max(0, index))
-    if (next !== current) onChange(steps[next]!.value)
+    if (next === current && !(settle && mixed)) return
+    if (press.current) press.current.reported = true
+    onChange(steps[next]!.value)
   }
 
-  const fromPointer = (event: PointerEvent<HTMLDivElement>) => {
+  const fromPointer = (event: PointerEvent<HTMLDivElement>, settle = false) => {
     const rect = event.currentTarget.getBoundingClientRect()
     const usable = rect.width - THUMB
     const ratio = usable > 0 ? (event.clientX - rect.left - THUMB / 2) / usable : 0
-    moveTo(Math.round(ratio * last))
+    moveTo(Math.round(ratio * last), settle)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -86,7 +105,7 @@ function StepSlider({
     }[event.key]
     if (target === undefined) return
     event.preventDefault()
-    moveTo(target)
+    moveTo(target, true)
   }
 
   const Icon = thumb.icon
@@ -103,20 +122,30 @@ function StepSlider({
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
         if (disabled) return
-        dragging.current = true
+        const waiting = event.pointerType === 'touch'
+        press.current = { startX: event.clientX, startY: event.clientY, waiting, reported: false }
         event.currentTarget.setPointerCapture?.(event.pointerId)
-        fromPointer(event)
+        if (!waiting) fromPointer(event)
       }}
       onPointerMove={(event) => {
-        if (dragging.current && !disabled) fromPointer(event)
+        if (!press.current || disabled) return
+        const dx = Math.abs(event.clientX - press.current.startX)
+        const dy = Math.abs(event.clientY - press.current.startY)
+        // More down than sideways is a scroll the browser has not taken over yet.
+        if (dx > TOUCH_SLOP && dx > dy) {
+          press.current.waiting = false
+        }
+        if (!press.current.waiting) fromPointer(event)
       }}
-      onPointerUp={() => {
-        dragging.current = false
+      onPointerUp={(event) => {
+        // A tap, or a press that ended where it started.
+        if (press.current && !press.current.reported && !disabled) fromPointer(event, true)
+        press.current = null
       }}
       onPointerCancel={() => {
-        dragging.current = false
+        press.current = null
       }}
-      className="relative h-11 w-full touch-none rounded-pill select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="relative h-11 w-full touch-pan-y rounded-pill select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <div
         aria-hidden
@@ -169,6 +198,8 @@ function iconClass(off: boolean): string {
 
 export interface BrightnessSliderProps {
   value: number
+  /** The lamps of the group differ in brightness; `value` is the highest. */
+  mixed?: boolean
   /** `temp-{step}` in white mode, the clamped color in color mode. */
   tone: string
   /** The lamp is off: muted look, still editable. */
@@ -178,7 +209,14 @@ export interface BrightnessSliderProps {
   onChange: (value: number) => void
 }
 
-export function BrightnessSlider({ value, tone, off, disabled, onChange }: BrightnessSliderProps) {
+export function BrightnessSlider({
+  value,
+  mixed,
+  tone,
+  off,
+  disabled,
+  onChange,
+}: BrightnessSliderProps) {
   const opacity = off ? 0.3 : brightnessFillOpacity(value)
   const color = off ? 'var(--color-muted)' : tone
   return (
@@ -186,6 +224,7 @@ export function BrightnessSlider({ value, tone, off, disabled, onChange }: Brigh
       label="Brilho"
       steps={BRIGHTNESS_STEPS}
       value={value}
+      mixed={mixed}
       disabled={disabled}
       onChange={onChange}
       trackClassName="bg-border"
@@ -206,62 +245,43 @@ export function BrightnessSlider({ value, tone, off, disabled, onChange }: Brigh
 
 export interface TemperatureSliderProps {
   value: number
+  /** The lamps of the group differ in temperature; `value` is the highest. */
+  mixed?: boolean
   off: boolean
   disabled: boolean
   onChange: (value: number) => void
-  /** Gap between the slider and the end labels (14px mobile, 12px desktop). */
-  labelsGapClassName?: string
 }
 
 export function TemperatureSlider({
   value,
+  mixed,
   off,
   disabled,
   onChange,
-  labelsGapClassName = 'gap-3',
 }: TemperatureSliderProps) {
   const step = TEMPERATURE_STEPS[nearestStepIndex(TEMPERATURE_STEPS, value)]!.value
   return (
-    <div className={cn('flex flex-col', labelsGapClassName)}>
-      <StepSlider
-        label="Temperatura"
-        steps={TEMPERATURE_STEPS}
-        value={value}
-        disabled={disabled}
-        onChange={onChange}
-        trackStyle={{
-          background:
-            'linear-gradient(90deg, var(--color-temp-0), var(--color-temp-50) 50%, var(--color-temp-100))',
-          opacity: off ? 0.22 : 1,
-        }}
-        thumb={{
-          tone: off ? 'var(--color-muted)' : `var(--color-temp-${step})`,
-          opacity: off ? 0.45 : 1,
-          icon: Sun,
-          iconClassName: iconClass(off),
-        }}
-        dot={() =>
-          off
-            ? { className: 'bg-muted', opacity: 0.5 }
-            : { className: 'bg-on-accent', opacity: 0.45 }
-        }
-      />
-      <div
-        data-part="labels"
-        className={cn(
-          'flex justify-between text-caption leading-4 text-muted',
-          off && 'opacity-50',
-        )}
-      >
-        <span className="flex items-center gap-1.5">
-          <Sun size={14} className="text-temp-warm" aria-hidden />
-          Quente
-        </span>
-        <span className="flex items-center gap-1.5">
-          Fria
-          <Snowflake size={14} className="text-temp-cool" aria-hidden />
-        </span>
-      </div>
-    </div>
+    <StepSlider
+      label="Temperatura"
+      steps={TEMPERATURE_STEPS}
+      value={value}
+      mixed={mixed}
+      disabled={disabled}
+      onChange={onChange}
+      trackStyle={{
+        background:
+          'linear-gradient(90deg, var(--color-temp-0), var(--color-temp-50) 50%, var(--color-temp-100))',
+        opacity: off ? 0.22 : 1,
+      }}
+      thumb={{
+        tone: off ? 'var(--color-muted)' : `var(--color-temp-${step})`,
+        opacity: off ? 0.45 : 1,
+        icon: Sun,
+        iconClassName: iconClass(off),
+      }}
+      dot={() =>
+        off ? { className: 'bg-muted', opacity: 0.5 } : { className: 'bg-on-accent', opacity: 0.45 }
+      }
+    />
   )
 }

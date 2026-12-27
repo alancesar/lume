@@ -87,6 +87,13 @@
     --color-temp-cool: #a3c2ee;
   }
 
+  /* The page behind the "Luz" sheet stays put while a finger moves over it. */
+  @media (width < 64rem) {
+    html:has([aria-modal='true']) {
+      overflow: hidden;
+    }
+  }
+
   * {
     border-color: var(--color-border);
   }

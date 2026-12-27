@@ -2,8 +2,6 @@
 // The API only trades numbers; the UI shows the name and never the number or a
 // percentage.
 
-import type { Lamp } from '@/api/types'
-
 export interface Step {
   value: number
   name: string
@@ -50,11 +48,4 @@ export function temperatureStepName(value: number): string {
 
 export function brightnessFillOpacity(value: number): number {
   return BRIGHTNESS_FILL_OPACITY[nearestStepIndex(BRIGHTNESS_STEPS, value)]!
-}
-
-/** The status shown on a lamp row: "Offline", "Apagada" or the brightness step name. */
-export function lampStatusLabel(lamp: Lamp): string {
-  if (!lamp.online) return 'Offline'
-  if (!lamp.power) return 'Apagada'
-  return brightnessStepName(lamp.brightness)
 }

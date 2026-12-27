@@ -1,14 +1,15 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Lamp } from '@/api/types'
+import type { GroupCommandResult, Lamp } from '@/api/types'
 import type { ErrorToastOptions } from '@/components/ui/toast'
 import { dismissToast, showErrorToast } from '@/components/ui/toast'
 import type { RequestTicket } from '@/home/useHomeState'
-import { COMMAND_DEBOUNCE_MS, useLampCommand } from './useLampCommand'
+import { lampLight, type Light } from './light'
+import { COMMAND_DEBOUNCE_MS, useLightCommand } from './useLightCommand'
 
 vi.mock('@/components/ui/toast', () => ({ showErrorToast: vi.fn(), dismissToast: vi.fn() }))
 
-const teto: Lamp = {
+const lamp: Lamp = {
   id: 'teto',
   name: 'Teto',
   online: true,
@@ -18,7 +19,9 @@ const teto: Lamp = {
   color: null,
   mode: 'white',
   supports_color: true,
+  last_color: null,
 }
+const teto = lampLight(lamp)
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -45,8 +48,7 @@ function beginRequest(): RequestTicket {
   const ticket = { replaced: [] as Lamp[], done: false }
   tickets.push(ticket)
   return {
-    replaceRoom: () => {},
-    replaceLamp: (lamp: Lamp) => ticket.replaced.push(lamp),
+    replaceLamps: (lamps: Lamp[]) => ticket.replaced.push(...lamps),
     done: () => {
       ticket.done = true
     },
@@ -54,7 +56,7 @@ function beginRequest(): RequestTicket {
 }
 
 function setup() {
-  return renderHook(() => useLampCommand({ beginRequest, refetch }))
+  return renderHook(() => useLightCommand({ beginRequest, refetch }))
 }
 
 async function tick(ms = COMMAND_DEBOUNCE_MS) {
@@ -154,7 +156,7 @@ describe('debounce and coalescing', () => {
     act(() => result.current.edit(teto, { brightness: 100 }))
     await tick()
     expect(sent).toHaveLength(1)
-    await reply(json({ ...teto, brightness: 25 }))
+    await reply(json({ ...lamp, brightness: 25 }))
     expect(sent.map((s) => s.body)).toEqual([{ brightness: 25 }, { brightness: 100 }])
   })
 
@@ -162,7 +164,7 @@ describe('debounce and coalescing', () => {
     const { result } = setup()
     act(() => {
       result.current.edit(teto, { brightness: 25 })
-      result.current.edit({ ...teto, id: 'abajur', name: 'Abajur' }, { brightness: 1 })
+      result.current.edit(lampLight({ ...lamp, id: 'abajur', name: 'Abajur' }), { brightness: 1 })
     })
     await tick()
     expect(sent.map((s) => s.url).sort()).toEqual([
@@ -176,11 +178,11 @@ describe('optimistic overlay', () => {
   it('shows the edit at once and keeps it while the command is in flight', async () => {
     const { result } = setup()
     act(() => result.current.edit(teto, { brightness: 25 }))
-    expect(result.current.overlays.teto).toEqual({ brightness: 25 })
+    expect(result.current.overlays['lamp:teto']).toEqual({ brightness: 25 })
     await tick()
-    expect(result.current.overlays.teto).toEqual({ brightness: 25 })
+    expect(result.current.overlays['lamp:teto']).toEqual({ brightness: 25 })
     act(() => result.current.edit(teto, { color_temp: 100 }))
-    expect(result.current.overlays.teto).toEqual({ brightness: 25, color_temp: 100 })
+    expect(result.current.overlays['lamp:teto']).toEqual({ brightness: 25, color_temp: 100 })
   })
 
   it('on success applies the response through the ticket and keeps only newer edits', async () => {
@@ -188,16 +190,16 @@ describe('optimistic overlay', () => {
     act(() => result.current.edit(teto, { brightness: 25 }))
     await tick()
     act(() => result.current.edit(teto, { color_temp: 0 }))
-    const confirmed = { ...teto, brightness: 25 }
+    const confirmed = { ...lamp, brightness: 25 }
     await reply(json(confirmed))
     expect(tickets[0]).toEqual({ replaced: [confirmed], done: true })
-    expect(result.current.overlays.teto).toEqual({ color_temp: 0 })
+    expect(result.current.overlays['lamp:teto']).toEqual({ color_temp: 0 })
     // The newer edit still waits for its own debounce.
     expect(sent).toHaveLength(1)
     await tick()
     expect(sent.map((s) => s.body)).toEqual([{ brightness: 25 }, { color_temp: 0 }])
     await reply(json({ ...confirmed, color_temp: 0 }))
-    expect(result.current.overlays.teto).toBeUndefined()
+    expect(result.current.overlays['lamp:teto']).toBeUndefined()
   })
 })
 
@@ -253,10 +255,10 @@ describe('rollback and toasts', () => {
     await tick()
     act(() => result.current.edit(teto, { brightness: 100 }))
     await reply(json(body, status))
-    expect(result.current.overlays.teto).toBeUndefined()
+    expect(result.current.overlays['lamp:teto']).toBeUndefined()
     expect(toastMock).toHaveBeenCalledTimes(1)
     const toast = lastToast()
-    expect(toast).toMatchObject({ id: 'teto', title, message })
+    expect(toast).toMatchObject({ id: 'lamp:teto', title, message })
     expect(Boolean(toast.action)).toBe(retry)
     if (retry) expect(toast.action?.label).toBe('Tentar de novo')
     expect(refetch).toHaveBeenCalledTimes(refetches ? 1 : 0)
@@ -272,12 +274,12 @@ describe('rollback and toasts', () => {
     await tick()
     await reply(new TypeError('Failed to fetch'))
     expect(lastToast()).toMatchObject({
-      id: 'teto',
+      id: 'lamp:teto',
       title: 'Sem conexão com o Smarthouse',
       message: 'Voltou ao ajuste anterior.',
       action: { label: 'Tentar de novo' },
     })
-    expect(result.current.overlays.teto).toBeUndefined()
+    expect(result.current.overlays['lamp:teto']).toBeUndefined()
   })
 
   it('timeout (10 s): the 502 copy "não respondeu", with retry, not "Sem conexão"', async () => {
@@ -287,12 +289,12 @@ describe('rollback and toasts', () => {
     expect(sent).toHaveLength(1)
     await tick(10_000)
     expect(lastToast()).toMatchObject({
-      id: 'teto',
+      id: 'lamp:teto',
       title: 'Teto não respondeu',
       message: 'Voltou ao ajuste anterior.',
       action: { label: 'Tentar de novo' },
     })
-    expect(result.current.overlays.teto).toBeUndefined()
+    expect(result.current.overlays['lamp:teto']).toBeUndefined()
     expect(tickets[0]!.done).toBe(true)
   })
 
@@ -304,7 +306,7 @@ describe('rollback and toasts', () => {
     act(() => {
       lastToast().action!.onClick()
     })
-    expect(result.current.overlays.teto).toEqual({ brightness: 25, color_temp: 0 })
+    expect(result.current.overlays['lamp:teto']).toEqual({ brightness: 25, color_temp: 0 })
     await tick(0)
     expect(sent.map((s) => s.body)).toEqual([
       { brightness: 25, color_temp: 0 },
@@ -312,14 +314,14 @@ describe('rollback and toasts', () => {
     ])
   })
 
-  it('uses one toast per lamp (sonner id = lamp id)', async () => {
+  it('uses one toast per lamp (sonner id = light key)', async () => {
     const { result } = setup()
     for (let i = 0; i < 2; i++) {
       act(() => result.current.edit(teto, { brightness: 25 }))
       await tick()
       await reply(json({ detail: 'lamp command failed' }, 502))
     }
-    expect(toastMock.mock.calls.map(([options]) => options.id)).toEqual(['teto', 'teto'])
+    expect(toastMock.mock.calls.map(([options]) => options.id)).toEqual(['lamp:teto', 'lamp:teto'])
   })
 
   it('an edit made after the error (toast up) is not lost: it starts a new debounce', async () => {
@@ -328,7 +330,7 @@ describe('rollback and toasts', () => {
     await tick()
     await reply(json({ detail: 'lamp command failed' }, 502))
     act(() => result.current.edit(teto, { brightness: 75 }))
-    expect(result.current.overlays.teto).toEqual({ brightness: 75 })
+    expect(result.current.overlays['lamp:teto']).toEqual({ brightness: 75 })
     await tick(COMMAND_DEBOUNCE_MS - 1)
     expect(sent).toHaveLength(1)
     await tick(1)
@@ -339,7 +341,7 @@ describe('rollback and toasts', () => {
 describe('off lamp', () => {
   it('still sends brightness and temperature edits (the backend keeps them)', async () => {
     const { result } = setup()
-    const off = { ...teto, power: false }
+    const off = lampLight({ ...lamp, power: false })
     act(() => {
       result.current.edit(off, { brightness: 100 })
       result.current.edit(off, { color_temp: 75 })
@@ -359,7 +361,7 @@ describe('stale error toasts', () => {
     // A failure keeps its toast up.
     expect(dismissMock).not.toHaveBeenCalled()
     act(() => result.current.edit(teto, { brightness: 75 }))
-    expect(dismissMock).toHaveBeenCalledWith('teto')
+    expect(dismissMock).toHaveBeenCalledWith('lamp:teto')
   })
 
   it('a 200 for the lamp dismisses its error toast', async () => {
@@ -367,8 +369,8 @@ describe('stale error toasts', () => {
     act(() => result.current.edit(teto, { brightness: 25 }))
     await tick()
     dismissMock.mockClear()
-    await reply(json({ ...teto, brightness: 25 }))
-    expect(dismissMock).toHaveBeenCalledWith('teto')
+    await reply(json({ ...lamp, brightness: 25 }))
+    expect(dismissMock).toHaveBeenCalledWith('lamp:teto')
   })
 })
 
@@ -393,7 +395,104 @@ describe('unmount', () => {
     act(() => result.current.edit(teto, { brightness: 75 }))
     await tick()
     unmount()
-    await reply(json({ ...teto, brightness: 25 }))
+    await reply(json({ ...lamp, brightness: 25 }))
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('groups', () => {
+  const estante: Lamp = { ...lamp, id: 'estante', name: 'Spot da estante' }
+  const janela: Lamp = { ...lamp, id: 'janela', name: 'Spot da janela' }
+  const spots: Light = {
+    kind: 'group',
+    key: 'group:teto',
+    id: 'teto',
+    name: 'Teto',
+    lamps: [lamp, estante, janela],
+  }
+  const answer = (patch: Partial<GroupCommandResult> = {}) =>
+    json({
+      group: { id: 'teto', name: 'Teto', lamps: ['teto', 'estante', 'janela'] },
+      lamps: spots.lamps,
+      skipped_offline: [],
+      failed: [],
+      ...patch,
+    })
+
+  async function send(light = spots) {
+    const view = setup()
+    act(() => view.result.current.edit(light, { brightness: 25 }))
+    await tick()
+    return view
+  }
+
+  it('sends one request for the whole group and applies every lamp of the answer', async () => {
+    const { result } = await send()
+    expect(sent).toEqual([{ url: '/api/groups/teto/command', body: { brightness: 25 } }])
+    expect(result.current.overlays['group:teto']).toEqual({ brightness: 25 })
+    const lamps = spots.lamps.map((l) => ({ ...l, brightness: 25 }))
+    await reply(answer({ lamps }))
+    expect(tickets[0]).toEqual({ replaced: lamps, done: true })
+    expect(result.current.overlays).toEqual({})
+    expect(toastMock).not.toHaveBeenCalled()
+  })
+
+  it('a group and a lamp with the same id are independent', async () => {
+    const { result } = setup()
+    act(() => {
+      result.current.edit(spots, { brightness: 25 })
+      result.current.edit(teto, { brightness: 1 })
+    })
+    await tick()
+    expect(sent.map((s) => s.url)).toEqual(['/api/groups/teto/command', '/api/lamps/teto/command'])
+  })
+
+  it('partial failure: keeps the lamps that changed and names the one that did not', async () => {
+    await send()
+    const lamps = [{ ...lamp, brightness: 25 }, estante, { ...janela, brightness: 25 }]
+    await reply(answer({ lamps, failed: ['estante'] }))
+    expect(tickets[0]!.replaced).toEqual(lamps)
+    expect(lastToast()).toEqual({
+      id: 'group:teto',
+      title: 'Spot da estante não respondeu',
+      message: 'Teto: as outras lâmpadas mudaram.',
+    })
+  })
+
+  it('partial failure of several lamps, found offline included, in the group order', async () => {
+    await send()
+    await reply(answer({ failed: ['janela'], skipped_offline: ['estante'] }))
+    expect(lastToast()).toEqual({
+      id: 'group:teto',
+      title: '2 lâmpadas do grupo Teto não responderam',
+      message: 'Spot da estante e Spot da janela continuam como estavam.',
+    })
+  })
+
+  it('a lamp already offline is not a failure', async () => {
+    await send({ ...spots, lamps: [lamp, estante, { ...janela, online: false }] })
+    await reply(answer({ skipped_offline: ['janela'] }))
+    expect(toastMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [502, 'group command failed', 'Teto não respondeu'],
+    [409, 'group offline', 'Teto ficou offline'],
+  ])('%i: rolls back, refetches and offers to try again', async (status, detail, title) => {
+    const { result } = await send()
+    await reply(json({ detail }, status))
+    expect(result.current.overlays).toEqual({})
+    expect(refetch).toHaveBeenCalledTimes(1)
+    expect(lastToast()).toMatchObject({
+      id: 'group:teto',
+      title,
+      message: 'Voltou ao ajuste anterior.',
+      action: { label: 'Tentar de novo' },
+    })
+    act(() => {
+      lastToast().action!.onClick()
+    })
+    await tick(0)
+    expect(sent.map((s) => s.body)).toEqual([{ brightness: 25 }, { brightness: 25 }])
   })
 })

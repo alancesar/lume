@@ -78,9 +78,9 @@ export function HomeError({
   }
 
   return (
-    <HomeLayout topBar={topBar} panel={null}>
+    <HomeLayout topBar={topBar}>
       <HomeHeader today={today} onOpenConfig={onOpenConfig} />
-      <div className="px-6 pt-1">
+      <div className="px-6 pt-1 lg:max-w-[600px]">
         <div role="alert" className="flex flex-col items-start gap-3 rounded-md bg-surface p-6">
           <Icon size={24} strokeWidth={2} className={tone} aria-hidden />
           <div className="flex flex-col gap-1">
@@ -99,7 +99,7 @@ export function HomeError({
           )}
         </div>
       </div>
-      <div className="flex flex-col gap-3 px-6 pt-4">
+      <div className="flex flex-col gap-3 px-6 pt-4 lg:max-w-[600px]">
         {transient ? (
           <>
             <button type="button" aria-busy={retrying} onClick={retry} className={PRIMARY_BUTTON}>

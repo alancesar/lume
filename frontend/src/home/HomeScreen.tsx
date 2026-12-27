@@ -1,13 +1,11 @@
-// Home (Paper: Mobile 390 and Desktop 1440). Mobile stacks the header and the
-// rooms; from `lg` up there is a 72px top bar and a 600px room column next to
-// the 520px lamp panel, 72px apart. While the stream is down the header ends
-// with the connection banner.
+// Home (Paper: "Home / Grupos", mobile 390 and desktop 1440): the header, then
+// each room with a card per lamp group and per lamp without a group. While the
+// stream is down the header ends with the connection banner.
 
-import type { ReactNode } from 'react'
-import type { Room } from '@/api/types'
+import type { LampCommand, Room } from '@/api/types'
 import { homeSummary } from '@/lib/summary'
+import type { Light } from '@/light/light'
 import { ConnectionBanner } from './ConnectionBanner'
-import { EmptyPanel } from './EmptyPanel'
 import { HomeHeader } from './HomeHeader'
 import { HomeLayout } from './HomeLayout'
 import { RoomSection } from './RoomSection'
@@ -21,14 +19,11 @@ export interface HomeScreenProps {
   status: string | null
   /** The shared "stream down" signal (banner and top-bar ring). */
   connection: ConnectionStatus
-  pendingRooms: ReadonlySet<string>
-  selectedLampId: string | null
-  onToggleRoom: (room: Room, power: boolean) => void
-  onSelectLamp: (id: string) => void
+  /** Opens the "Luz" sheet of a light. */
+  onOpenLight: (key: string) => void
+  onCommand: (light: Light, change: LampCommand) => void
   /** Opens the YAML editor (gear on mobile, "Configuração" pill on desktop). */
   onOpenConfig: () => void
-  /** Desktop right panel content (the lamp control); EmptyPanel when null. */
-  panel?: ReactNode
 }
 
 export function HomeScreen({
@@ -36,12 +31,9 @@ export function HomeScreen({
   today,
   status,
   connection,
-  pendingRooms,
-  selectedLampId,
-  onToggleRoom,
-  onSelectLamp,
+  onOpenLight,
+  onCommand,
   onOpenConfig,
-  panel = null,
 }: HomeScreenProps) {
   return (
     <HomeLayout
@@ -56,25 +48,17 @@ export function HomeScreen({
           className="hidden lg:flex"
         />
       }
-      panel={panel ?? <EmptyPanel />}
     >
       <HomeHeader today={today} onOpenConfig={onOpenConfig}>
         <p className="text-body leading-[18px] text-muted">{homeSummary(rooms)}</p>
         {connection !== 'idle' && (
-          <div className="pt-[14px]">
+          <div className="pt-[14px] lg:max-w-[552px]">
             <ConnectionBanner status={connection} />
           </div>
         )}
       </HomeHeader>
       {rooms.map((room) => (
-        <RoomSection
-          key={room.id}
-          room={room}
-          busy={pendingRooms.has(room.id)}
-          selectedLampId={selectedLampId}
-          onToggle={onToggleRoom}
-          onSelectLamp={onSelectLamp}
-        />
+        <RoomSection key={room.id} room={room} onOpenLight={onOpenLight} onCommand={onCommand} />
       ))}
     </HomeLayout>
   )

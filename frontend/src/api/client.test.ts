@@ -10,6 +10,7 @@ import {
   getState,
   putConfig,
   sendLampCommand,
+  sendGroupCommand,
   sendRoomCommand,
   validateConfig,
 } from './client'
@@ -29,6 +30,7 @@ import type {
   CloudImportResult,
   ConfigReport,
   DeviceCreateRequest,
+  GroupCommandResult,
   Lamp,
   OnboardingStatus,
   RoomCommandResult,
@@ -46,8 +48,11 @@ const lamp: Lamp = {
   color: null,
   mode: 'white',
   supports_color: true,
+  last_color: null,
 }
-const state: State = { rooms: [{ id: 'living', name: 'Sala', icon: 'sofa', lamps: [lamp] }] }
+const state: State = {
+  rooms: [{ id: 'living', name: 'Sala', icon: 'sofa', lamps: [lamp], groups: [] }],
+}
 const invalidReport: ConfigReport = {
   valid: false,
   issues: [{ path: ['rooms', 0, 'id'], message: 'bad slug', line: 2, column: 9 }],
@@ -105,6 +110,21 @@ describe('endpoints', () => {
     fetchMock.mockResolvedValue(json(200, lamp))
     await sendLampCommand('a/b c', { power: false })
     expect(lastCall().url).toBe('/api/lamps/a%2Fb%20c/command')
+  })
+
+  it('sendGroupCommand POSTs only the given fields and returns the partial result', async () => {
+    const result: GroupCommandResult = {
+      group: { id: 'spots', name: 'Teto', lamps: ['ceiling', 'lamp-2'] },
+      lamps: [lamp],
+      skipped_offline: [],
+      failed: ['lamp-2'],
+    }
+    fetchMock.mockResolvedValue(json(200, result))
+    await expect(sendGroupCommand('spots', { brightness: 75 })).resolves.toEqual(result)
+    const { url, init } = lastCall()
+    expect(url).toBe('/api/groups/spots/command')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ brightness: 75 })
   })
 
   it('sendRoomCommand POSTs {power} and returns the room result', async () => {
@@ -314,6 +334,7 @@ describe('timeout', () => {
   const calls: [string, () => Promise<unknown>][] = [
     ['getState', () => getState()],
     ['sendLampCommand', () => sendLampCommand('ceiling', { power: true })],
+    ['sendGroupCommand', () => sendGroupCommand('spots', { power: true })],
     ['sendRoomCommand', () => sendRoomCommand('living', true)],
     ['getConfig', () => getConfig()],
     ['validateConfig', () => validateConfig('rooms: []')],

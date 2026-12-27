@@ -1,52 +1,35 @@
 import { useId } from 'react'
-import type { Room } from '@/api/types'
-import { isRoomCommandable, isRoomOn, roomSummary } from '@/lib/summary'
-import { LampRow } from './LampRow'
-import { PowerButton } from './PowerButton'
+import type { LampCommand, Room } from '@/api/types'
+import { roomSummary } from '@/lib/summary'
+import { roomLights, type Light } from '@/light/light'
+import { LightCard } from '@/light/LightCard'
 
 export interface RoomSectionProps {
   room: Room
-  busy: boolean
-  selectedLampId: string | null
-  onToggle: (room: Room, power: boolean) => void
-  onSelectLamp: (id: string) => void
+  onOpenLight: (key: string) => void
+  onCommand: (light: Light, change: LampCommand) => void
 }
 
-export function RoomSection({
-  room,
-  busy,
-  selectedLampId,
-  onToggle,
-  onSelectLamp,
-}: RoomSectionProps) {
+/** A room and its cards: one column on mobile, two on desktop. */
+export function RoomSection({ room, onOpenLight, onCommand }: RoomSectionProps) {
   const headingId = useId()
-  const on = isRoomOn(room)
   return (
     <section aria-labelledby={headingId} className="flex flex-col px-6 pt-2 pb-5">
-      <div className="flex items-center gap-3 pb-1.5">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 id={headingId} className="text-title leading-[22px] font-semibold text-foreground">
-            {room.name}
-          </h2>
-          <p className="text-caption leading-4 text-muted">{roomSummary(room)}</p>
-        </div>
-        <PowerButton
-          name={room.name}
-          on={on}
-          disabled={!isRoomCommandable(room)}
-          busy={busy}
-          onToggle={() => onToggle(room, !on)}
-        />
+      <div className="flex flex-col gap-0.5 pb-1.5">
+        <h2 id={headingId} className="text-title leading-[22px] font-semibold text-foreground">
+          {room.name}
+        </h2>
+        <p className="text-caption leading-4 text-muted">{roomSummary(room)}</p>
       </div>
       {room.lamps.length === 0 ? (
         <p className="flex h-[60px] items-center border-t border-border text-caption leading-[18px] text-muted">
           Nenhuma lâmpada neste cômodo ainda.
         </p>
       ) : (
-        <ul>
-          {room.lamps.map((lamp) => (
-            <li key={lamp.id}>
-              <LampRow lamp={lamp} selected={lamp.id === selectedLampId} onSelect={onSelectLamp} />
+        <ul className="grid grid-cols-1 items-start gap-3 pt-2.5 lg:grid-cols-2 lg:gap-4">
+          {roomLights(room).map((light) => (
+            <li key={light.key} className="min-w-0">
+              <LightCard light={light} onOpen={onOpenLight} onCommand={onCommand} />
             </li>
           ))}
         </ul>

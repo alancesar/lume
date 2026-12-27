@@ -52,7 +52,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 **Design (Paper, arquivo "Smarthouse")**
 - Páginas: Mobile (telas 390x844), Desktop (1440x900), Componentes (biblioteca), Widgets (iOS/macOS, futuro) e Experimentos (shaders nos sliders, só exploração; ver abaixo).
 - Tema escuro "mineral", fontes Inter e JetBrains Mono. Ícones: Lucide, ver ADR-08 em `docs/decisions.md`. A UI inteira é em pt-BR.
-- Componentes principais: PowerButton, BrightnessSlider, TemperatureSlider, ModeToggle, LampRow, RoomSection, Button, TextField, ChoiceCard e os três RoomWidget.
+- Componentes principais: PowerButton, BrightnessSlider, TemperatureSlider, ModeToggle, RoomSection, GroupCard, LightButton, LightSheet, MixedHint, Button, TextField, ChoiceCard e os três RoomWidget.
 
 **Decisões de produto já tomadas (fonte: PRD, seções 5 e 6)**
 - Brilho em 5 degraus (1 Noturna, 25 Repouso, 50 Ambiente, 75 Leitura, 100 Atividade); 0 é lâmpada apagada (`power:false`, mantém o último degrau).
@@ -134,7 +134,7 @@ Referência: [docs/prds/02-lamp-groups.md](docs/prds/02-lamp-groups.md) (ADR-13 
 - [x] PRD e decisões de arquitetura
 - [x] Design no Paper
 - [x] Backend: `groups` no YAML e no `GET /state`, `POST /groups/{id}/command`, `last_color` e grupo de exemplo no `--fake`
-- [ ] Frontend: estado do grupo, cartão, nova Home e sheet "Luz"
+- [x] Frontend: estado do grupo, cartão, nova Home e sheet "Luz"
 - [ ] Smoke test manual com lâmpadas reais
 
 ## Fora da v1

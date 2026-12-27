@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Lamp, Room } from '@/api/types'
-import { homeSummary, isRoomCommandable, isRoomOn, roomSummary } from './summary'
+import { homeSummary, roomSummary } from './summary'
 
 function lamp(id: string, online: boolean, power: boolean): Lamp {
   return {
@@ -13,11 +13,12 @@ function lamp(id: string, online: boolean, power: boolean): Lamp {
     color: null,
     mode: 'white',
     supports_color: true,
+    last_color: null,
   }
 }
 
 function room(...lamps: Lamp[]): Room {
-  return { id: 'living', name: 'Sala', icon: null, lamps }
+  return { id: 'living', name: 'Sala', icon: null, lamps, groups: [] }
 }
 
 describe('roomSummary', () => {
@@ -56,6 +57,25 @@ describe('roomSummary', () => {
   })
 })
 
+describe('roomSummary with groups', () => {
+  const group = (id: string) => ({ id, name: id, lamps: [] })
+  const lit = [lamp('a', true, true), lamp('b', true, false)]
+
+  it('counts the groups when there is more than one', () => {
+    expect(roomSummary({ ...room(...lit), groups: [group('x'), group('y')] })).toBe(
+      '1 de 2 acesas · 2 grupos',
+    )
+    expect(roomSummary({ ...room(...lit), groups: [group('x')] })).toBe('1 de 2 acesas')
+  })
+
+  it('gives the place to the offline count', () => {
+    const lamps = [...lit, lamp('c', false, false)]
+    expect(roomSummary({ ...room(...lamps), groups: [group('x'), group('y')] })).toBe(
+      '1 de 3 acesas · 1 offline',
+    )
+  })
+})
+
 describe('homeSummary', () => {
   it('counts online lamps that are on out of every lamp of the house', () => {
     const rooms = [
@@ -68,18 +88,5 @@ describe('homeSummary', () => {
 
   it('omits the offline part when every lamp is online', () => {
     expect(homeSummary([room(lamp('a', true, false))])).toBe('0 de 1 lâmpadas acesas')
-  })
-})
-
-describe('room button state', () => {
-  it('is on when any online lamp is on, ignoring offline lamps', () => {
-    expect(isRoomOn(room(lamp('a', true, false), lamp('b', true, true)))).toBe(true)
-    expect(isRoomOn(room(lamp('a', true, false), lamp('b', false, true)))).toBe(false)
-  })
-
-  it('is commandable only with at least one online lamp', () => {
-    expect(isRoomCommandable(room(lamp('a', false, false), lamp('b', true, false)))).toBe(true)
-    expect(isRoomCommandable(room(lamp('a', false, true)))).toBe(false)
-    expect(isRoomCommandable(room())).toBe(false)
   })
 })

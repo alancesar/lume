@@ -3,9 +3,10 @@
 // edge, value fixed at 100%. The thumb and the preview dot show the real color.
 // The hue literals below are the color space itself, not theme colors.
 
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Color } from '@/api/types'
 import { WHEEL_RADIUS, colorToPoint, pointToColor, realColor } from '@/lib/color'
+import { cn } from '@/lib/utils'
 import { toneStyle } from './sliders'
 
 const THUMB = 36
@@ -18,18 +19,31 @@ const WHEEL_BACKGROUND = [
 
 export interface ColorWheelProps {
   color: Color
+  /** The lamps of the group differ, so picking `color` again is reported too. */
+  mixed?: boolean
+  /** The light is off: dimmed, still editable. */
+  off?: boolean
   disabled: boolean
   onChange: (color: Color) => void
+  /** Shown after the value (the mixed-colors hint). */
+  hint?: ReactNode
 }
 
-export function ColorWheel({ color, disabled, onChange }: ColorWheelProps) {
+export function ColorWheel({
+  color,
+  mixed = false,
+  off = false,
+  disabled,
+  onChange,
+  hint,
+}: ColorWheelProps) {
   const dragging = useRef(false)
   const tone = realColor(color)
   const point = colorToPoint(color)
   const text = `Matiz ${color.h}° · Saturação ${color.s}%`
 
   const report = (next: Color) => {
-    if (next.h !== color.h || next.s !== color.s) onChange(next)
+    if (mixed || next.h !== color.h || next.s !== color.s) onChange(next)
   }
 
   const fromPointer = (event: PointerEvent<HTMLDivElement>) => {
@@ -53,7 +67,7 @@ export function ColorWheel({ color, disabled, onChange }: ColorWheelProps) {
   }
 
   return (
-    <div className="flex flex-col items-center gap-5">
+    <div className="flex flex-col items-center gap-4">
       <div
         role="slider"
         aria-label="Cor"
@@ -79,7 +93,10 @@ export function ColorWheel({ color, disabled, onChange }: ColorWheelProps) {
         onPointerCancel={() => {
           dragging.current = false
         }}
-        className="relative size-[248px] shrink-0 touch-none rounded-full select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        className={cn(
+          'relative size-[248px] shrink-0 touch-none rounded-full select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent',
+          (off || disabled) && 'opacity-40',
+        )}
         style={{ background: WHEEL_BACKGROUND }}
       >
         <span
@@ -99,7 +116,10 @@ export function ColorWheel({ color, disabled, onChange }: ColorWheelProps) {
           className="size-3.5 rounded-full bg-(--tone)"
           style={toneStyle(tone)}
         />
-        <span className="text-body leading-[18px] font-medium text-foreground">{text}</span>
+        <span className={cn('leading-[18px] font-medium', off ? 'text-muted' : 'text-foreground')}>
+          {text}
+        </span>
+        {hint}
       </div>
     </div>
   )

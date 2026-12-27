@@ -79,4 +79,27 @@ describe('ColorWheel', () => {
     fireEvent.pointerDown(slider, { clientX: 10, clientY: 20, pointerId: 1 })
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('dims the wheel while the light is off, still editable', async () => {
+    const onChange = vi.fn<(color: Color) => void>()
+    render(<ColorWheel color={{ h: 0, s: 100 }} off disabled={false} onChange={onChange} />)
+    const slider = screen.getByRole('slider', { name: 'Cor' })
+    expect(slider.className).toContain('opacity-40')
+    slider.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(onChange).toHaveBeenCalledWith({ h: 5, s: 100 })
+  })
+
+  it('mixed: picking the color already shown is reported, to equalize the lamps', () => {
+    const { slider, onChange } = wheel({ h: 0, s: 0 })
+    fireEvent.pointerDown(slider, { clientX: 134, clientY: 144, pointerId: 1 })
+    expect(onChange).not.toHaveBeenCalled()
+    cleanup()
+    const mixed = vi.fn<(color: Color) => void>()
+    render(<ColorWheel color={{ h: 0, s: 0 }} mixed disabled={false} onChange={mixed} />)
+    const other = screen.getByRole('slider', { name: 'Cor' })
+    vi.spyOn(other, 'getBoundingClientRect').mockReturnValue(slider.getBoundingClientRect())
+    fireEvent.pointerDown(other, { clientX: 134, clientY: 144, pointerId: 1 })
+    expect(mixed).toHaveBeenCalledWith({ h: 0, s: 0 })
+  })
 })
