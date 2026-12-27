@@ -53,7 +53,7 @@ def test_fake_runs_uvicorn_with_demo_driver(
     assert (host, port) == ("127.0.0.1", 1234)
     assert "fake-teto" in app.state.driver.device_ids()  # type: ignore[attr-defined]
     assert "fake-teto" in app.state.known_devices()  # type: ignore[attr-defined]
-    assert app.state.config_store.path == tmp_path / "config.yaml"  # type: ignore[attr-defined]
+    assert app.state.config_store.path == tmp_path / "config.fake.yaml"  # type: ignore[attr-defined]
     assert app.state.device_repository is None  # type: ignore[attr-defined]
     assert app.state.cloud_client is None  # type: ignore[attr-defined]
 
@@ -116,6 +116,43 @@ def test_fake_starts_without_a_build(
     with TestClient(run_fake(monkeypatch)) as client:
         assert client.get("/api/health").json() == {"status": "ok"}
         assert client.get("/config").json() == {"detail": "Not Found"}
+
+
+# --- demo config of --fake ----------------------------------------------------------------
+
+
+def test_fake_without_a_config_serves_the_demo_group_and_leaves_the_real_file_alone(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    with TestClient(run_fake(monkeypatch)) as client:
+        rooms = client.get("/api/state").json()["rooms"]
+        (group,) = [group for room in rooms for group in room["groups"]]
+        response = client.post(f"/api/groups/{group['id']}/command", json={"power": True})
+        assert response.status_code == 200
+        assert response.json()["skipped_offline"] == []
+    # A config.yaml with demo lamps would pass for the real one in the next real run.
+    assert not (isolated_settings / "config.yaml").exists()
+
+
+def test_fake_keeps_edits_to_the_demo_config(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    text = "rooms: []\n"
+    with TestClient(run_fake(monkeypatch)) as client:
+        assert client.put("/api/config", json={"text": text}).status_code == 200
+    with TestClient(run_fake(monkeypatch)) as client:
+        assert client.get("/api/config").json() == {"text": text}
+
+
+def test_fake_uses_an_existing_config(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    config = isolated_settings / "config.yaml"
+    config.write_text("rooms: []\n")
+    with TestClient(run_fake(monkeypatch)) as client:
+        assert client.get("/api/state").json() == {"rooms": []}
+    assert config.read_text() == "rooms: []\n"
+    assert not (isolated_settings / "config.fake.yaml").exists()
 
 
 # --- real wiring (no --fake): stubs only, never the LAN or the Tuya Cloud -----------------

@@ -17,7 +17,8 @@ one line to stderr and exits 1 before any socket is opened; the message carries
 paths only, never key material.
 
 `--fake` serves the demo lamps of a `FakeDriver`, with no repository and no
-cloud client (onboarding answers 503).
+cloud client (onboarding answers 503). Without a `config.yaml` it uses a demo
+config, with a lamp group, kept in `config.fake.yaml`.
 
 Both modes also serve the built SPA (`smarthouse.spa`) from
 `SMARTHOUSE_FRONTEND_DIST` or, by default, `DEFAULT_FRONTEND_DIST`: the
@@ -36,7 +37,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from smarthouse.config import ConfigStore
-from smarthouse.demo import seed_demo_lamps
+from smarthouse.demo import demo_config_store, seed_demo_lamps
 from smarthouse.devices import DeviceRepository, DeviceStoreError
 from smarthouse.drivers.fake import FakeDriver
 from smarthouse.drivers.tinytuya_driver import TinyTuyaDriver
@@ -68,7 +69,7 @@ def build_parser(settings: Settings) -> argparse.ArgumentParser:
 def build_fake_app(settings: Settings) -> FastAPI:
     driver = FakeDriver()
     seed_demo_lamps(driver)
-    store = ConfigStore.from_settings(settings)
+    store = demo_config_store(settings)
     return create_app(
         driver, store, known_devices=driver.device_ids, frontend_dist=frontend_dist(settings)
     )
