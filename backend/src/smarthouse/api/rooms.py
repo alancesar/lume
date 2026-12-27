@@ -34,8 +34,6 @@ after a 3 s timeout and one retry), and failed lamps are resynced best effort
 Any other exception from one lamp is logged and counted as ``failed``.
 """
 
-import asyncio
-import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -48,18 +46,12 @@ from smarthouse.api.deps import (
     get_state_store,
     load_config,
 )
-from smarthouse.api.state import RoomOut, lamp_out, room_out
-from smarthouse.config import ConfigStore, Lamp
-from smarthouse.drivers import (
-    DeviceOfflineError,
-    DriverError,
-    LampCommand,
-    UnknownDeviceError,
-)
+from smarthouse.api.fanout import command_lamps, online_lamps
+from smarthouse.api.state import RoomOut, room_out
+from smarthouse.config import ConfigStore
+from smarthouse.drivers import LampCommand
 from smarthouse.state import StateStore
 from smarthouse.state.commands import CommandService
-
-logger = logging.getLogger(__name__)
 
 
 class RoomCommandIn(BaseModel):
@@ -102,38 +94,19 @@ async def post_room_command(
         raise HTTPException(status_code=404, detail="room not found")
     if not room.lamps:
         raise HTTPException(status_code=409, detail="room has no lamps")
-    skipped = {lamp.id for lamp in room.lamps if not lamp_out(lamp, state_store).online}
-    targets = [lamp for lamp in room.lamps if lamp.id not in skipped]
+    targets = online_lamps(room.lamps, state_store)
     if not targets:
         raise HTTPException(status_code=409, detail="room has no online lamps")
 
     service: CommandService = request.app.state.command_service
-    command = LampCommand(power=body.power)
-
-    async def run(lamp: Lamp) -> str:
-        try:
-            await service.execute(lamp.device, command)
-        except (DeviceOfflineError, UnknownDeviceError):
-            return "offline"
-        except DriverError:
-            return "failed"
-        except Exception:  # one odd lamp must not hide the report of the others
-            logger.exception("unexpected error commanding lamp %s", lamp.id)
-            return "failed"
-        return "ok"
-
-    outcomes = await asyncio.gather(*(run(lamp) for lamp in targets))
-    for lamp, outcome in zip(targets, outcomes, strict=True):
-        if outcome == "offline":
-            skipped.add(lamp.id)
-    failed = [lamp.id for lamp, o in zip(targets, outcomes, strict=True) if o == "failed"]
-    if "ok" not in outcomes:
-        if failed:
+    result = await command_lamps(service, room.lamps, targets, LampCommand(power=body.power))
+    if not result.ok:
+        if result.failed:
             raise HTTPException(status_code=502, detail="room command failed")
         raise HTTPException(status_code=409, detail="room offline")
     out = RoomCommandOut(
         room=room_out(room, state_store),
-        skipped_offline=[lamp.id for lamp in room.lamps if lamp.id in skipped],
-        failed=failed,
+        skipped_offline=result.skipped_offline,
+        failed=result.failed,
     )
     return JSONResponse(out.model_dump())
