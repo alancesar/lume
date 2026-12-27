@@ -20,6 +20,8 @@ paths only, never key material.
 cloud client (onboarding answers 503). Without a `config.yaml` it uses a demo
 config, with a lamp group, kept in `config.fake.yaml`.
 
+Both modes print the data folder in use to stdout before opening it.
+
 Both modes also serve the built SPA (`smarthouse.spa`) from
 `SMARTHOUSE_FRONTEND_DIST` or, by default, `DEFAULT_FRONTEND_DIST`: the
 repository's `frontend/dist`, located from this file, not from the cwd (right
@@ -98,6 +100,7 @@ def build_real_app(settings: Settings) -> FastAPI:
 def main(argv: Sequence[str] | None = None) -> int:
     settings = get_settings()
     args = build_parser(settings).parse_args(argv)
+    print(f"smarthouse: data folder: {settings.data_dir}", flush=True)
     if args.fake:
         app = build_fake_app(settings)
     else:

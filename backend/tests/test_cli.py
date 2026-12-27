@@ -233,6 +233,17 @@ def test_real_mode_builds_repository_driver_and_cloud_client_from_settings(
     assert app.state.config_store.path == data_dir / "config.yaml"
 
 
+@pytest.mark.parametrize("argv", [[], ["--fake"]])
+def test_startup_prints_the_data_dir(
+    wiring: Wiring,
+    isolated_settings: Path,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+) -> None:
+    assert main(argv) == 0
+    assert capsys.readouterr().out == f"smarthouse: data folder: {isolated_settings}\n"
+
+
 def test_real_mode_ties_driver_discovery_to_the_app_lifespan(wiring: Wiring) -> None:
     assert main([]) == 0
     [(app, _)] = wiring.runs
