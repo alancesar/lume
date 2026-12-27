@@ -18,7 +18,7 @@ Paper, arquivo "Smarthouse". As telas oficiais estão nas páginas Mobile e Desk
 - **"Luz / …"**: o sheet, em branco e em cor.
 - **"Grupos / Estados e toasts / …"** (só em Mobile): os estados do cartão e os avisos de falha.
 
-Os componentes (`GroupCard`, `LightSheet`, `LightButton` e `GroupLampItem`) estão na página Componentes, na seção "Grupos de lâmpadas".
+Os componentes (`GroupCard`, `LightSheet`, `LightButton`, `GroupLampItem` e `MixedHint`) estão na página Componentes, na seção "Grupos de lâmpadas".
 
 O design escolhido é o **cartão enxuto**: só o brilho fica no cartão, e temperatura e cor ficam no sheet "Luz". Ele era a opção E dos protótipos. Os protótipos de grupos foram apagados da página "Experimentos" depois do design oficial.
 
@@ -122,7 +122,7 @@ Os grupos ficam fora dos tópicos MQTT por enquanto.
 | Temperatura | O maior degrau entre as acesas em modo branco, de Quente (0) para Fria (100). |
 | Modo e cor | Os da primeira lâmpada acesa, na ordem do grupo. |
 | Nenhuma acesa | As mesmas regras, aplicadas às online apagadas, com os controles esmaecidos. |
-| Valores diferentes | Mostra "valores diferentes" ao lado do valor. Mover o controle iguala todas as online. |
+| Valores diferentes | Mostra um ícone de exclamação junto do valor, sem texto fixo; um tooltip explica a diferença (seção 7). Mover o controle iguala todas as online. |
 | Todas offline | Botão desabilitado e controles sem resposta ao toque. |
 
 O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo não vieram dos protótipos; foram definidos neste PRD.
@@ -150,6 +150,10 @@ A Home é a visão mais simplificada possível. Ajustes finos ficam para as pág
 - "Branco" mostra brilho e temperatura; "Cor" mostra brilho e a roda de cores. Grupos sem cor não têm essa escolha.
 - Abrir não muda nada nas lâmpadas. Tocar em "Cor" aplica a última cor, e em "Branco", a última temperatura.
 - Fecha arrastando para baixo, tocando fora ou no X. Também precisa fechar com Esc e devolver o foco ao cartão.
+
+**Aviso de valores diferentes.** Um ícone de exclamação; tocar nele, passar o mouse ou focá-lo pelo teclado abre o tooltip ("As lâmpadas têm cores diferentes. Escolher uma cor iguala todas.").
+- No sheet, aparece no brilho, na temperatura e na cor.
+- No cartão, aparece só no brilho: tocar no resumo da luz já abre o sheet.
 
 **Cômodo na Home.** Não tem botão de ligar/desligar. O `POST /rooms/{id}/command` continua existindo e serve aos futuros widgets.
 
@@ -183,6 +187,7 @@ Aceitas em 2026-12-26.
 | 2 | Ajustar uma lâmpada do grupo | Fica para a página da lâmpada: no futuro, tocar nela na lista leva até lá. Não faz parte deste PRD. |
 | 3 | Botão do cômodo | Sai da Home, que deve ser a visão mais simplificada possível. O controle do cômodo fica para a página dele. |
 | 4 | Lâmpadas do grupo no YAML | Citadas por `id`. |
+| 5 | Valores diferentes (2026-12-27) | Ícone de exclamação com tooltip, no lugar do texto fixo. |
 
 ## 11. Ordem de trabalho
 1. **Aprovação deste PRD** (feita, PR #101) e registro das decisões de arquitetura em `docs/decisions.md` (ADR-13 a ADR-16).
