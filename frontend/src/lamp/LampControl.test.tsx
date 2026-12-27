@@ -16,6 +16,7 @@ const teto: Lamp = {
   color: null,
   mode: 'white',
   supports_color: true,
+  last_color: null,
 }
 
 function setup(patch: Partial<Lamp> = {}, variant: 'mobile' | 'desktop' = 'mobile') {

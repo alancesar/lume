@@ -33,6 +33,7 @@ function lamp(id: string, name: string, patch: Partial<Lamp> = {}): Lamp {
     color: null,
     mode: 'white',
     supports_color: true,
+    last_color: null,
     ...patch,
   }
 }
@@ -44,6 +45,7 @@ function makeState(): State {
         id: 'sala',
         name: 'Sala',
         icon: 'sofa',
+        groups: [],
         lamps: [
           lamp('teto', 'Teto', { power: true, brightness: 75 }),
           lamp('abajur', 'Abajur'),
@@ -54,17 +56,19 @@ function makeState(): State {
         id: 'quarto',
         name: 'Quarto',
         icon: null,
+        groups: [],
         lamps: [
           lamp('cabeceira', 'Cabeceira'),
           // Offline but reported on: must be ignored by the room button and the counts.
           lamp('luminaria', 'Luminária', { online: false, power: true, brightness: 100 }),
         ],
       },
-      { id: 'escritorio', name: 'Escritório', icon: null, lamps: [] },
+      { id: 'escritorio', name: 'Escritório', icon: null, lamps: [], groups: [] },
       {
         id: 'varanda',
         name: 'Varanda',
         icon: null,
+        groups: [],
         lamps: [lamp('externa', 'Externa', { online: false })],
       },
     ],

@@ -1,4 +1,5 @@
-// Shapes of the backend API under /api (backend/src/smarthouse/api, PRD 01 section 6).
+// Shapes of the backend API under /api (backend/src/smarthouse/api, PRD 01
+// section 6; groups in PRD 02 section 5).
 
 export type Mode = 'white' | 'color'
 
@@ -20,6 +21,16 @@ export interface Lamp {
   mode: Mode
   /** False for lamps without color (show only White) and for lamps not read yet. */
   supports_color: boolean
+  /** The last color used, kept in white mode (`color` is null there); lost on a backend restart. */
+  last_color: Color | null
+}
+
+/** Lamps of one room controlled as a single light (PRD 02). Its state is computed here (ADR-15). */
+export interface Group {
+  id: string
+  name: string
+  /** Ids of lamps of the same room, in display order. */
+  lamps: string[]
 }
 
 export interface Room {
@@ -27,7 +38,9 @@ export interface Room {
   name: string
   /** A Lucide icon name (ADR-08), e.g. "sofa". */
   icon: string | null
+  /** Every lamp of the room, in a group or not. */
   lamps: Lamp[]
+  groups: Group[]
 }
 
 export interface State {
@@ -48,6 +61,16 @@ export interface RoomCommand {
 
 export interface RoomCommandResult {
   room: Room
+  skipped_offline: string[]
+  failed: string[]
+}
+
+/** 200 of POST /api/groups/{id}/command: at least one lamp took the command. */
+export interface GroupCommandResult {
+  group: Group
+  /** The lamps of the group after the command, in its order. */
+  lamps: Lamp[]
+  /** Not commanded, or found offline while commanded. */
   skipped_offline: string[]
   failed: string[]
 }

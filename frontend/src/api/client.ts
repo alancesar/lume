@@ -21,6 +21,7 @@ import type {
   ConfigText,
   CreatedDevice,
   DeviceCreateRequest,
+  GroupCommandResult,
   InitialConfigResult,
   Lamp,
   LampCommand,
@@ -136,6 +137,11 @@ export function sendLampCommand(id: string, command: LampCommand): Promise<Lamp>
 export function sendRoomCommand(id: string, power: boolean): Promise<RoomCommandResult> {
   const body: RoomCommand = { power }
   return request<RoomCommandResult>(`/rooms/${segment(id)}/command`, 'POST', body)
+}
+
+/** Goes to every online lamp of the group (ADR-14); rejects only when no lamp took it. */
+export function sendGroupCommand(id: string, command: LampCommand): Promise<GroupCommandResult> {
+  return request<GroupCommandResult>(`/groups/${segment(id)}/command`, 'POST', command)
 }
 
 export function getConfig(): Promise<ConfigText> {

@@ -153,7 +153,10 @@ export function useHomeState(): HomeState {
       },
       replaceLamp: (lamp: Lamp) => {
         // A one-lamp stand-in room, so only the patches for this lamp are replayed.
-        const [patched] = patches.replay([{ id: '', name: '', icon: null, lamps: [lamp] }], mark)
+        const [patched] = patches.replay(
+          [{ id: '', name: '', icon: null, lamps: [lamp], groups: [] }],
+          mark,
+        )
         const next = patched?.lamps[0]
         if (!next) return
         setRooms((current) => current && mapLamps(current, next.id, () => next))

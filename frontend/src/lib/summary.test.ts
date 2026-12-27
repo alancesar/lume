@@ -13,11 +13,12 @@ function lamp(id: string, online: boolean, power: boolean): Lamp {
     color: null,
     mode: 'white',
     supports_color: true,
+    last_color: null,
   }
 }
 
 function room(...lamps: Lamp[]): Room {
-  return { id: 'living', name: 'Sala', icon: null, lamps }
+  return { id: 'living', name: 'Sala', icon: null, lamps, groups: [] }
 }
 
 describe('roomSummary', () => {

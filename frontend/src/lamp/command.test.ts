@@ -12,6 +12,7 @@ const base: Lamp = {
   color: null,
   mode: 'white',
   supports_color: true,
+  last_color: null,
 }
 
 describe('mergeCommand', () => {
@@ -62,7 +63,7 @@ describe('applyOverlay', () => {
   })
 
   it('withOverlays patches only the lamps that have one', () => {
-    const rooms: Room[] = [{ id: 'sala', name: 'Sala', icon: null, lamps: [base] }]
+    const rooms: Room[] = [{ id: 'sala', name: 'Sala', icon: null, lamps: [base], groups: [] }]
     expect(withOverlays(rooms, {})).toBe(rooms)
     expect(withOverlays(rooms, { teto: { brightness: 100 } })[0]!.lamps[0]!.brightness).toBe(100)
     expect(withOverlays(rooms, { other: { brightness: 100 } })[0]!.lamps[0]).toBe(base)

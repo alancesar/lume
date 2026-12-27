@@ -18,6 +18,7 @@ const teto: Lamp = {
   color: null,
   mode: 'white',
   supports_color: true,
+  last_color: null,
 }
 
 function json(body: unknown, status = 200): Response {

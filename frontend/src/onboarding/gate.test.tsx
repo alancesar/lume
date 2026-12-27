@@ -20,7 +20,7 @@ type Reply = (init?: RequestInit) => Response | Promise<Response>
 
 const PENDING: OnboardingStatus = { device_count: 0, has_config: false, onboarded: false }
 const ONBOARDED: OnboardingStatus = { device_count: 1, has_config: true, onboarded: true }
-const STATE: State = { rooms: [{ id: 'casa', name: 'Sala', icon: null, lamps: [] }] }
+const STATE: State = { rooms: [{ id: 'casa', name: 'Sala', icon: null, lamps: [], groups: [] }] }
 const NOW = new Date(2026, 11, 19, 10)
 
 const WELCOME = 'Vamos encontrar suas lâmpadas'

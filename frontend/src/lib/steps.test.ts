@@ -20,6 +20,7 @@ const base: Lamp = {
   color: null,
   mode: 'white',
   supports_color: true,
+  last_color: null,
 }
 
 describe('brightnessStepName', () => {
