@@ -210,6 +210,83 @@ def test_tuya_codes_tell_temporary_errors_from_refusals(
         assert secret not in caplog.text
 
 
+TOKEN_INVALID = answer(1010, "token invalid")
+
+
+class FakeTuya:
+    """`requests.get` for the real `tinytuya.Cloud`: scripted answers, the last one repeats."""
+
+    def __init__(self, tokens: list[str], lists: list[str]) -> None:
+        self.answers = {"token": tokens, "list": lists}
+        self.calls: list[tuple[str, str | None]] = []  # what was asked, with which token
+
+    def get(self, url: str, headers: dict[str, str]) -> FakeResponse:
+        kind = "token" if "/token?" in url else "list"
+        self.calls.append((kind, headers.get("access_token")))
+        answers = self.answers[kind]
+        return FakeResponse(200, answers.pop(0) if len(answers) > 1 else answers[0])
+
+
+def token(value: str) -> str:
+    return json.dumps({"success": True, "result": {"access_token": value}})
+
+
+DEVICES = json.dumps(
+    {
+        "success": True,
+        "result": {
+            "devices": [{"id": "dev-a", "name": "Lamp A", "local_key": KEY_A, "category": "dj"}],
+            "has_more": False,
+            "total": 1,
+        },
+    }
+)
+
+
+@pytest.mark.parametrize(
+    ("tokens", "lists", "calls"),
+    [
+        ([TOKEN_INVALID], [DEVICES], [("token", None)]),
+        (
+            [token("t1"), TOKEN_INVALID],
+            [TOKEN_INVALID],
+            [("token", None), ("list", "t1"), ("token", None)],
+        ),
+        (
+            [token("t1"), token("t2")],
+            [TOKEN_INVALID],
+            [("token", None), ("list", "t1"), ("token", None), ("list", "t2")],
+        ),
+    ],
+    ids=["first token refused", "renewal refused", "renewed token refused"],
+)
+def test_a_refused_token_stops_after_a_few_requests(
+    monkeypatch: pytest.MonkeyPatch,
+    tokens: list[str],
+    lists: list[str],
+    calls: list[tuple[str, str | None]],
+) -> None:
+    """tinytuya alone asks for a token again until RecursionError (issue #93)."""
+    monkeypatch.undo()
+    tuya = FakeTuya(tokens, lists)
+    monkeypatch.setattr(requests, "get", tuya.get)
+    with pytest.raises(CloudUnavailableError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert tuya.calls == calls
+
+
+def test_a_token_that_expires_while_listing_is_renewed_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.undo()
+    tuya = FakeTuya([token("t1"), token("t2")], [TOKEN_INVALID, DEVICES])
+    monkeypatch.setattr(requests, "get", tuya.get)
+    [device] = TinyTuyaCloudClient().fetch_devices(creds())
+    assert (device.id, device.local_key) == ("dev-a", KEY_A)
+    assert tuya.calls[:4] == [("token", None), ("list", "t1"), ("token", None), ("list", "t2")]
+    assert [kind for kind, _ in tuya.calls].count("token") == 2
+
+
 @pytest.mark.parametrize(
     "error",
     [requests.ConnectionError("boom"), requests.Timeout("slow"), TypeError("odd"), KeyError("x")],
