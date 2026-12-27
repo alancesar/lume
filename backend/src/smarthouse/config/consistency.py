@@ -1,4 +1,4 @@
-"""Cross-entity rules (PRD 01, section 4) on top of the schema.
+"""Cross-entity rules (PRD 01 and PRD 02, section 4 of each) on top of the schema.
 
 Never raises for content problems: syntax, schema and consistency errors all
 come back as ``ConfigIssue`` so the API can report them uniformly.
@@ -50,18 +50,22 @@ def _check(config: Config, positions: Positions, known: set[str]) -> list[Config
     room_ids: dict[str, int] = {}
     lamp_ids: dict[str, int] = {}
     devices: dict[str, int] = {}
+    group_ids: dict[str, int] = {}
 
     def report(path: tuple[str | int, ...], message: str) -> None:
         where = positions.value_position(path)
         line, column = where if where else (None, None)
         issues.append(ConfigIssue(path, message, line, column))
 
+    def line_of(path: tuple[str | int, ...]) -> int:
+        return (positions.value_position(path) or (0, 0))[0]
+
     for ri, room in enumerate(config.rooms):
         id_path = ("rooms", ri, "id")
         if room.id in room_ids:
             report(id_path, f"duplicate room id '{room.id}' (first at line {room_ids[room.id]})")
         else:
-            room_ids[room.id] = (positions.value_position(id_path) or (0, 0))[0]
+            room_ids[room.id] = line_of(id_path)
         for li, lamp in enumerate(room.lamps):
             base = ("rooms", ri, "lamps", li)
             if lamp.id in lamp_ids:
@@ -70,7 +74,7 @@ def _check(config: Config, positions: Positions, known: set[str]) -> list[Config
                     f"duplicate lamp id '{lamp.id}' (first at line {lamp_ids[lamp.id]})",
                 )
             else:
-                lamp_ids[lamp.id] = (positions.value_position((*base, "id")) or (0, 0))[0]
+                lamp_ids[lamp.id] = line_of((*base, "id"))
             device_path = (*base, "device")
             if lamp.device in devices:
                 report(
@@ -79,7 +83,29 @@ def _check(config: Config, positions: Positions, known: set[str]) -> list[Config
                     f"(line {devices[lamp.device]})",
                 )
             else:
-                devices[lamp.device] = (positions.value_position(device_path) or (0, 0))[0]
+                devices[lamp.device] = line_of(device_path)
             if lamp.device not in known:
                 report(device_path, f"unknown device '{lamp.device}'")
+        room_lamps = {lamp.id for lamp in room.lamps}
+        grouped: dict[str, int] = {}  # lamp id -> line of its first use in a group
+        for gi, group in enumerate(room.groups):
+            group_path = ("rooms", ri, "groups", gi)
+            if group.id in group_ids:
+                report(
+                    (*group_path, "id"),
+                    f"duplicate group id '{group.id}' (first at line {group_ids[group.id]})",
+                )
+            else:
+                group_ids[group.id] = line_of((*group_path, "id"))
+            for li, lamp_id in enumerate(group.lamps):
+                ref_path = (*group_path, "lamps", li)
+                if lamp_id not in room_lamps:
+                    report(ref_path, f"lamp '{lamp_id}' is not in the lamps of room '{room.id}'")
+                elif lamp_id in grouped:
+                    report(
+                        ref_path,
+                        f"lamp '{lamp_id}' is already in a group (line {grouped[lamp_id]})",
+                    )
+                else:
+                    grouped[lamp_id] = line_of(ref_path)
     return issues

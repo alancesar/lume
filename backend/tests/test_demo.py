@@ -1,13 +1,19 @@
 import asyncio
 
-from smarthouse.demo import DEMO_LAMP_IDS, OFFLINE_DEMO_LAMP_ID, seed_demo_lamps
+from smarthouse.config import validate_config
+from smarthouse.demo import (
+    DEMO_CONFIG,
+    DEMO_LAMP_IDS,
+    OFFLINE_DEMO_LAMP_ID,
+    seed_demo_lamps,
+)
 from smarthouse.drivers.fake import FakeDriver
 
 
 def test_seed_registers_expected_lamps() -> None:
     driver = FakeDriver()
     seed_demo_lamps(driver)
-    assert set(DEMO_LAMP_IDS) == {"fake-teto", "fake-abajur", "fake-quarto"}
+    assert set(DEMO_LAMP_IDS) == {"fake-teto", "fake-spot", "fake-abajur", "fake-quarto"}
     for lamp_id in DEMO_LAMP_IDS:
         assert asyncio.run(driver.is_online(lamp_id)) is (lamp_id != OFFLINE_DEMO_LAMP_ID)
 
@@ -25,3 +31,22 @@ def test_seed_has_exactly_one_offline_lamp() -> None:
     seed_demo_lamps(driver)
     offline = [i for i in DEMO_LAMP_IDS if not asyncio.run(driver.is_online(i))]
     assert offline == [OFFLINE_DEMO_LAMP_ID]
+
+
+def test_demo_config_is_valid_and_uses_every_demo_lamp() -> None:
+    result = validate_config(DEMO_CONFIG, DEMO_LAMP_IDS)
+    assert result.issues == []
+    assert result.unassigned == []
+
+
+def test_demo_config_has_a_color_group_and_lamps_outside_it() -> None:
+    config = validate_config(DEMO_CONFIG, DEMO_LAMP_IDS).config
+    assert config is not None
+    driver = FakeDriver()
+    seed_demo_lamps(driver)
+    (group,) = [group for room in config.rooms for group in room.groups]
+    devices = {lamp.id: lamp.device for room in config.rooms for lamp in room.lamps}
+    assert len(group.lamps) > 1
+    assert len(devices) > len(group.lamps)
+    for lamp_id in group.lamps:
+        assert asyncio.run(driver.get_state(devices[lamp_id])).supports_color

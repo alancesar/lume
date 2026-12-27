@@ -1,8 +1,11 @@
-"""State route (PRD 01, section 6).
+"""State route (PRD 01, section 6; groups in PRD 02, section 5).
 
 ``GET /state`` joins the YAML config (rooms, lamps, order, names) with the
 ``StateStore`` cache. Missing or invalid config reuses the ``GET /config``
 shapes: 404 ``{"detail": "config not found"}`` and 422 ``ConfigReport``.
+
+``groups`` only says which lamps form each group; the state of a group is
+computed by the client from its lamps (ADR-15).
 """
 
 from typing import Annotated
@@ -12,8 +15,8 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from smarthouse.api.deps import ConfigReport, get_config_store, get_state_store, load_config
-from smarthouse.config import Config, ConfigStore, Lamp
-from smarthouse.drivers import LampState, UnknownDeviceError
+from smarthouse.config import Config, ConfigStore, Group, Lamp, Room
+from smarthouse.drivers import Color, LampState, UnknownDeviceError
 from smarthouse.drivers.models import Mode
 from smarthouse.state import OFFLINE_DEFAULT, StateStore
 
@@ -34,6 +37,14 @@ class LampOut(BaseModel):
     mode: Mode
     # False also for a lamp never read since startup (capability unknown).
     supports_color: bool
+    # Kept in white mode, unlike `color`; lost when the backend restarts (ADR-16).
+    last_color: ColorOut | None
+
+
+class GroupOut(BaseModel):
+    id: str
+    name: str
+    lamps: list[str]
 
 
 class RoomOut(BaseModel):
@@ -41,6 +52,7 @@ class RoomOut(BaseModel):
     name: str
     icon: str | None
     lamps: list[LampOut]
+    groups: list[GroupOut]
 
 
 class StateOut(BaseModel):
@@ -54,9 +66,12 @@ def _lamp_state(store: StateStore, device: str) -> LampState:
         return OFFLINE_DEFAULT
 
 
+def _color_out(color: Color | None) -> ColorOut | None:
+    return ColorOut(h=color.h, s=color.s) if color else None
+
+
 def lamp_out(lamp: Lamp, state_store: StateStore) -> LampOut:
     s = _lamp_state(state_store, lamp.device)
-    color = ColorOut(h=s.color.h, s=s.color.s) if s.color else None
     return LampOut(
         id=lamp.id,
         name=lamp.name,
@@ -64,18 +79,29 @@ def lamp_out(lamp: Lamp, state_store: StateStore) -> LampOut:
         power=s.power,
         brightness=s.brightness,
         color_temp=s.color_temp,
-        color=color,
+        color=_color_out(s.color),
         mode=s.mode,
         supports_color=s.supports_color,
+        last_color=_color_out(state_store.last_color(lamp.device)),
+    )
+
+
+def group_out(group: Group) -> GroupOut:
+    return GroupOut(id=group.id, name=group.name, lamps=list(group.lamps))
+
+
+def room_out(room: Room, state_store: StateStore) -> RoomOut:
+    return RoomOut(
+        id=room.id,
+        name=room.name,
+        icon=room.icon,
+        lamps=[lamp_out(lamp, state_store) for lamp in room.lamps],
+        groups=[group_out(group) for group in room.groups],
     )
 
 
 def build_state(config: Config, store: StateStore) -> StateOut:
-    rooms = []
-    for room in config.rooms:
-        lamps = [lamp_out(lamp, store) for lamp in room.lamps]
-        rooms.append(RoomOut(id=room.id, name=room.name, icon=room.icon, lamps=lamps))
-    return StateOut(rooms=rooms)
+    return StateOut(rooms=[room_out(room, store) for room in config.rooms])
 
 
 router = APIRouter()

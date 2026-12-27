@@ -68,8 +68,21 @@ class CommandIn(BaseModel):
     color: ColorIn | None = None
 
 
-def _bad_command(message: str, path: tuple[str, ...] = ()) -> JSONResponse:
+def bad_command(message: str, path: tuple[str, ...] = ()) -> JSONResponse:
     return JSONResponse(report([ConfigIssue(path, message)], []).model_dump(), status_code=422)
+
+
+def parse_command(body: CommandIn) -> LampCommand | Response:
+    """The `LampCommand` of a request body, or the 422 to return (ADR-09)."""
+    try:
+        return LampCommand(
+            power=body.power,
+            brightness=body.brightness,
+            color_temp=body.color_temp,
+            color=Color(h=body.color.h, s=body.color.s) if body.color else None,
+        )
+    except InvalidCommandError as exc:
+        return bad_command(str(exc))
 
 
 router = APIRouter()
@@ -101,20 +114,14 @@ async def post_lamp_command(
     lamp = next((lamp for room in config.rooms for lamp in room.lamps if lamp.id == lamp_id), None)
     if lamp is None:
         raise HTTPException(status_code=404, detail="lamp not found")
-    try:
-        command = LampCommand(
-            power=body.power,
-            brightness=body.brightness,
-            color_temp=body.color_temp,
-            color=Color(h=body.color.h, s=body.color.s) if body.color else None,
-        )
-    except InvalidCommandError as exc:
-        return _bad_command(str(exc))
+    command = parse_command(body)
+    if isinstance(command, Response):
+        return command
     service: CommandService = request.app.state.command_service
     try:
         await service.execute(lamp.device, command)
     except UnsupportedCommandError as exc:
-        return _bad_command(str(exc), ("color",))
+        return bad_command(str(exc), ("color",))
     except (DeviceOfflineError, UnknownDeviceError):
         raise HTTPException(status_code=409, detail="lamp offline") from None
     except DriverError:

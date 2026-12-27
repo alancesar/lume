@@ -37,7 +37,7 @@ rooms:
 """
 
 DEVICES = ("dev-a", "dev-b", "dev-c", "dev-d")
-ROOM_KEYS = {"id", "name", "icon", "lamps"}
+ROOM_KEYS = {"id", "name", "icon", "lamps", "groups"}
 
 
 @pytest.fixture

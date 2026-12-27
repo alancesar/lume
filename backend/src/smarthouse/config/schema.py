@@ -1,7 +1,7 @@
-"""Pydantic schema of the YAML config (PRD 01, section 4).
+"""Pydantic schema of the YAML config (PRD 01, section 4; groups in PRD 02, section 4).
 
 Only per-field shape is checked here. Cross-entity rules (unknown device,
-duplicate ids or lamps) live in the consistency layer.
+duplicate ids or lamps, group references) live in the consistency layer.
 """
 
 from typing import Annotated
@@ -24,11 +24,20 @@ class Lamp(_Strict):
     device: NonEmptyStr
 
 
+class Group(_Strict):
+    """Lamps of the same room that work as one light, cited by lamp id (ADR-13)."""
+
+    id: Slug
+    name: NonEmptyStr
+    lamps: list[Slug] = Field(min_length=1)
+
+
 class Room(_Strict):
     id: Slug
     name: NonEmptyStr
     icon: str | None = None
     lamps: list[Lamp] = Field(default_factory=list)
+    groups: list[Group] = Field(default_factory=list)
 
 
 class Config(_Strict):

@@ -30,7 +30,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
 - `state/`: `StateStore` (cache em memória, valores desejados mantidos com a lâmpada apagada, listeners), `CommandService` (lock por dispositivo, tarefa protegida contra cancelamento, releitura depois de falha genérica, sondagem de lâmpada offline) e `Reconnector` (tarefa do lifespan; backoff de 1 s a 30 s por lâmpada offline).
 - `events.py` e `api/events.py`: `EventBus` com fila limitada por cliente (cliente lento recebe `resync` e é desconectado) e ponte store → SSE.
 - API sob `/api`:
-  - Config e controle: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `GET /events`.
+  - Config e controle: `GET/POST validate/PUT /config`, `GET /state`, `POST /lamps/{id}/command`, `POST /rooms/{id}/command`, `POST /groups/{id}/command`, `GET /events`.
   - Onboarding: `GET /onboarding/status`, `POST /onboarding/import` (resposta com `imported`, `updated`, `skipped` e `initial_config`; reimportar troca a chave que mudou na nuvem), `POST /onboarding/config` (tenta de novo só o YAML inicial), `POST /devices` (201) e `DELETE /devices/{id}` (204).
   - Códigos: todo 422 usa o formato `ConfigReport` (ADR-11). 404 sem config, 409 offline ou id duplicado, 502 falha do driver ou da nuvem, 503 sem store, repositório ou cliente da nuvem, ou com a chave mestra do disco inutilizável (conferida antes de cadastrar ou importar).
 - `create_app(driver, config_store, known_devices)`, com opções só por palavra-chave: SSE, timeout, reconexão, `device_repository`, `cloud_client`, `lifecycle` e `request_scan`.
@@ -127,6 +127,15 @@ Acompanhamentos do onboarding: #82 (gerenciador de senhas pode salvar a local ke
   - Banco corrompido ou `data/` sem permissão saem com código 1 e uma linha no stderr, como o erro de chave mestra.
 - [x] README do projeto
   - Backup de `data/master.key` junto com `data/smarthouse.db`: sem a chave, as `local_key` ficam irrecuperáveis. Recuperação: apagar o banco e reimportar pela Tuya Cloud.
+
+## Grupos de lâmpadas
+Referência: [docs/prds/02-lamp-groups.md](docs/prds/02-lamp-groups.md) (ADR-13 a ADR-16).
+
+- [x] PRD e decisões de arquitetura
+- [x] Design no Paper
+- [x] Backend: `groups` no YAML e no `GET /state`, `POST /groups/{id}/command`, `last_color` e grupo de exemplo no `--fake`
+- [ ] Frontend: estado do grupo, cartão, nova Home e sheet "Luz"
+- [ ] Smoke test manual com lâmpadas reais
 
 ## Fora da v1
 - **v2:** autenticação OIDC com o Pocket ID

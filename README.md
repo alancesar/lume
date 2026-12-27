@@ -27,6 +27,8 @@ make build-frontend
 cd backend && uv run python -m smarthouse --fake
 ```
 
+Sem um `data/config.yaml`, o modo `--fake` usa cômodos de demonstração, com um grupo de lâmpadas, guardados em `data/config.fake.yaml`.
+
 Abra http://127.0.0.1:8000. A documentação interativa da API fica em http://127.0.0.1:8000/docs.
 
 Para desenvolver o frontend com recarga automática, veja [`frontend/README.md`](frontend/README.md).
@@ -47,7 +49,7 @@ Abra http://127.0.0.1:8000. Na primeira vez, a tela de boas-vindas oferece dois 
 Depois disso:
 
 - Uma lâmpada nova começa offline e aparece depois da varredura da rede que o cadastro dispara. O endereço fica salvo para as próximas vezes.
-- Os cômodos e as lâmpadas de cada um ficam em `data/config.yaml`, editável na tela de configuração.
+- Os cômodos e as lâmpadas de cada um ficam em `data/config.yaml`, editável na tela de configuração. Lâmpadas que funcionam como uma só luz podem formar um grupo ([formato](docs/prds/02-lamp-groups.md#4-schema-do-yaml)); por enquanto só a API usa os grupos.
 
 Para deixar rodando num servidor Linux com `systemd`, veja [`docs/install.md`](docs/install.md).
 
@@ -81,7 +83,7 @@ make fmt     # formata os dois
 |---|---|
 | `backend/` | FastAPI, drivers (`FakeDriver`, `TinyTuyaDriver`), config YAML, estado e SSE, onboarding |
 | `frontend/` | React, Vite, TypeScript, Tailwind e shadcn; testes com Vitest |
-| `docs/prds/` | PRD 01: escopo, API e formato do YAML |
+| `docs/prds/` | PRD 01: escopo, API e formato do YAML; PRD 02: grupos de lâmpadas |
 | `docs/decisions.md` | Decisões de arquitetura |
 | `docs/install.md`, `deploy/` | Instalação em servidor e unit do `systemd` |
 | `ROADMAP.md` | Etapas e progresso |
