@@ -1,6 +1,6 @@
-// Pure helpers of the lamp command engine (see useLampCommand).
+// Pure helpers of the command engine (see light/useLightCommand).
 
-import type { Lamp, LampCommand, Room } from '@/api/types'
+import type { Lamp, LampCommand } from '@/api/types'
 
 export function isEmptyCommand(command: LampCommand): boolean {
   return Object.keys(command).length === 0
@@ -26,22 +26,11 @@ export function applyOverlay(lamp: Lamp, overlay: LampCommand | undefined): Lamp
   else if (overlay.brightness !== undefined) next.brightness = overlay.brightness
   if (overlay.color !== undefined) {
     next.color = overlay.color
+    next.last_color = overlay.color
     next.mode = 'color'
   } else if (overlay.color_temp !== undefined) {
     next.color_temp = overlay.color_temp
     next.mode = 'white'
   }
   return next
-}
-
-export function withOverlays(
-  rooms: Room[],
-  overlays: Readonly<Record<string, LampCommand>>,
-): Room[] {
-  if (Object.keys(overlays).length === 0) return rooms
-  return rooms.map((room) =>
-    room.lamps.some((lamp) => overlays[lamp.id])
-      ? { ...room, lamps: room.lamps.map((lamp) => applyOverlay(lamp, overlays[lamp.id])) }
-      : room,
-  )
 }

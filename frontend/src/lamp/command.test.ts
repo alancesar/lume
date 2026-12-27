@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Lamp, Room } from '@/api/types'
-import { applyOverlay, isEmptyCommand, mergeCommand, withOverlays } from './command'
+import type { Lamp } from '@/api/types'
+import { applyOverlay, isEmptyCommand, mergeCommand } from './command'
 
 const base: Lamp = {
   id: 'teto',
@@ -55,17 +55,14 @@ describe('applyOverlay', () => {
 
   it('color switches to color mode; color_temp to white mode', () => {
     const colored = applyOverlay(base, { color: { h: 30, s: 100 } })
-    expect(colored).toMatchObject({ mode: 'color', color: { h: 30, s: 100 } })
+    expect(colored).toMatchObject({
+      mode: 'color',
+      color: { h: 30, s: 100 },
+      last_color: { h: 30, s: 100 },
+    })
     expect(applyOverlay({ ...colored }, { color_temp: 75 })).toMatchObject({
       mode: 'white',
       color_temp: 75,
     })
-  })
-
-  it('withOverlays patches only the lamps that have one', () => {
-    const rooms: Room[] = [{ id: 'sala', name: 'Sala', icon: null, lamps: [base], groups: [] }]
-    expect(withOverlays(rooms, {})).toBe(rooms)
-    expect(withOverlays(rooms, { teto: { brightness: 100 } })[0]!.lamps[0]!.brightness).toBe(100)
-    expect(withOverlays(rooms, { other: { brightness: 100 } })[0]!.lamps[0]).toBe(base)
   })
 })

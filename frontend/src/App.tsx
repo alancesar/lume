@@ -14,9 +14,9 @@ import { useHomeState } from './home/useHomeState'
 import { useLampNavigation } from './home/useLampNavigation'
 import { useRoomCommand } from './home/useRoomCommand'
 import { TopBar } from './home/TopBar'
-import { withOverlays } from './lamp/command'
 import { LampControl, LampControlSkeleton } from './lamp/LampControl'
-import { useLampCommand } from './lamp/useLampCommand'
+import { lampLight, withLightOverlays } from './light/light'
+import { useLightCommand } from './light/useLightCommand'
 import { connectionSummary } from './lib/summary'
 import { DESKTOP_QUERY, useMediaQuery } from './lib/useMediaQuery'
 import { Onboarding } from './onboarding/Onboarding'
@@ -61,7 +61,7 @@ export default function App(props: AppProps) {
 function HomeApp({ now = systemClock }: AppProps) {
   const home = useHomeState()
   const roomCommand = useRoomCommand(home)
-  const lampCommand = useLampCommand(home)
+  const lightCommand = useLightCommand(home)
   const navigation = useLampNavigation()
   const views = useViewNavigation()
   // Above the screen, so the draft survives navigation and reloads are handled
@@ -71,8 +71,8 @@ function HomeApp({ now = systemClock }: AppProps) {
 
   // The UI shows the server state with the pending local edits on top.
   const rooms = useMemo(
-    () => home.rooms && withOverlays(home.rooms, lampCommand.overlays),
-    [home.rooms, lampCommand.overlays],
+    () => home.rooms && withLightOverlays(home.rooms, lightCommand.overlays),
+    [home.rooms, lightCommand.overlays],
   )
   const selected = rooms && findLamp(rooms, navigation.selectedId)
   // The Home error screen shows only without rooms (a 404/422 drops them; a
@@ -107,7 +107,7 @@ function HomeApp({ now = systemClock }: AppProps) {
         roomName={selected.room.name}
         variant={variant}
         onBack={navigation.close}
-        onCommand={(change) => lampCommand.edit(selected.lamp, change)}
+        onCommand={(change) => lightCommand.edit(lampLight(selected.lamp), change)}
       />
     )
 
