@@ -153,7 +153,7 @@ describe('scopeSummary', () => {
       'Vale para as 2 online · 1 offline',
     )
     expect(scopeSummary(group(lamp('a'), lamp('b', offline)), 'Sala')).toBe(
-      'Vale para a única online · 1 offline',
+      'Vale para 1 online · 1 offline',
     )
     expect(scopeSummary(group(lamp('a', offline)), 'Sala')).toBe('Todas offline')
   })

@@ -124,7 +124,7 @@ export function scopeSummary(light: Light, roomName: string): string {
     return `${roomName} · ${status === 'on' ? 'online' : status === 'off' ? 'apagada' : 'offline'}`
   }
   if (online === 0) return 'Todas offline'
-  const scope = online === 1 ? 'Vale para a única online' : `Vale para as ${online} online`
+  const scope = online === 1 ? 'Vale para 1 online' : `Vale para as ${online} online`
   return offline > 0 ? `${scope} · ${offline} offline` : scope
 }
 
