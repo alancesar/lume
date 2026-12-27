@@ -22,6 +22,7 @@ function lamp(id: string, patch: Partial<Lamp> = {}): Lamp {
     color: null,
     mode: 'white',
     supports_color: true,
+    supports_color_temp: true,
     last_color: null,
     ...patch,
   }
@@ -117,6 +118,23 @@ describe('lightState', () => {
     expect(state(lamp('a'), lamp('b', { ...plain, ...offline })).supportsColor).toBe(true)
     // Without color the light is shown in white, even with a lamp in color mode.
     expect(state(lamp('a', colored()), lamp('b', plain)).mode).toBe('white')
+  })
+
+  it('offers temperature only when every online lamp supports it', () => {
+    const dim = { supports_color: false, supports_color_temp: false }
+    expect(state(lamp('a'), lamp('b', dim))).toMatchObject({
+      supportsColor: false,
+      supportsColorTemp: false,
+    })
+    expect(state(lamp('a'), lamp('b', { ...dim, ...offline })).supportsColorTemp).toBe(true)
+  })
+
+  it('without color and temperature the tone is the warmest, and temperatures never differ', () => {
+    const dim = { supports_color: false, supports_color_temp: false }
+    expect(state(lamp('a', { color_temp: 100 }), lamp('b', dim))).toMatchObject({
+      colorTemp: 0,
+      mixedLight: false,
+    })
   })
 
   it('in white mode, `color` is the last color used, or the default one', () => {

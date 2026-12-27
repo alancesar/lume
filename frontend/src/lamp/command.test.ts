@@ -12,6 +12,7 @@ const base: Lamp = {
   color: null,
   mode: 'white',
   supports_color: true,
+  supports_color_temp: true,
   last_color: null,
 }
 

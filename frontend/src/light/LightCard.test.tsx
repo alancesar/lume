@@ -57,6 +57,37 @@ describe('LightCard', () => {
     expect(screen.queryByText('Neutra')).toBeNull()
   })
 
+  it('brightness only: no sheet to open, just brightness and power (Paper: "Só brilho")', async () => {
+    const dim = { supports_color: false, supports_color_temp: false }
+    const light = makeGroup(makeLamp('a', dim), makeLamp('b', dim))
+    const { user, container, onOpen, onCommand } = setup(light)
+    expect(screen.getByRole('heading', { name: 'Teto' })).toBeTruthy()
+    expect(screen.getByText('Só brilho')).toBeTruthy()
+    expect(container.querySelector('[aria-haspopup="dialog"]')).toBeNull()
+    await user.click(screen.getByText('Teto'))
+    expect(onOpen).not.toHaveBeenCalled()
+    const fill = container.querySelector<HTMLElement>('[data-part="fill"]')!
+    expect(fill.style.getPropertyValue('--tone')).toBe('var(--color-temp-0)')
+    brightness().focus()
+    await user.keyboard('{ArrowRight}')
+    expect(onCommand).toHaveBeenCalledWith(light, { brightness: 100 })
+    await user.click(power())
+    expect(onCommand).toHaveBeenLastCalledWith(light, { power: false })
+  })
+
+  it('brightness only and offline says so', () => {
+    const dim = { supports_color: false, supports_color_temp: false, online: false }
+    setup(lampLight(makeLamp('a', dim)))
+    expect(screen.queryByText('Só brilho')).toBeNull()
+    expect(screen.getAllByText('Offline').length).toBeGreaterThan(0)
+  })
+
+  it('color without temperature: "Branco" instead of a temperature name', () => {
+    setup(makeGroup(makeLamp('a', { supports_color_temp: false })))
+    expect(screen.getByText('Branco')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ajustar luz de Teto' })).toBeTruthy()
+  })
+
   it('hints only at mixed brightness, never at mixed temperatures', () => {
     setup(makeGroup(makeLamp('a', { brightness: 25 }), makeLamp('b')))
     expect(screen.getByRole('button', { name: /brilhos diferentes/ })).toBeTruthy()

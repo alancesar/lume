@@ -25,13 +25,16 @@ export interface LightState {
   status: 'on' | 'off' | 'offline'
   /** The highest step among the lit lamps. */
   brightness: number
-  /** The highest step among the lit lamps in white mode. */
+  /** The highest step among the lit lamps in white mode; the warmest for a light
+   * with neither color nor temperature, which is drawn in that tone. */
   colorTemp: number
   mode: Mode
   /** The color shown in color mode; in white mode, the one "Cor" goes back to. */
   color: Color
   /** Every online lamp supports color. */
   supportsColor: boolean
+  /** Every online lamp supports color temperature. */
+  supportsColorTemp: boolean
   /** The lamps differ in brightness. */
   mixedBrightness: boolean
   /** The lamps differ in mode or in the value of the mode shown. */
@@ -72,6 +75,8 @@ export function lightState({ lamps }: Light): LightState {
   const reachable = online.length > 0 ? online : lamps
   const shown = lit.length > 0 ? lit : reachable
   const supportsColor = reachable.length > 0 && reachable.every((lamp) => lamp.supports_color)
+  const supportsColorTemp =
+    reachable.length > 0 && reachable.every((lamp) => lamp.supports_color_temp)
 
   const inColor = (lamp: Lamp) => supportsColor && lamp.mode === 'color' && lamp.color !== null
   const first = shown[0]
@@ -80,9 +85,12 @@ export function lightState({ lamps }: Light): LightState {
 
   const brightness = shown.map((lamp) => stepOf(BRIGHTNESS_STEPS, lamp.brightness))
   const whites = shown.filter((lamp) => !inColor(lamp))
-  const temps = (whites.length > 0 ? whites : shown).map((lamp) =>
-    stepOf(TEMPERATURE_STEPS, lamp.color_temp),
-  )
+  const temps =
+    supportsColor || supportsColorTemp
+      ? (whites.length > 0 ? whites : shown).map((lamp) =>
+          stepOf(TEMPERATURE_STEPS, lamp.color_temp),
+        )
+      : []
   const colors = shown.map((lamp) => (inColor(lamp) ? `${lamp.color!.h}/${lamp.color!.s}` : null))
   return {
     status,
@@ -91,8 +99,9 @@ export function lightState({ lamps }: Light): LightState {
     mode,
     color: lastColor.find((color) => color !== null) ?? DEFAULT_COLOR,
     supportsColor,
+    supportsColorTemp,
     mixedBrightness: differ(brightness),
-    mixedLight: differ(colors) || (mode === 'white' && differ(temps)),
+    mixedLight: differ(colors) || (mode === 'white' && supportsColorTemp && differ(temps)),
   }
 }
 

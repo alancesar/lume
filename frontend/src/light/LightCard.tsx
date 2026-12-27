@@ -1,6 +1,7 @@
 // A card of the Home (Paper: GroupCard): a lamp group, or a lamp without a
 // group, which has no footer. The name, the light summary and the round button
 // open the "Luz" sheet; the footer opens the list of lamps, informative only.
+// A light with only brightness has nothing else to adjust: no sheet, no round button.
 
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { useId, useState } from 'react'
@@ -13,6 +14,8 @@ import { BrightnessControl } from './BrightnessControl'
 import { footerSummary, isLit, lightState, type Light } from './light'
 import { LightButton } from './LightButton'
 import { PowerButton } from './PowerButton'
+
+const TITLE = 'flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5'
 
 export interface LightCardProps {
   light: Light
@@ -27,8 +30,45 @@ export function LightCard({ light, onOpen, onCommand }: LightCardProps) {
   const on = status === 'on'
   const offline = status === 'offline'
   const color = mode === 'color' && !offline ? realColor(state.color) : null
-  const summary = offline ? 'Offline' : color ? 'Personalizada' : temperatureStepName(colorTemp)
+  const adjustable = state.supportsColor || state.supportsColorTemp
+  const summary = offline
+    ? 'Offline'
+    : !adjustable
+      ? 'Só brilho'
+      : color
+        ? 'Personalizada'
+        : state.supportsColorTemp
+          ? temperatureStepName(colorTemp)
+          : 'Branco'
   const open = () => onOpen(light.key)
+  const title = (
+    <>
+      <h3
+        id={headingId}
+        className={cn(
+          'max-w-full leading-[18px] font-semibold break-words text-foreground',
+          offline && 'opacity-55',
+        )}
+      >
+        {light.name}
+      </h3>
+      <span
+        className={`flex items-center gap-[5px] text-caption leading-4 ${on && adjustable ? 'text-foreground' : 'text-muted'}`}
+      >
+        {color && (
+          <span
+            aria-hidden
+            className={cn('size-2 shrink-0 rounded-full bg-(--tone)', !on && 'opacity-55')}
+            style={toneStyle(color)}
+          />
+        )}
+        {summary}
+        {adjustable && !offline && (
+          <ChevronRight size={12} strokeWidth={2.4} className="shrink-0" aria-hidden />
+        )}
+      </span>
+    </>
+  )
   return (
     <article
       aria-labelledby={headingId}
@@ -40,45 +80,31 @@ export function LightCard({ light, onOpen, onCommand }: LightCardProps) {
       )}
     >
       <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          disabled={offline}
-          onClick={open}
-          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <h3
-            id={headingId}
+        {adjustable ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={offline}
+            onClick={open}
             className={cn(
-              'max-w-full leading-[18px] font-semibold break-words text-foreground',
-              offline && 'opacity-55',
+              TITLE,
+              'rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
             )}
           >
-            {light.name}
-          </h3>
-          <span
-            className={`flex items-center gap-[5px] text-caption leading-4 ${on ? 'text-foreground' : 'text-muted'}`}
-          >
-            {color && (
-              <span
-                aria-hidden
-                className={cn('size-2 shrink-0 rounded-full bg-(--tone)', !on && 'opacity-55')}
-                style={toneStyle(color)}
-              />
-            )}
-            {summary}
-            {!offline && (
-              <ChevronRight size={12} strokeWidth={2.4} className="shrink-0" aria-hidden />
-            )}
-          </span>
-        </button>
-        <LightButton
-          name={light.name}
-          status={status}
-          supportsColor={state.supportsColor}
-          tone={color ?? `var(--color-temp-${colorTemp})`}
-          onClick={open}
-        />
+            {title}
+          </button>
+        ) : (
+          <div className={TITLE}>{title}</div>
+        )}
+        {adjustable && (
+          <LightButton
+            name={light.name}
+            status={status}
+            supportsColor={state.supportsColor}
+            tone={color ?? `var(--color-temp-${colorTemp})`}
+            onClick={open}
+          />
+        )}
         <PowerButton
           name={light.name}
           on={on}
