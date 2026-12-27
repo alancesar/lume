@@ -11,6 +11,7 @@ from smarthouse.api.config import router as config_router
 from smarthouse.api.devices import router as devices_router
 from smarthouse.api.events import bridge_state_events
 from smarthouse.api.events import router as events_router
+from smarthouse.api.groups import router as groups_router
 from smarthouse.api.lamps import router as lamps_router
 from smarthouse.api.onboarding import router as onboarding_router
 from smarthouse.api.rooms import router as rooms_router
@@ -137,6 +138,7 @@ def create_app(
     app.include_router(state_router, prefix="/api")
     app.include_router(lamps_router, prefix="/api")
     app.include_router(rooms_router, prefix="/api")
+    app.include_router(groups_router, prefix="/api")
     app.include_router(events_router, prefix="/api")
     app.include_router(onboarding_router, prefix="/api")
     app.include_router(devices_router, prefix="/api")
