@@ -1,6 +1,6 @@
 # Smarthouse
 
-Controle de lâmpadas Tuya pela rede local, sem nuvem no dia a dia. A interface só tem botões: cômodos, lâmpadas, brilho e temperatura em degraus com nome, e cor nas lâmpadas que suportam. A UI é em pt-BR.
+Controle de lâmpadas Tuya pela rede local, sem nuvem no dia a dia. A interface só tem botões: cômodos, lâmpadas, brilho em degraus com nome, e temperatura e cor nas lâmpadas que suportam. A UI é em pt-BR.
 
 Um processo só serve a API (`/api`) e a interface (`/`). As lâmpadas são comandadas pela LAN com [`tinytuya`](https://github.com/jasonacox/tinytuya). A nuvem da Tuya só aparece uma vez, no onboarding, para buscar as `local_key`.
 
@@ -9,7 +9,6 @@ Um processo só serve a API (`/api`) e a interface (`/`). As lâmpadas são coma
 **Limites da v1**
 
 - Não tem login: quem alcança a porta controla as lâmpadas. Use só na rede local e não exponha a porta à internet.
-- Lâmpadas que só têm brilho, sem ajuste de temperatura (categoria `dsd`), ainda não são importadas ([#89](https://github.com/alancesar/smarthouse/issues/89)).
 
 ## Requisitos
 

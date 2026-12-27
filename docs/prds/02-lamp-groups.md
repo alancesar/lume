@@ -102,7 +102,7 @@ Resposta 200, quando ao menos uma lâmpada aceitou o comando:
 |---|---|
 | 404 | Sem arquivo de configuração (`config not found`) ou grupo inexistente (`group not found`) |
 | 409 | Nenhuma lâmpada online, sem nada enviado (`group has no online lamps`), ou todas as tentadas ficaram offline (`group offline`) |
-| 422 | Corpo inválido, configuração salva inválida, ou `color` quando alguma lâmpada online do grupo não tem cor (`path: ["color"]`, sem nada enviado). Sempre no formato `ConfigReport` (ADR-11) |
+| 422 | Corpo inválido, configuração salva inválida, ou `color` quando alguma lâmpada online do grupo não tem cor (`path: ["color"]`), ou `color_temp` quando alguma é só de brilho (`path: ["color_temp"]`); nos dois casos, sem nada enviado. Sempre no formato `ConfigReport` (ADR-11) |
 | 502 | Nenhuma lâmpada aceitou e ao menos uma falhou por outro motivo (`group command failed`) |
 | 503 | Estado indisponível |
 
@@ -129,8 +129,8 @@ O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo n
 
 **Capacidades.** O grupo mostra só os controles que todas as suas lâmpadas online suportam. Se uma delas não tem cor, o grupo não oferece cor.
 
-- **Cor:** usa o `supports_color` de hoje.
-- **Só brilho:** depende da [#89](https://github.com/alancesar/smarthouse/issues/89), que propõe um `supports_color_temp`. Até lá, o grupo mostra a temperatura sempre, como a tela da lâmpada já faz. Depois dela, `color_temp` segue a mesma regra de 422 da cor.
+- **Cor:** usa o `supports_color`.
+- **Temperatura:** usa o `supports_color_temp` ([#89](https://github.com/alancesar/smarthouse/issues/89)). Sem cor nem temperatura, o cartão é o "Só brilho", sem sheet. `color_temp` segue a regra de 422 da cor, com uma exceção: uma lâmpada com cor e sem temperatura o aceita, para voltar ao branco.
 
 **Última cor.** Tocar em "Cor" deve voltar à última cor usada. Hoje isso não acontece: ao passar para branco, o backend descarta a cor (`color: null`), e a tela da lâmpada usa uma cor padrão. Decisão (ADR-16): o backend guarda a última cor em memória e a expõe num campo novo, `last_color`, sem mudar o sentido de `color`. O valor se perde quando o backend reinicia, como os outros valores guardados.
 
@@ -196,4 +196,4 @@ Aceitas em 2026-12-26.
 4. **Frontend:** cálculo do estado do grupo; cartão e nova Home; sheet "Luz" (feito). O sheet é próprio, sem dependência nova: o `<dialog>` nativo aberto como modal deixa inerte tudo fora dele, inclusive o "Tentar de novo" dos avisos de falha.
 5. **Smoke test** com lâmpadas reais.
 
-A #89 pode vir antes ou depois; só os grupos só com brilho dependem dela. O YAML, a API e a UI são mudanças da faixa "Cleanup undo" do AGENTS.md: cada uma passa por `make check` e pelo `@reviewer`.
+O YAML, a API e a UI são mudanças da faixa "Cleanup undo" do AGENTS.md: cada uma passa por `make check` e pelo `@reviewer`.
