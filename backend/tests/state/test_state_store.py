@@ -331,3 +331,60 @@ async def test_a_read_in_flight_does_not_bring_a_forgotten_lamp_back() -> None:
     release.set()
     await reading
     assert store.snapshot() == {}
+
+
+# --- last_color (PRD 02 section 6, ADR-16) -----------------------------------------------
+
+RED = Color(h=0, s=100)
+BLUE = Color(h=240, s=80)
+
+
+async def test_last_color_is_none_until_a_color_is_seen() -> None:
+    _, store = make("a")
+    assert store.last_color("a") is None
+    await store.load()
+    assert store.last_color("a") is None
+    assert store.last_color("ghost") is None
+
+
+async def test_last_color_survives_white_and_follows_the_newest_color() -> None:
+    _, store = make("a")
+    await store.load()
+    white = store.get("a")
+    store.record("a", replace(white, color=RED, mode="color"))
+    assert store.last_color("a") == RED
+    store.record("a", white)
+    assert (store.get("a").color, store.last_color("a")) == (None, RED)
+    store.record("a", replace(white, color=BLUE, mode="color"))
+    store.record("a", white)
+    assert store.last_color("a") == BLUE
+
+
+async def test_last_color_survives_offline_and_reload() -> None:
+    driver, store = make("a")
+    await driver.apply("a", LampCommand(power=True, color=RED))
+    await store.load()  # a color read from the lamp counts too
+    await driver.apply("a", LampCommand(color_temp=50))
+    store.mark_offline("a")
+    await store.load()
+    assert store.get("a").color is None
+    assert store.last_color("a") == RED
+
+
+async def test_last_color_is_already_set_when_listeners_run() -> None:
+    _, store = make("a")
+    await store.load()
+    seen: list[Color | None] = []
+    store.subscribe(lambda device_id, _: seen.append(store.last_color(device_id)))
+    store.record("a", replace(store.get("a"), color=RED, mode="color"))
+    assert seen == [RED]
+
+
+async def test_forget_drops_last_color() -> None:
+    _, store = make("a")
+    await store.load()
+    store.record("a", replace(store.get("a"), color=RED, mode="color"))
+    store.forget("a")
+    assert store.last_color("a") is None
+    await store.load_new()  # added again: starts from scratch
+    assert store.last_color("a") is None

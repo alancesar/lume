@@ -3,6 +3,9 @@
 Nothing is persisted: state lives while the backend runs. The store never
 validates steps itself; `LampState`/`LampCommand` own that. Desired values
 (brightness, color_temp, color) are kept while a lamp is off or offline.
+
+The last color of each lamp is kept apart from its state (ADR-16): `color` is
+None in white mode, and `last_color()` is what a client goes back to.
 """
 
 import asyncio
@@ -10,7 +13,7 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 
-from smarthouse.drivers import Driver, LampState, UnknownDeviceError
+from smarthouse.drivers import Color, Driver, LampState, UnknownDeviceError
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +46,7 @@ class StateStore:
         self._driver = driver
         self._known_devices = known_devices
         self._states: dict[str, LampState] = {}
+        self._last_colors: dict[str, Color] = {}
         self._versions: dict[str, int] = {}
         self._listeners: list[StateListener] = []
 
@@ -100,6 +104,10 @@ class StateStore:
         except KeyError:
             raise UnknownDeviceError(device_id) from None
 
+    def last_color(self, device_id: str) -> Color | None:
+        """The last color the lamp had, also in white mode; None if never seen."""
+        return self._last_colors.get(device_id)
+
     def snapshot(self) -> dict[str, LampState]:
         return dict(self._states)
 
@@ -120,6 +128,7 @@ class StateStore:
         Bumps the version, so a read in flight does not bring the lamp back.
         """
         self._bump(device_id)
+        self._last_colors.pop(device_id, None)
         if self._states.pop(device_id, None) is not None:
             self._notify(device_id, OFFLINE_DEFAULT)
 
@@ -144,6 +153,8 @@ class StateStore:
         if self._states.get(device_id) == state:
             return
         self._states[device_id] = state
+        if state.color is not None:
+            self._last_colors[device_id] = state.color
         self._notify(device_id, state)
 
     def _notify(self, device_id: str, state: LampState) -> None:

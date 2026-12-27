@@ -48,7 +48,7 @@ from smarthouse.api.deps import (
     get_state_store,
     load_config,
 )
-from smarthouse.api.state import RoomOut, lamp_out
+from smarthouse.api.state import RoomOut, lamp_out, room_out
 from smarthouse.config import ConfigStore, Lamp
 from smarthouse.drivers import (
     DeviceOfflineError,
@@ -132,12 +132,7 @@ async def post_room_command(
             raise HTTPException(status_code=502, detail="room command failed")
         raise HTTPException(status_code=409, detail="room offline")
     out = RoomCommandOut(
-        room=RoomOut(
-            id=room.id,
-            name=room.name,
-            icon=room.icon,
-            lamps=[lamp_out(lamp, state_store) for lamp in room.lamps],
-        ),
+        room=room_out(room, state_store),
         skipped_offline=[lamp.id for lamp in room.lamps if lamp.id in skipped],
         failed=failed,
     )

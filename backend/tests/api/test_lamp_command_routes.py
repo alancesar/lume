@@ -69,7 +69,7 @@ def test_response_shape_equals_state_lamp(client: TestClient) -> None:
     assert response.json() == lamp_in_state(client)
     assert set(response.json()) == {
         "id", "name", "online", "power", "brightness", "color_temp", "color", "mode",
-        "supports_color",
+        "supports_color", "last_color",
     }  # fmt: skip
     assert response.json()["supports_color"] is True
 
