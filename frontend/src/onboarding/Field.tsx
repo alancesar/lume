@@ -30,6 +30,7 @@ export function fieldAria(id: string, error?: string | null, hint?: string) {
  * input and ignore `autoComplete="off"` there, so it is a text input drawn as
  * dots: use with `fieldControl(..., { masked: true })`. A text input also needs
  * spelling and capitals turned off, so the value never reaches a spell checker.
+ * The dots are visual only: a screen reader reads the value, unlike in a password input.
  */
 export const SECRET_INPUT = {
   type: 'text',
