@@ -512,6 +512,10 @@ describe('lamp commands end to end', () => {
     expect(await sheet().findByText('Sala · offline')).toBeTruthy()
     expect(sheetSlider('Brilho').getAttribute('aria-disabled')).toBe('true')
     expect(sliderText('Brilho')).toBe('Leitura')
+    // Its buttons are disabled now: the focus goes back to the card itself.
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(card('Teto'))
   })
 
   it('an off lamp sends its edits and stays off', async () => {

@@ -32,8 +32,10 @@ export function LightCard({ light, onOpen, onCommand }: LightCardProps) {
   return (
     <article
       aria-labelledby={headingId}
+      data-light={light.key}
+      tabIndex={-1} // takes the focus back from the sheet when its buttons are disabled
       className={cn(
-        'flex flex-col gap-3.5 rounded-lg bg-surface px-4 pt-4',
+        'flex flex-col gap-3.5 rounded-lg bg-surface px-4 pt-4 focus-visible:outline-2 focus-visible:outline-accent',
         light.kind === 'group' ? 'pb-1' : 'pb-4',
       )}
     >
@@ -41,7 +43,6 @@ export function LightCard({ light, onOpen, onCommand }: LightCardProps) {
         <button
           type="button"
           aria-haspopup="dialog"
-          data-light={light.key}
           disabled={offline}
           onClick={open}
           className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

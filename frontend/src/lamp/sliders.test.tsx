@@ -99,6 +99,15 @@ describe('BrightnessSlider', () => {
       expect(onChange).not.toHaveBeenCalled()
     })
 
+    it('a scroll that drifts sideways changes nothing either', () => {
+      const { slider, onChange } = brightness(50)
+      rect(slider)
+      fireEvent.pointerDown(slider, { ...touch(at(1)), clientY: 60 })
+      fireEvent.pointerMove(slider, { ...touch(at(1) - 9), clientY: 40 })
+      fireEvent.pointerCancel(slider, touch(at(1) - 9))
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
     it('a tap snaps when the finger lifts', () => {
       const { slider, onChange } = brightness(50)
       rect(slider)

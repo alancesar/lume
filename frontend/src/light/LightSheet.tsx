@@ -37,7 +37,12 @@ function useSheetFocus(key: string) {
   const sheet = useRef<HTMLDivElement>(null)
   useEffect(() => {
     sheet.current?.focus()
-    return () => document.querySelector<HTMLElement>(`[data-light="${key}"]`)?.focus()
+    return () => {
+      const card = document.querySelector<HTMLElement>(`[data-light="${key}"]`)
+      card?.querySelector('button')?.focus()
+      // Disabled when the light went offline meanwhile.
+      if (!card?.contains(document.activeElement)) card?.focus()
+    }
   }, [key])
   return sheet
 }

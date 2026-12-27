@@ -7,8 +7,7 @@ import { toast, Toaster } from 'sonner'
 
 export interface ToastAction {
   label: string
-  /** Return false to keep the toast open (e.g. the action was ignored). */
-  onClick: () => boolean | void
+  onClick: () => void
 }
 
 export type ToastTone = 'error' | 'success'
@@ -61,7 +60,7 @@ function ToastCard({ title, message, action, tone = 'error' }: ToastOptions) {
 const current = new Map<string, string>()
 let count = 0
 
-/** Shows a toast; the action (if any) dismisses it unless it returns false. */
+/** Shows a toast; the action (if any) dismisses it. */
 export function showToast({ id, title, message, action, tone }: ToastOptions): string | number {
   let options = {}
   let forget = () => {}
@@ -83,7 +82,7 @@ export function showToast({ id, title, message, action, tone }: ToastOptions): s
           action && {
             label: action.label,
             onClick: () => {
-              if (action.onClick() === false) return
+              action.onClick()
               forget()
               toast.dismiss(toastId)
             },

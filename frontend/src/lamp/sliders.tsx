@@ -69,7 +69,12 @@ function StepSlider({
   dot,
 }: StepSliderProps) {
   /** The press in progress: `waiting` is a touch that may still be a scroll. */
-  const press = useRef<{ startX: number; waiting: boolean; reported: boolean } | null>(null)
+  const press = useRef<{
+    startX: number
+    startY: number
+    waiting: boolean
+    reported: boolean
+  } | null>(null)
   const current = nearestStepIndex(steps, value)
   const last = steps.length - 1
 
@@ -118,13 +123,16 @@ function StepSlider({
       onPointerDown={(event) => {
         if (disabled) return
         const waiting = event.pointerType === 'touch'
-        press.current = { startX: event.clientX, waiting, reported: false }
+        press.current = { startX: event.clientX, startY: event.clientY, waiting, reported: false }
         event.currentTarget.setPointerCapture?.(event.pointerId)
         if (!waiting) fromPointer(event)
       }}
       onPointerMove={(event) => {
         if (!press.current || disabled) return
-        if (Math.abs(event.clientX - press.current.startX) > TOUCH_SLOP) {
+        const dx = Math.abs(event.clientX - press.current.startX)
+        const dy = Math.abs(event.clientY - press.current.startY)
+        // More down than sideways is a scroll the browser has not taken over yet.
+        if (dx > TOUCH_SLOP && dx > dy) {
           press.current.waiting = false
         }
         if (!press.current.waiting) fromPointer(event)
