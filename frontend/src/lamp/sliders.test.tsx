@@ -84,6 +84,66 @@ describe('BrightnessSlider', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  describe('touch', () => {
+    // The Home is a list of sliders: scrolling over one must not change a lamp.
+    const at = (ratio: number) => 22 + 300 * ratio
+    const touch = (clientX: number) => ({ clientX, pointerId: 1, pointerType: 'touch' })
+
+    it('a touch that becomes a scroll changes nothing', () => {
+      const { slider, onChange } = brightness(50)
+      rect(slider)
+      expect(slider.className).toMatch(/touch-pan-y/)
+      fireEvent.pointerDown(slider, touch(at(1)))
+      fireEvent.pointerMove(slider, touch(at(1) - 3))
+      fireEvent.pointerCancel(slider, touch(at(1) - 3))
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('a tap snaps when the finger lifts', () => {
+      const { slider, onChange } = brightness(50)
+      rect(slider)
+      fireEvent.pointerDown(slider, touch(at(1)))
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.pointerUp(slider, touch(at(1)))
+      expect(onChange.mock.calls).toEqual([[100]])
+    })
+
+    it('a sideways drag follows the finger', () => {
+      const { slider, onChange } = brightness(50)
+      rect(slider)
+      fireEvent.pointerDown(slider, touch(at(0.5)))
+      fireEvent.pointerMove(slider, touch(at(0.75)))
+      expect(onChange).toHaveBeenLastCalledWith(75)
+    })
+  })
+
+  describe('mixed values', () => {
+    it('a tap on the current step reports it, once, so every lamp gets it', () => {
+      const { slider, onChange } = brightness(50, { mixed: true })
+      rect(slider)
+      fireEvent.pointerDown(slider, { clientX: 172, pointerId: 1 })
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.pointerUp(slider, { clientX: 172, pointerId: 1 })
+      expect(onChange.mock.calls).toEqual([[50]])
+    })
+
+    it('a drag to another step does not report twice', () => {
+      const { slider, onChange } = brightness(50, { mixed: true })
+      rect(slider)
+      fireEvent.pointerDown(slider, { clientX: 172, pointerId: 1 })
+      fireEvent.pointerMove(slider, { clientX: 344, pointerId: 1 })
+      fireEvent.pointerUp(slider, { clientX: 344, pointerId: 1 })
+      expect(onChange.mock.calls).toEqual([[100]])
+    })
+
+    it('a key past the end reports the end', async () => {
+      const { slider, onChange } = brightness(100, { mixed: true })
+      slider.focus()
+      await userEvent.keyboard('{ArrowRight}')
+      expect(onChange.mock.calls).toEqual([[100]])
+    })
+  })
+
   it('fills with the tone at the step opacity; off is muted at 0.3', () => {
     const { container } = render(
       <BrightnessSlider
