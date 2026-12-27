@@ -1,5 +1,5 @@
 // Toasts on top of sonner, styled with the Paper tokens. Generic on purpose:
-// the room and lamp commands use the error tone, the YAML editor both tones.
+// the light commands use the error tone, the YAML editor both tones.
 
 import { CircleAlert, CircleCheck } from 'lucide-react'
 import type { CSSProperties } from 'react'
@@ -55,8 +55,24 @@ function ToastCard({ title, message, action, tone = 'error' }: ToastOptions) {
   )
 }
 
+// The toast shown now for each stable id. sonner drops a toast created with an id
+// it is still dismissing (two frames plus the exit animation), and an answer on
+// the LAN can be faster than that, so a dismissed id is never given to it again.
+const current = new Map<string, string>()
+let count = 0
+
 /** Shows a toast; the action (if any) dismisses it unless it returns false. */
 export function showToast({ id, title, message, action, tone }: ToastOptions): string | number {
+  let options = {}
+  let forget = () => {}
+  if (id !== undefined) {
+    const key = current.get(id) ?? `${id}#${++count}`
+    current.set(id, key)
+    forget = () => {
+      if (current.get(id) === key) current.delete(id)
+    }
+    options = { id: key, onDismiss: forget, onAutoClose: forget }
+  }
   return toast.custom(
     (toastId) => (
       <ToastCard
@@ -67,13 +83,15 @@ export function showToast({ id, title, message, action, tone }: ToastOptions): s
           action && {
             label: action.label,
             onClick: () => {
-              if (action.onClick() !== false) toast.dismiss(toastId)
+              if (action.onClick() === false) return
+              forget()
+              toast.dismiss(toastId)
             },
           }
         }
       />
     ),
-    id === undefined ? undefined : { id },
+    options,
   )
 }
 
@@ -84,7 +102,10 @@ export function showErrorToast(options: ErrorToastOptions): string | number {
 
 /** Dismisses the toast with this id, if it is shown. */
 export function dismissToast(id: string): void {
-  toast.dismiss(id)
+  const key = current.get(id)
+  if (key === undefined) return
+  current.delete(id)
+  toast.dismiss(key)
 }
 
 /** Placement from Paper: mobile left/right 16, bottom 34; desktop right 48, bottom 32, 440 wide. */
