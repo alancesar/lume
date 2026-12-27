@@ -69,7 +69,7 @@ def test_response_shape_equals_state_lamp(client: TestClient) -> None:
     assert response.json() == lamp_in_state(client)
     assert set(response.json()) == {
         "id", "name", "online", "power", "brightness", "color_temp", "color", "mode",
-        "supports_color", "last_color",
+        "supports_color", "supports_color_temp", "last_color",
     }  # fmt: skip
     assert response.json()["supports_color"] is True
 
@@ -135,6 +135,71 @@ def test_color_support_is_read_before_judging_a_lamp_never_read(
         assert lamp_in_state(client)["supports_color"] is False
         driver.set_online("dev-a", True)
         assert post(client, {"color": {"h": 1, "s": 1}}).status_code == 200
+
+
+@pytest.fixture
+def dim_client(driver: FakeDriver, store: ConfigStore) -> Any:
+    """The app with `ceiling` having only power and brightness."""
+    driver.register("dev-a", supports_color=False, supports_color_temp=False)
+    with TestClient(create_app(driver, store, known_devices=driver.device_ids)) as c:
+        yield c
+
+
+@pytest.mark.parametrize("power", [True, False])
+@pytest.mark.parametrize("extra", [{}, {"power": True}, {"power": False}, {"brightness": 25}])
+def test_color_temp_to_a_brightness_only_lamp_is_422_and_changes_nothing(
+    dim_client: TestClient, driver: FakeDriver, power: bool, extra: dict[str, Any]
+) -> None:
+    post(dim_client, {"power": power})
+    before = lamp_in_state(dim_client)
+    assert (before["power"], before["supports_color_temp"]) == (power, False)
+    driver.sent.clear()
+    response = post(dim_client, {"color_temp": 25, **extra})
+    assert response.status_code == 422
+    assert [(i["path"], i["message"]) for i in response.json()["issues"]] == [
+        (["color_temp"], "this lamp does not support color temperature")
+    ]
+    assert sent(driver) == []
+    assert lamp_in_state(dim_client) == before
+
+
+def test_brightness_only_lamp_is_turned_on_without_a_temperature(
+    dim_client: TestClient, driver: FakeDriver
+) -> None:
+    """Asserted on the command: a driver may drop a temperature it cannot send."""
+    commands: list[LampCommand] = []
+    apply = driver.apply
+
+    async def spy(device_id: str, command: LampCommand) -> LampState:
+        commands.append(command)
+        return await apply(device_id, command)
+
+    driver.apply = spy  # type: ignore[method-assign]
+    assert post(dim_client, {"brightness": 25}).status_code == 200  # off: only stored
+    body = post(dim_client, {"power": True}).json()
+    assert (body["power"], body["brightness"]) == (True, 25)
+    assert commands == [LampCommand(power=True, brightness=25)]
+
+
+def test_color_temp_takes_a_color_lamp_without_temperature_back_to_white(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    driver.register("dev-a", supports_color_temp=False)
+    with TestClient(create_app(driver, store, known_devices=driver.device_ids)) as client:
+        assert post(client, {"power": True, "color": {"h": 1, "s": 1}}).json()["mode"] == "color"
+        response = post(client, {"color_temp": 50})
+        assert (response.status_code, response.json()["mode"]) == (200, "white")
+
+
+def test_color_temp_support_is_read_before_judging_a_lamp_never_read(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    driver.set_online("dev-a", False)
+    app = create_app(driver, store, known_devices=driver.device_ids, reconnect_tick=3600)
+    with TestClient(app) as client:
+        assert lamp_in_state(client)["supports_color_temp"] is False
+        driver.set_online("dev-a", True)
+        assert post(client, {"color_temp": 25}).status_code == 200
 
 
 def test_off_to_on_no_fields_uses_stored(client: TestClient, driver: FakeDriver) -> None:

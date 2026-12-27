@@ -23,9 +23,10 @@ from smarthouse.devices import (
 from smarthouse.onboarding.cloud import CloudDevice
 
 # Tuya product categories imported as lamps: dj = light bulb, dd = light strip,
-# xdd = ceiling light, fwd = ambient light, dc = string lights. Everything else
-# (plugs, sensors, gateways...) is out of scope for v1 (PRD 01, section 9).
-LIGHT_CATEGORIES = frozenset({"dj", "dd", "xdd", "fwd", "dc"})
+# xdd = ceiling light, fwd = ambient light, dc = string lights, dsd = filament
+# bulb (power and brightness only). Everything else (plugs, sensors, gateways...) is out
+# of scope for v1 (PRD 01, section 9).
+LIGHT_CATEGORIES = frozenset({"dj", "dd", "xdd", "fwd", "dc", "dsd"})
 
 SkipReason = Literal["invalid", "not_a_light", "sub_device", "no_local_key", "exists"]
 

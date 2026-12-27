@@ -15,7 +15,9 @@ Errors (nothing is sent in the first four):
 - 422 is always a ``ConfigReport``: bad body, invalid stored config.
 - 409 ``{"detail": "group has no online lamps"}``.
 - 422 with ``path`` ``["color"]``: ``color`` while an online lamp of the group
-  has no color. The group is refused as a whole, so its lamps never diverge.
+  has no color, or ``["color_temp"]``: ``color_temp`` while one has neither
+  temperature nor color. The group is refused as a whole, so its lamps never
+  diverge.
 - 409 ``{"detail": "group offline"}``: every attempted lamp turned out to be
   offline (they are now marked offline).
 - 502 ``{"detail": "group command failed"}``: no lamp took the command and at
@@ -74,7 +76,7 @@ router = APIRouter()
         409: {"description": "No online lamps, or every commanded lamp went offline"},
         422: {
             "model": ConfigReport,
-            "description": "Invalid body, color with an online lamp without it, "
+            "description": "Invalid body, color or color_temp with an online lamp without it, "
             "or invalid stored config",
         },
         502: {"description": "No lamp succeeded and at least one driver failure"},
@@ -105,6 +107,11 @@ async def post_group_command(
         if without:
             message = f"these lamps do not support color: {', '.join(without)}"
             return bad_command(message, ("color",))
+    if command.color_temp is not None:
+        without = [t.id for t in targets if not state_store.get(t.device).accepts_color_temp]
+        if without:
+            message = f"these lamps do not support color temperature: {', '.join(without)}"
+            return bad_command(message, ("color_temp",))
 
     service: CommandService = request.app.state.command_service
     result = await command_lamps(service, lamps, targets, command)

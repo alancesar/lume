@@ -195,7 +195,7 @@ def make(
 async def test_get_state_reads_and_normalizes() -> None:
     driver, lamp, _, _ = make({**B_WHITE, "22": 333, "23": 990})
     assert await driver.get_state("a") == LampState(
-        True, 25, 100, None, "white", True, supports_color=True
+        True, 25, 100, None, "white", True, supports_color=True, supports_color_temp=True
     )
     assert lamp.closed == 1
 
@@ -204,14 +204,18 @@ async def test_apply_full_white_sends_tuya_values() -> None:
     driver, lamp, _, _ = make({**B_WHITE, "20": False})
     state = await driver.apply("a", LampCommand(power=True, brightness=75, color_temp=25))
     assert lamp.sent == [{"20": True, "21": "white", "22": 750, "23": 79}]
-    assert state == LampState(True, 75, 25, None, "white", True, supports_color=True)
+    assert state == LampState(
+        True, 75, 25, None, "white", True, supports_color=True, supports_color_temp=True
+    )
 
 
 async def test_apply_colour() -> None:
     driver, lamp, _, _ = make()
     state = await driver.apply("a", LampCommand(color=Color(300, 40)))
     assert lamp.sent == [{"20": True, "21": "colour", "24": "012c019001f4"}]
-    assert state == LampState(True, 50, 50, Color(300, 40), "color", True, supports_color=True)
+    assert state == LampState(
+        True, 50, 50, Color(300, 40), "color", True, supports_color=True, supports_color_temp=True
+    )
 
 
 @pytest.mark.parametrize(

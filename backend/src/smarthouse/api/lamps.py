@@ -10,7 +10,8 @@ Errors:
   and ``message`` pydantic's text; ADR-09 and step errors
   (``InvalidCommandError``) give one issue with ``path`` ``[]`` and the error
   message. A ``color`` command to a lamp with ``supports_color: false``, on or
-  off, gives one issue with ``path`` ``["color"]``. An invalid stored
+  off, gives one issue with ``path`` ``["color"]``, and a ``color_temp`` one to a
+  lamp with neither temperature nor color, with ``["color_temp"]``. An invalid stored
   config gives the report of ``GET /state``.
 - 409 ``{"detail": "lamp offline"}``: the lamp cannot be reached, including no
   answer after 3 s and one retry (at most about 6 s); it is marked offline, its
@@ -96,7 +97,8 @@ router = APIRouter()
         409: {"description": "The lamp is offline"},
         422: {
             "model": ConfigReport,
-            "description": "Invalid body, color on a lamp without it, or invalid stored config",
+            "description": "Invalid body, color or color_temp on a lamp without it, "
+            "or invalid stored config",
         },
         502: {"description": "The driver failed"},
     },
@@ -121,7 +123,7 @@ async def post_lamp_command(
     try:
         await service.execute(lamp.device, command)
     except UnsupportedCommandError as exc:
-        return bad_command(str(exc), ("color",))
+        return bad_command(str(exc), (exc.field,))
     except (DeviceOfflineError, UnknownDeviceError):
         raise HTTPException(status_code=409, detail="lamp offline") from None
     except DriverError:

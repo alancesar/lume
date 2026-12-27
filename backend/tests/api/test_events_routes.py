@@ -47,7 +47,7 @@ rooms:
 
 LAMP_KEYS = {
     "id", "name", "online", "power", "brightness", "color_temp", "color", "mode",
-    "supports_color", "last_color",
+    "supports_color", "supports_color_temp", "last_color",
 }  # fmt: skip
 TIMEOUT = 2.0
 

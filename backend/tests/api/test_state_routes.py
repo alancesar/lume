@@ -83,6 +83,7 @@ def test_rooms_and_lamps_keep_yaml_order_and_shape(driver: FakeDriver, store: Co
         "color": None,
         "mode": "white",
         "supports_color": True,
+        "supports_color_temp": True,
         "last_color": None,
     }
 
@@ -154,6 +155,7 @@ def test_yaml_lamp_unknown_to_store_is_offline_defaults(
         "color": None,
         "mode": "white",
         "supports_color": False,
+        "supports_color_temp": False,
         "last_color": None,
     }
 

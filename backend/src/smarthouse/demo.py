@@ -4,9 +4,16 @@ from smarthouse.config import ConfigStore
 from smarthouse.drivers.fake import FakeDriver
 from smarthouse.settings import Settings
 
-DEMO_LAMP_IDS: tuple[str, ...] = ("fake-teto", "fake-spot", "fake-abajur", "fake-quarto")
+DEMO_LAMP_IDS: tuple[str, ...] = (
+    "fake-teto",
+    "fake-spot",
+    "fake-abajur",
+    "fake-filamento",
+    "fake-quarto",
+)
 OFFLINE_DEMO_LAMP_ID = "fake-quarto"
-NO_COLOR_DEMO_LAMP_ID = "fake-abajur"
+NO_COLOR_DEMO_LAMP_IDS = frozenset({"fake-abajur", "fake-filamento"})
+BRIGHTNESS_ONLY_DEMO_LAMP_ID = "fake-filamento"
 
 DEMO_CONFIG_FILENAME = "config.fake.yaml"
 DEMO_CONFIG = """\
@@ -25,6 +32,9 @@ rooms:
       - id: abajur
         name: Abajur
         device: fake-abajur
+      - id: filamento
+        name: Lâmpada de filamento
+        device: fake-filamento
     groups:
       - id: teto
         name: Teto
@@ -40,12 +50,13 @@ rooms:
 
 
 def seed_demo_lamps(driver: FakeDriver) -> None:
-    """Register the demo lamps: one stays offline, one has no colour (white only)."""
+    """Register the demo lamps: one stays offline, one is white only, one brightness only."""
     for lamp_id in DEMO_LAMP_IDS:
         driver.register(
             lamp_id,
             online=lamp_id != OFFLINE_DEMO_LAMP_ID,
-            supports_color=lamp_id != NO_COLOR_DEMO_LAMP_ID,
+            supports_color=lamp_id not in NO_COLOR_DEMO_LAMP_IDS,
+            supports_color_temp=lamp_id != BRIGHTNESS_ONLY_DEMO_LAMP_ID,
         )
 
 
