@@ -7,7 +7,7 @@ from smarthouse.config.loader import (
     ConfigSyntaxError,
     parse_config,
 )
-from smarthouse.config.schema import Config, Lamp, Room
+from smarthouse.config.schema import Config, Group, Lamp, Room
 from smarthouse.config.store import ConfigDecodeError, ConfigStore
 
 __all__ = [
@@ -17,6 +17,7 @@ __all__ = [
     "ConfigDecodeError",
     "ConfigStore",
     "ConfigSyntaxError",
+    "Group",
     "Lamp",
     "Room",
     "ValidationResult",
