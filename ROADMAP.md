@@ -140,6 +140,7 @@ Referência: [docs/prds/02-lamp-groups.md](docs/prds/02-lamp-groups.md) (ADR-13 
 Lâmpada de filamento "vintage" (categoria Tuya `dsd`): só liga/desliga e brilho.
 
 - [x] Importação, `supports_color_temp` na API e cartão "Só brilho"
+- [x] Importar de novo pela tela de configuração, para trazer a lâmpada a uma casa já configurada
 - [ ] Conferir na lâmpada real, pelo dono: DPs (provavelmente 20, 21 e 22, tipo B) e escala do brilho (provavelmente 10–1000). Na LAN ela usa o protocolo 3.3.
 
 ## Fora da v1

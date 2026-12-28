@@ -18,6 +18,7 @@ import { useLightCommand } from './light/useLightCommand'
 import { useLightNavigation } from './light/useLightNavigation'
 import { connectionSummary } from './lib/summary'
 import { DESKTOP_QUERY, useMediaQuery } from './lib/useMediaQuery'
+import { CloudImport } from './onboarding/CloudImport'
 import { Onboarding } from './onboarding/Onboarding'
 import { OnboardingError } from './onboarding/OnboardingError'
 import { OnboardingTopBar } from './onboarding/OnboardingLayout'
@@ -64,7 +65,7 @@ function HomeApp({ now = systemClock }: AppProps) {
   const views = useViewNavigation()
   // Above the screen, so the draft survives navigation and reloads are handled
   // while the editor is closed; it loads the first time the editor opens.
-  const configEditor = useConfigEditor(home.configReloads, views.view === 'config')
+  const configEditor = useConfigEditor(home.configReloads, views.view !== 'home')
   const desktop = useMediaQuery(DESKTOP_QUERY)
 
   // The UI shows the server state with the pending local edits on top.
@@ -111,11 +112,30 @@ function HomeApp({ now = systemClock }: AppProps) {
   )
 
   let content
-  if (views.view === 'config') {
+  if (views.view === 'import') {
+    content = (
+      <CloudImport
+        onBack={views.closeImport}
+        onDone={views.closeImport}
+        doneLabel="Voltar à configuração"
+        onImported={configEditor.refreshUnassigned}
+      />
+    )
+  } else if (views.view === 'config') {
     content = desktop ? (
-      <ConfigScreen editor={configEditor} variant="desktop" topBar={topBar('config')} />
+      <ConfigScreen
+        editor={configEditor}
+        variant="desktop"
+        onImport={views.openImport}
+        topBar={topBar('config')}
+      />
     ) : (
-      <ConfigScreen editor={configEditor} variant="mobile" onBack={views.closeConfig} />
+      <ConfigScreen
+        editor={configEditor}
+        variant="mobile"
+        onBack={views.closeConfig}
+        onImport={views.openImport}
+      />
     )
   } else if (rooms) {
     content = (

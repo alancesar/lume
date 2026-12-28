@@ -54,6 +54,8 @@ export interface ConfigEditor {
   retryLoad: () => void
   acceptTheirs: () => void
   keepMine: () => void
+  /** Lamps were stored: ask again which ones are not in the text. */
+  refreshUnassigned: () => void
 }
 
 const SYNC_TOAST = 'config-sync'
@@ -93,13 +95,20 @@ export function useConfigEditor(reloads: number, active: boolean): ConfigEditor 
   // The last text we PUT: its config.reloaded is ours, never a conflict.
   const lastSent = useRef<string | null>(null)
 
-  const applyReport = useCallback((report: ConfigReport) => {
-    setIssues(report.issues)
+  const applyUnassigned = useCallback((report: ConfigReport) => {
     // A text that does not parse reports no unassigned devices: keep the last list.
     setUnassigned((last) =>
       report.valid || report.unassigned.length > 0 || last === null ? report.unassigned : last,
     )
   }, [])
+
+  const applyReport = useCallback(
+    (report: ConfigReport) => {
+      setIssues(report.issues)
+      applyUnassigned(report)
+    },
+    [applyUnassigned],
+  )
 
   const validateInBackground = useCallback(
     (value: string) => {
@@ -254,6 +263,12 @@ export function useConfigEditor(reloads: number, active: boolean): ConfigEditor 
 
   const keepMine = useCallback(() => setConflict(null), [])
 
+  // Only the list: the user did not ask to validate the draft, so no issues.
+  const refreshUnassigned = useCallback(() => {
+    if (live.current.phase !== 'ready') return // the load brings it
+    validateConfig(live.current.text).then(applyUnassigned, () => {})
+  }, [applyUnassigned])
+
   const dirty = phase === 'ready' && text !== baseline
   useEffect(() => {
     if (!dirty) return
@@ -290,6 +305,7 @@ export function useConfigEditor(reloads: number, active: boolean): ConfigEditor 
     retryLoad: load,
     acceptTheirs,
     keepMine,
+    refreshUnassigned,
   }
 }
 

@@ -85,7 +85,7 @@ function renderScreen({ variant = 'mobile', onBack = () => {} }: Options = {}) {
   const user = userEvent.setup()
   const tree = (reloads: number) => (
     <>
-      <Harness variant={variant} reloads={reloads} onBack={onBack} />
+      <Harness variant={variant} reloads={reloads} onBack={onBack} onImport={() => {}} />
       <AppToaster />
     </>
   )
@@ -145,7 +145,8 @@ describe('loading the config', () => {
     const panel = screen.getByRole('region', { name: 'Não atribuídas' })
     expect(within(panel).getByText('Nenhuma')).toBeTruthy()
     expect(within(panel).getByText('Todas as lâmpadas estão em um cômodo.')).toBeTruthy()
-    expect(within(panel).queryByRole('button')).toBeNull()
+    expect(within(panel).queryByRole('button', { name: /Copiar/ })).toBeNull()
+    expect(within(panel).getByRole('button', { name: 'Importar da Tuya Cloud' })).toBeTruthy()
   })
 
   it('shows a skeleton while loading: no status, the button dimmed and disabled', async () => {

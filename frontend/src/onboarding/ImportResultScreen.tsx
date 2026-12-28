@@ -27,12 +27,15 @@ import { ScreenHeader } from './ScreenHeader'
 
 export interface ImportResultScreenProps {
   result: CloudImportResult
-  /** "Ir para a casa": the gate checks the status again. */
+  /** The way out: in the onboarding, the gate checks the status again. */
   onDone: () => void
+  /** "Ir para a casa" by default. */
+  doneLabel?: string
   /** "Tentar de novo" / "Tentar outra conta": back to the filled form. */
   onRetry: () => void
-  /** "Cadastrar manualmente": the manual step. */
-  onManual: () => void
+  /** "Cadastrar manualmente": the manual step. Without it (importing again from
+   * the editor), the way out takes its place. */
+  onManual?: () => void
 }
 
 function Group({
@@ -64,9 +67,9 @@ interface Action {
 }
 
 function actionsFor(screen: ResultScreen, props: ImportResultScreenProps): Action[] {
-  const done = { label: 'Ir para a casa', onClick: props.onDone }
+  const done = { label: props.doneLabel ?? 'Ir para a casa', onClick: props.onDone }
   const retry = { label: 'Tentar de novo', onClick: props.onRetry }
-  const manual = { label: 'Cadastrar manualmente', onClick: props.onManual }
+  const manual = props.onManual ? { label: 'Cadastrar manualmente', onClick: props.onManual } : done
   switch (screen) {
     case 'imported':
     case 'reimport':

@@ -24,6 +24,7 @@ Controlar lâmpadas Tuya pela rede local (LAN) com uma UI simples, só com botõ
 - O SQLite fica em `data/smarthouse.db`. A `local_key` é criptografada com uma chave mestra local (arquivo com permissão 600).
 - O `.env` guarda só configurações simples (porta, caminho dos dados, MQTT).
 - No fim do onboarding, o backend gera um YAML inicial com um cômodo "Casa" contendo todas as lâmpadas importadas.
+- Depois do onboarding, a tela de configuração permite importar de novo. O YAML existente não é alterado: as lâmpadas novas aparecem em "Não atribuídas".
 
 ## 4. Schema do YAML
 ```yaml

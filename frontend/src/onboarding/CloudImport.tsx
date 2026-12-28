@@ -23,15 +23,19 @@ import { ScreenHeader } from './ScreenHeader'
 
 export interface CloudImportProps {
   onBack: () => void
-  /** "Ir para a casa": the gate checks the status again. */
+  /** The result's way out (`doneLabel`). */
   onDone: () => void
-  /** Result "Cadastrar manualmente": the manual step (this one unmounts). */
-  onManual: () => void
+  /** "Ir para a casa" by default. */
+  doneLabel?: string
+  /** Result "Cadastrar manualmente": the manual step (this one unmounts). Without it, no button. */
+  onManual?: () => void
+  /** The server answered, even if the user has already left this screen. */
+  onImported?: () => void
 }
 
 const EMPTY_FORM: Credentials = { access_id: '', secret: '', region: '' }
 
-export function CloudImport({ onBack, onDone, onManual }: CloudImportProps) {
+export function CloudImport({ onBack, onDone, doneLabel, onManual, onImported }: CloudImportProps) {
   const [values, setValues] = useState<Credentials>(EMPTY_FORM)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [alert, setAlert] = useState<InlineAlertProps | null>(null)
@@ -63,6 +67,7 @@ export function CloudImport({ onBack, onDone, onManual }: CloudImportProps) {
     const body = { access_id: values.access_id, secret: values.secret, region: values.region }
     importFromCloud(body).then(
       (imported) => {
+        onImported?.()
         if (!live.current) return
         inFlight.current = false
         setImporting(false)
@@ -86,6 +91,7 @@ export function CloudImport({ onBack, onDone, onManual }: CloudImportProps) {
       <ImportResultScreen
         result={result}
         onDone={onDone}
+        doneLabel={doneLabel}
         onRetry={() => setResult(null)}
         onManual={onManual}
       />
