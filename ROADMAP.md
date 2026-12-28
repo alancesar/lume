@@ -115,7 +115,7 @@ React, Vite e shadcn, fiel ao design aprovado, consumindo a API do backend em `-
 - [x] Build servido pelo FastAPI
 
 O milestone 5 foi fechado em 2026-12-20. O onboarding veio no milestone 6 (#44), fechado em 2026-12-21. Acompanhamentos: #65 (nomes das lâmpadas não atribuídas), #69 (teste instável) e #72 (scroll da Home).
-Acompanhamentos do onboarding: #82 (gerenciador de senhas pode salvar a local key e o Secret), #83 (foco no primeiro campo inválido), #84 (botões lado a lado no desktop do resultado) e #85 (dois textos raros do resultado). O #86 (tailwind-merge com os tamanhos do tema) está resolvido.
+Acompanhamentos do onboarding: #83 (foco no primeiro campo inválido), #84 (botões lado a lado no desktop do resultado) e #85 (dois textos raros do resultado). O #86 (tailwind-merge com os tamanhos do tema) está resolvido. O #82 (navegador oferece salvar a local key e o Secret) foi aceito como está: o contorno do PR #110 não funcionou no Safari e foi desfeito.
 
 ## Etapa 4: Integração e entrega da v1
 - [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
