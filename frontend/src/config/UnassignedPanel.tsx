@@ -1,9 +1,11 @@
 // Known devices that no lamp uses (ids only for now; names are #65), each with
-// a copyable YAML snippet to paste under `lamps:` of a room.
+// a copyable YAML snippet to paste under `lamps:` of a room, and the way to
+// import again from the Tuya Cloud, which brings new lamps to this list.
 
 import { Check, CircleCheck, Copy } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { showErrorToast } from '@/components/ui/toast'
+import { SECONDARY_BUTTON } from '@/lib/buttons'
 import { cn } from '@/lib/utils'
 import { snippetFor, unassignedCount } from './config'
 
@@ -13,9 +15,10 @@ export interface UnassignedPanelProps {
   /** null while loading (skeleton). */
   devices: string[] | null
   variant: 'mobile' | 'desktop'
+  onImport: () => void
 }
 
-export function UnassignedPanel({ devices, variant }: UnassignedPanelProps) {
+export function UnassignedPanel({ devices, variant, onImport }: UnassignedPanelProps) {
   const titleId = useId()
   const [copied, setCopied] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -111,6 +114,11 @@ export function UnassignedPanel({ devices, variant }: UnassignedPanelProps) {
           )}
         </>
       )}
+      <div className="pt-5">
+        <button type="button" onClick={onImport} className={SECONDARY_BUTTON}>
+          Importar da Tuya Cloud
+        </button>
+      </div>
     </section>
   )
 }

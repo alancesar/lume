@@ -1,17 +1,19 @@
-// Which screen is shown, Home or the YAML editor, kept in `history.state` like
+// Which screen is shown, Home, the YAML editor or the Tuya Cloud import, kept in `history.state` like
 // the open light (useLightNavigation). Opening the editor pushes `{view:'config'}`
 // on top of whatever entry is current (a `{light}` entry included), so the back
 // gesture returns to it and the light hook restores that sheet on popstate.
 // Leaving goes back only over an entry this session pushed; after a reload on
-// the editor the entry is cleared in place instead of leaving the app.
+// the editor the entry is cleared in place instead of leaving the app. The import
+// is opened from the editor and sits on top of it in the same way.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export type View = 'home' | 'config'
+export type View = 'home' | 'config' | 'import'
 
 function viewFrom(state: unknown): View {
   if (typeof state === 'object' && state !== null && 'view' in state) {
-    return (state as { view: unknown }).view === 'config' ? 'config' : 'home'
+    const { view } = state as { view: unknown }
+    if (view === 'config' || view === 'import') return view
   }
   return 'home'
 }
@@ -20,6 +22,9 @@ export interface ViewNavigation {
   view: View
   openConfig: () => void
   closeConfig: () => void
+  openImport: () => void
+  /** Back to the editor. */
+  closeImport: () => void
 }
 
 export function useViewNavigation(): ViewNavigation {
@@ -31,7 +36,7 @@ export function useViewNavigation(): ViewNavigation {
     const onPop = (event: PopStateEvent) => {
       const next = viewFrom(event.state)
       current.current = next
-      pushed.current = next === 'config'
+      pushed.current = next !== 'home'
       setView(next)
     }
     window.addEventListener('popstate', onPop)
@@ -57,5 +62,24 @@ export function useViewNavigation(): ViewNavigation {
     setView('home')
   }, [])
 
-  return { view, openConfig, closeConfig }
+  const openImport = useCallback(() => {
+    if (current.current !== 'config') return
+    window.history.pushState({ view: 'import' }, '')
+    pushed.current = true
+    current.current = 'import'
+    setView('import')
+  }, [])
+
+  const closeImport = useCallback(() => {
+    if (current.current !== 'import') return
+    if (pushed.current) {
+      window.history.back() // popstate brings the editor back
+      return
+    }
+    window.history.replaceState({ view: 'config' }, '')
+    current.current = 'config'
+    setView('config')
+  }, [])
+
+  return { view, openConfig, closeConfig, openImport, closeImport }
 }

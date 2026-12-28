@@ -50,6 +50,7 @@ Ao iniciar, o terminal mostra a pasta de dados em uso (`smarthouse: data folder:
 Depois disso:
 
 - Uma lâmpada nova começa offline e aparece depois da varredura da rede que o cadastro dispara. O endereço fica salvo para as próximas vezes.
+- Para trazer lâmpadas novas, ou uma chave que mudou, use **Importar da Tuya Cloud** na tela de configuração. As lâmpadas novas entram em "Não atribuídas" e o `config.yaml` não é alterado.
 - Os cômodos e as lâmpadas de cada um ficam em `data/config.yaml`, editável na tela de configuração. Lâmpadas que funcionam como uma só luz podem formar um grupo ([formato](docs/prds/02-lamp-groups.md#4-schema-do-yaml)); por enquanto só a API usa os grupos.
 
 Para deixar rodando num servidor Linux com `systemd`, veja [`docs/install.md`](docs/install.md).

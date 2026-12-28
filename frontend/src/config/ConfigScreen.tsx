@@ -20,6 +20,8 @@ export interface ConfigScreenProps {
   variant: 'mobile' | 'desktop'
   /** Mobile "Voltar". */
   onBack?: () => void
+  /** "Importar da Tuya Cloud". */
+  onImport: () => void
   /** Desktop top bar. */
   topBar?: ReactNode
 }
@@ -182,7 +184,7 @@ function SyncButton({
   )
 }
 
-export function ConfigScreen({ editor, variant, onBack, topBar }: ConfigScreenProps) {
+export function ConfigScreen({ editor, variant, onBack, onImport, topBar }: ConfigScreenProps) {
   const textarea = useRef<HTMLTextAreaElement | null>(null)
   const box = useRef<HTMLDivElement | null>(null)
   const mobile = variant === 'mobile'
@@ -231,7 +233,7 @@ export function ConfigScreen({ editor, variant, onBack, topBar }: ConfigScreenPr
     <IssueBox issues={editor.issues} variant={variant} onJump={jump} />
   )
   const panel = editor.phase !== 'failed' && (
-    <UnassignedPanel devices={editor.unassigned} variant={variant} />
+    <UnassignedPanel devices={editor.unassigned} variant={variant} onImport={onImport} />
   )
   const hasBanner = editor.phase === 'ready' && (editor.conflict !== null || editor.missing)
   const banners = hasBanner && <Banners editor={editor} />

@@ -93,6 +93,8 @@ let lampReplies: Reply[]
 let desktop: boolean
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
 let configText: string
+let unassigned: string[]
+let importReply: Reply
 
 function commandCalls(): { url: string; body: unknown }[] {
   return fetchMock.mock.calls
@@ -176,13 +178,18 @@ beforeEach(() => {
   }))
   FakeEventSource.instances = []
   vi.stubGlobal('EventSource', FakeEventSource)
+  unassigned = []
+  importReply = () => {
+    throw new Error('unexpected import')
+  }
   configText = 'rooms:\n  - id: sala\n    name: Sala\n'
   fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
     if (url === '/api/state') return stateReply ? stateReply(init) : json(state)
     if (url === '/api/config' && (init?.method ?? 'GET') === 'GET')
       return json({ text: configText })
-    if (url === '/api/config/validate') return json({ valid: true, issues: [], unassigned: [] })
+    if (url === '/api/config/validate') return json({ valid: true, issues: [], unassigned })
+    if (url === '/api/onboarding/import') return importReply(init)
     if (/^\/api\/lamps\/[^/]+\/command$/.test(url)) {
       const reply = lampReplies.shift()
       if (!reply) throw new Error(`unexpected command ${url}`)
@@ -884,6 +891,116 @@ function report(...issues: { message: string; line: number | null }[]) {
     unassigned: [],
   }
 }
+
+describe('importing again from the configuration screen', () => {
+  const popTo = (state: unknown) =>
+    act(() => {
+      window.history.replaceState(state, '')
+      window.dispatchEvent(new PopStateEvent('popstate', { state }))
+    })
+  const yaml = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Editor de YAML' })
+  const device = {
+    id: 'bf-filamento',
+    name: 'Filamento',
+    ip: null,
+    version: null,
+    created_at: '2026-12-28T00:00:00Z',
+  }
+  const imported = () =>
+    json({ imported: [device], updated: [], skipped: [], initial_config: 'exists' })
+
+  /** From the Home to the import form, leaving an unsynced draft behind. */
+  async function openImport() {
+    const { user } = await renderHome()
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Configuração' }))
+    await screen.findByText('Todas as lâmpadas estão em um cômodo.')
+    fireEvent.change(yaml(), { target: { value: `${configText}# rascunho\n` } })
+    await user.click(screen.getByRole('button', { name: 'Importar da Tuya Cloud' }))
+    return user
+  }
+
+  async function submit(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText('Access ID'), 'id')
+    await user.type(screen.getByLabelText('Access Secret'), 'secret')
+    await user.selectOptions(screen.getByLabelText('Região'), 'us')
+    await user.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
+  }
+
+  it('imports, comes back to the draft and lists the new lamp as unassigned', async () => {
+    importReply = () => {
+      unassigned = [device.id]
+      return imported()
+    }
+    const user = await openImport()
+    expect(window.history.state).toEqual({ view: 'import' })
+    await submit(user)
+    expect(await screen.findByText('1 lâmpada importada')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Ir para a casa' })).toBeNull()
+
+    const back = vi
+      .spyOn(window.history, 'back')
+      .mockImplementation(() => popTo({ view: 'config' }))
+    await user.click(screen.getByRole('button', { name: 'Voltar à configuração' }))
+    expect(back).toHaveBeenCalledTimes(1)
+    back.mockRestore()
+    expect(await screen.findByText(device.id)).toBeTruthy()
+    expect(yaml().value).toContain('# rascunho')
+    expect(screen.getByText('Alterado')).toBeTruthy()
+  })
+
+  it('leaving while it runs still lists the new lamp when the answer comes', async () => {
+    let answer!: (response: Response) => void
+    importReply = () => new Promise((resolve) => (answer = resolve))
+    const user = await openImport()
+    await submit(user)
+    popTo({ view: 'config' })
+    expect(screen.getByText('Todas as lâmpadas estão em um cômodo.')).toBeTruthy()
+    unassigned = [device.id]
+    await act(async () => answer(imported()))
+    expect(await screen.findByText(device.id)).toBeTruthy()
+  })
+
+  it('lists the new lamp even when the draft does not parse', async () => {
+    const reply = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input) === '/api/config/validate' && String(init?.body).includes('# rascunho'))
+        return json({ valid: false, issues: [{ message: 'quebrado' }], unassigned: [] })
+      return reply(input, init)
+    })
+    importReply = () => {
+      unassigned = [device.id]
+      return imported()
+    }
+    const user = await openImport()
+    await submit(user)
+    await screen.findByText('1 lâmpada importada')
+    popTo({ view: 'config' })
+    expect(await screen.findByText(device.id)).toBeTruthy()
+    expect(yaml().value).toContain('# rascunho')
+    expect(screen.queryByText('quebrado')).toBeNull()
+  })
+
+  it('opened from a reload, Voltar goes to the configuration without leaving the app', async () => {
+    window.history.replaceState({ view: 'import' }, '')
+    const back = vi.spyOn(window.history, 'back')
+    render(<App now={() => NOW} />)
+    await screen.findByLabelText('Access ID')
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(back).not.toHaveBeenCalled()
+    back.mockRestore()
+    expect(window.history.state).toEqual({ view: 'config' })
+    expect(await screen.findByRole('textbox', { name: 'Editor de YAML' })).toBeTruthy()
+  })
+
+  it('offers no manual registration, which exists only in the first setup', async () => {
+    importReply = () => json({ imported: [], updated: [], skipped: [], initial_config: 'skipped' })
+    const user = await openImport()
+    await submit(user)
+    expect(await screen.findByRole('button', { name: 'Voltar à configuração' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cadastrar manualmente' })).toBeNull()
+  })
+})
 
 describe('Home loading skeleton', () => {
   it('header and room placeholders, busy, no rooms yet', async () => {
