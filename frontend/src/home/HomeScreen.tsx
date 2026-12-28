@@ -7,7 +7,7 @@ import { homeSummary } from '@/lib/summary'
 import type { Light } from '@/light/light'
 import { ConnectionBanner } from './ConnectionBanner'
 import { HomeHeader } from './HomeHeader'
-import { HomeLayout } from './HomeLayout'
+import { HomeLayout, RoomGrid } from './HomeLayout'
 import { RoomSection } from './RoomSection'
 import { TopBar } from './TopBar'
 import type { ConnectionStatus } from './useConnectionStatus'
@@ -57,9 +57,11 @@ export function HomeScreen({
           </div>
         )}
       </HomeHeader>
-      {rooms.map((room) => (
-        <RoomSection key={room.id} room={room} onOpenLight={onOpenLight} onCommand={onCommand} />
-      ))}
+      <RoomGrid>
+        {rooms.map((room) => (
+          <RoomSection key={room.id} room={room} onOpenLight={onOpenLight} onCommand={onCommand} />
+        ))}
+      </RoomGrid>
     </HomeLayout>
   )
 }
