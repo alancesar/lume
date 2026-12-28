@@ -27,3 +27,8 @@ export function HomeLayout({
     </div>
   )
 }
+
+/** The rooms of the Home: stacked on mobile, in two columns from `lg` up. */
+export function RoomGrid({ children }: { children: ReactNode }) {
+  return <div className="lg:grid lg:grid-cols-2 lg:gap-x-4 lg:px-6">{children}</div>
+}

@@ -275,6 +275,22 @@ describe('Home rendering', () => {
     ).toBeTruthy()
   })
 
+  it('desktop: rooms with one card or none take half the row, in the order of the config', async () => {
+    withGroupState() // Sala: the group "Teto" and one lamp alone, two cards
+    state.rooms[1]!.groups = [{ id: 'cama', name: 'Cama', lamps: ['cabeceira', 'luminaria'] }]
+    await renderHome()
+    const names = ['Sala', 'Quarto', 'Escritório', 'Varanda']
+    const headings = screen.getAllByRole('heading', { level: 2 })
+    expect(headings.map((heading) => heading.textContent)).toEqual(names)
+    const rooms = names.map(roomRegion)
+    const grid = rooms[0]!.parentElement!
+    expect(grid.className).toMatch(/lg:grid-cols-2/)
+    expect(rooms.every((room) => room.parentElement === grid)).toBe(true)
+    // Sala has two cards; Quarto (one group), Escritório (empty) and Varanda (one lamp) share rows.
+    const wide = rooms.map((room) => room.classList.contains('lg:col-span-2'))
+    expect(wide).toEqual([true, false, false, false])
+  })
+
   it('never renders a brightness number or percentage', async () => {
     await renderHome()
     const text = document.body.textContent ?? ''
@@ -1019,11 +1035,13 @@ describe('Home loading skeleton', () => {
     render(<App now={() => NOW} />)
     await homeMounted()
     const main = screen.getByRole('main', { name: 'Carregando a casa' })
-    // Mobile: a card in each of two rooms. Desktop: two cards in one room.
+    // Two rooms with a card each: stacked on mobile, side by side on desktop.
     const cards = [...main.querySelectorAll<HTMLElement>('[data-skeleton="card"]')]
-    expect(cards).toHaveLength(3)
-    expect(cards[1]!.className).toMatch(/hidden lg:flex/)
-    expect(cards[2]!.closest('.lg\\:hidden')).toBeTruthy()
+    expect(cards).toHaveLength(2)
+    const [first, second] = cards.map((card) => card.closest('[data-skeleton="room"]')!)
+    expect(first).not.toBe(second)
+    expect(first!.parentElement).toBe(second!.parentElement)
+    expect(first!.parentElement!.className).toMatch(/lg:grid-cols-2/)
     for (const el of cards) {
       expect(el.className).toMatch(/gap-5/)
       expect(el.className).toMatch(/rounded-lg/)
