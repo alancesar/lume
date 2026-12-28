@@ -1,10 +1,16 @@
 """SQLite storage of imported devices, with the ``local_key`` encrypted (ADR-04).
 
+It also keeps the Tuya Cloud credentials, only when the owner asks for it (ADR-17).
+
 Design choices:
 
-- One table, ``devices``; ``PRAGMA user_version`` marks the schema. Version 2 added
-  ``deleted_at``; a version 1 database is migrated in place on first access, under
-  a write lock. A database with a newer version is refused.
+- ``PRAGMA user_version`` marks the schema. Version 2 added ``devices.deleted_at`` and
+  version 3 the ``cloud_credentials`` table; an older database is migrated in place on
+  first access, under a write lock. A database with a newer version is refused.
+- ``cloud_credentials`` has at most one row: the Access ID and Secret, each encrypted
+  with the master key, and the region in plain text (not a secret). Forgetting or
+  replacing them runs with ``secure_delete``, so the old ciphertext is overwritten in
+  the file, not only unlinked. Forgetting does not need the master key.
 - ``remove`` is logical (ADR-12): it sets ``deleted_at`` and keeps the row and its
   encrypted key. Every read ignores removed devices, except the checks about the
   master key, which must keep protecting them.
@@ -12,7 +18,8 @@ Design choices:
   600 with ``fchmod`` (umask-independent); SQLite journals inherit that mode.
 - ``local_key`` is encrypted with Fernet under the master key in
   ``master.key`` (see ``master_key``). The key is created only by the first
-  ``add`` into an empty database: a missing key file while devices exist is
+  ``add`` or ``save_cloud_credentials`` into an empty database: a missing key file
+  while devices or credentials exist is
   ``MasterKeyMissingError``, never a silent new key that would orphan them.
 - ``Device`` never carries the key. Only ``local_key_for_driver`` returns it,
   and nothing here logs it or puts it in an error message.
@@ -38,6 +45,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
+from pydantic import SecretStr
 
 from smarthouse.devices.errors import (
     DeviceNotFoundError,
@@ -52,7 +60,7 @@ from smarthouse.settings import Settings
 
 DB_FILENAME = "smarthouse.db"
 MASTER_KEY_FILENAME = "master.key"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DB_FILE_MODE = 0o600
 
 _SCHEMA = """
@@ -67,7 +75,22 @@ CREATE TABLE IF NOT EXISTS devices (
     deleted_at TEXT NULL
 )
 """
+_CREDENTIALS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS cloud_credentials (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    access_id_enc BLOB NOT NULL,
+    secret_enc BLOB NOT NULL,
+    region TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)
+"""
 _COLUMNS = "id, name, ip, version, created_at, updated_at"
+
+
+# One ciphertext, of any kind: a row means that the master key is needed.
+_ANY_SECRET = (
+    "SELECT local_key_enc FROM devices UNION ALL SELECT secret_enc FROM cloud_credentials LIMIT 1"
+)
 
 
 def utc_now() -> datetime:
@@ -84,6 +107,15 @@ class Device:
     version: str | None
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class SavedCloudCredentials:
+    """The remembered Tuya Cloud credentials; the repr masks both secrets."""
+
+    access_id: SecretStr
+    secret: SecretStr
+    region: str
 
 
 def _require(value: str, field: str) -> None:
@@ -250,13 +282,59 @@ class DeviceRepository:
             raise DeviceNotFoundError(device_id)
         return self._decrypt(conn, row[0])
 
+    def save_cloud_credentials(self, credentials: SavedCloudCredentials) -> None:
+        """Remember the Tuya Cloud credentials, replacing the ones saved before."""
+        stamp = self._now().astimezone(UTC).isoformat()
+        with self._transaction() as conn:
+            conn.execute("PRAGMA secure_delete = ON")
+            cipher = self._cipher(conn, create=True)
+            conn.execute(
+                "INSERT INTO cloud_credentials (id, access_id_enc, secret_enc, region, updated_at)"
+                " VALUES (1, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET"
+                " access_id_enc = excluded.access_id_enc, secret_enc = excluded.secret_enc,"
+                " region = excluded.region, updated_at = excluded.updated_at",
+                (
+                    cipher.encrypt(credentials.access_id.get_secret_value().encode()),
+                    cipher.encrypt(credentials.secret.get_secret_value().encode()),
+                    credentials.region,
+                    stamp,
+                ),
+            )
+
+    def cloud_credentials(self) -> SavedCloudCredentials | None:
+        """The remembered credentials. For the cloud import only: never log or return them."""
+        with self._transaction() as conn:
+            row = conn.execute(
+                "SELECT access_id_enc, secret_enc, region FROM cloud_credentials"
+            ).fetchone()
+            if row is None:
+                return None
+            return SavedCloudCredentials(
+                access_id=SecretStr(self._decrypt(conn, row[0])),
+                secret=SecretStr(self._decrypt(conn, row[1])),
+                region=row[2],
+            )
+
+    def cloud_credentials_region(self) -> str | None:
+        """The region of the remembered credentials, or None without any. Decrypts nothing."""
+        with self._transaction() as conn:
+            row = conn.execute("SELECT region FROM cloud_credentials").fetchone()
+            return None if row is None else str(row[0])
+
+    def forget_cloud_credentials(self) -> None:
+        """Erase the remembered credentials; nothing to do without any."""
+        with self._transaction() as conn:
+            conn.execute("PRAGMA secure_delete = ON")
+            conn.execute("DELETE FROM cloud_credentials")
+
     def verify(self) -> None:
         """Check that the master key decrypts a stored key, of a removed device too.
 
-        No-op when the database has no rows.
+        Without devices, it checks the remembered cloud credentials instead. No-op when
+        the database has neither.
         """
         with self._transaction() as conn:
-            row = conn.execute("SELECT local_key_enc FROM devices LIMIT 1").fetchone()
+            row = conn.execute(_ANY_SECRET).fetchone()
             if row is not None:
                 self._decrypt(conn, row[0])
 
@@ -273,10 +351,11 @@ class DeviceRepository:
         if self._fernet is not None:
             return self._fernet
         if not self.key_path.exists():
-            has_devices = conn.execute("SELECT 1 FROM devices LIMIT 1").fetchone() is not None
-            if has_devices or not create:
+            has_secrets = conn.execute(_ANY_SECRET).fetchone() is not None
+            if has_secrets or not create:
                 raise MasterKeyMissingError(
-                    f"master key file {self.key_path} is missing but {self.db_path} holds devices"
+                    f"master key file {self.key_path} is missing but {self.db_path} "
+                    "holds data encrypted with it"
                 )
             create_master_key(self.key_path)
         try:
@@ -315,6 +394,7 @@ class DeviceRepository:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(devices)")}
             if "deleted_at" not in columns:
                 conn.execute("ALTER TABLE devices ADD COLUMN deleted_at TEXT NULL")
+            conn.execute(_CREDENTIALS_SCHEMA)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
 

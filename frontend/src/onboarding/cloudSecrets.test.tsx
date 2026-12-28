@@ -1,5 +1,5 @@
-// The Tuya Cloud Access ID and Secret live only in the cloud step's React
-// state (issue #44): never in storage, history (its state or any pushState /
+// In the browser, the Tuya Cloud Access ID and Secret live only in the cloud step's
+// React state (issue #44), also when the server is asked to remember them: never in storage, history (its state or any pushState /
 // replaceState call), the URL, cookies or the console, and gone once the step
 // unmounts, including after a successful import.
 
@@ -57,7 +57,12 @@ beforeEach(() => {
   window.localStorage.clear()
   window.sessionStorage.clear()
   fetchMock.mockReset()
-  vi.stubGlobal('fetch', fetchMock)
+  // Nothing remembered; answered outside fetchMock, which counts what the form sends.
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/api/onboarding/credentials'
+      ? Promise.resolve(json({ saved: false, region: null }))
+      : fetchMock(input, init),
+  )
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,
@@ -99,8 +104,8 @@ const device = (id: string) => ({
   local_key: 'LOCAL-KEY-SENTINEL',
 })
 
-const emptyFields = () => {
-  expect((screen.getByLabelText('Access ID') as HTMLInputElement).value).toBe('')
+const emptyFields = async () => {
+  expect(((await screen.findByLabelText('Access ID')) as HTMLInputElement).value).toBe('')
   expect((screen.getByLabelText('Access Secret') as HTMLInputElement).value).toBe('')
   expect((screen.getByLabelText('Região') as HTMLSelectElement).value).toBe('')
 }
@@ -108,7 +113,7 @@ const emptyFields = () => {
 async function openAndType() {
   render(<Onboarding onDone={() => {}} />)
   await userEvent.click(screen.getByRole('button', { name: /Importar da Tuya Cloud/ }))
-  await userEvent.type(screen.getByLabelText('Access ID'), ID)
+  await userEvent.type(await screen.findByLabelText('Access ID'), ID)
   await userEvent.type(screen.getByLabelText('Access Secret'), SECRET)
   await userEvent.selectOptions(screen.getByLabelText('Região'), 'sg')
 }
@@ -154,6 +159,20 @@ describe('cloud credentials stay in memory', () => {
     },
   )
 
+  it('asking the server to remember them keeps nothing in the browser', async () => {
+    fetchMock.mockImplementation(async () =>
+      json({ imported: [device('bf01')], updated: [], skipped: [], initial_config: 'created' }),
+    )
+    await openAndType()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Lembrar credenciais' }))
+    expectNoSecrets()
+    await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))
+    await screen.findByRole('heading', { level: 2, name: '1 lâmpada importada' })
+    expect(document.body.innerHTML).not.toContain(ID)
+    expect(document.body.innerHTML).not.toContain(SECRET)
+    expectNoSecrets()
+  })
+
   it('leaving the step clears them: coming back shows an empty form', async () => {
     vi.spyOn(window.history, 'back').mockImplementation(() =>
       act(() => {
@@ -164,7 +183,7 @@ describe('cloud credentials stay in memory', () => {
     await openAndType()
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
     await userEvent.click(screen.getByRole('button', { name: /Importar da Tuya Cloud/ }))
-    expect((screen.getByLabelText('Access ID') as HTMLInputElement).value).toBe('')
+    expect(((await screen.findByLabelText('Access ID')) as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Access Secret') as HTMLInputElement).value).toBe('')
     expect(document.body.innerHTML).not.toContain(ID)
     expectNoSecrets()
@@ -196,7 +215,7 @@ describe('cloud credentials stay in memory', () => {
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: /Importar da Tuya Cloud/ }))
-    emptyFields()
+    await emptyFields()
     expect(screen.getByRole('button', { name: 'Importar lâmpadas' })).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expectNoSecrets()
@@ -240,7 +259,7 @@ describe('cloud credentials stay in memory', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
     await userEvent.click(screen.getByRole('button', { name: /Importar da Tuya Cloud/ }))
-    emptyFields()
+    await emptyFields()
     expectNoSecrets()
   })
 })

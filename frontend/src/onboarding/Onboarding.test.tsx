@@ -12,6 +12,11 @@ const MANUAL = /Cadastrar manualmente/
 
 beforeEach(() => {
   window.history.replaceState(null, '')
+  // The cloud step asks whether credentials are remembered: none.
+  vi.stubGlobal(
+    'fetch',
+    async () => new Response(JSON.stringify({ saved: false, region: null }), { status: 200 }),
+  )
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,
@@ -47,9 +52,7 @@ describe('welcome screen', () => {
     expect(manual.textContent).not.toContain('Recomendado')
 
     expect(
-      screen.getByText(
-        'As credenciais da Tuya Cloud são usadas só nesta importação e não ficam salvas.',
-      ),
+      screen.getByText('As credenciais da Tuya Cloud só ficam salvas se você escolher.'),
     ).toBeTruthy()
   })
 })
@@ -67,7 +70,7 @@ describe('onboarding steps', () => {
       await userEvent.click(screen.getByRole('button', { name: choice }))
       expect(push).toHaveBeenCalledWith({ onboarding: step }, '')
       expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy()
-      expect(screen.getByRole('button', { name: action })).toBeTruthy()
+      expect(await screen.findByRole('button', { name: action })).toBeTruthy()
       expect(screen.queryByRole('heading', { name: WELCOME })).toBeNull()
 
       await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
@@ -97,9 +100,13 @@ describe('onboarding steps', () => {
   it('cloud result "Cadastrar manualmente" swaps the entry for the manual step', async () => {
     vi.stubGlobal(
       'fetch',
-      async () =>
+      async (input: RequestInfo | URL) =>
         new Response(
-          JSON.stringify({ imported: [], updated: [], skipped: [], initial_config: 'skipped' }),
+          JSON.stringify(
+            String(input) === '/api/onboarding/credentials'
+              ? { saved: false, region: null }
+              : { imported: [], updated: [], skipped: [], initial_config: 'skipped' },
+          ),
           {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
@@ -108,7 +115,7 @@ describe('onboarding steps', () => {
     )
     render(<Onboarding onDone={() => {}} />)
     await userEvent.click(screen.getByRole('button', { name: CLOUD }))
-    await userEvent.type(screen.getByLabelText('Access ID'), 'id')
+    await userEvent.type(await screen.findByLabelText('Access ID'), 'id')
     await userEvent.type(screen.getByLabelText('Access Secret'), 'secret')
     await userEvent.selectOptions(screen.getByLabelText('Região'), 'eu')
     await userEvent.click(screen.getByRole('button', { name: 'Importar lâmpadas' }))

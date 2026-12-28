@@ -365,6 +365,91 @@ def test_import_works_again_after_a_cloud_call_that_never_returns(
         assert repo.known_devices() == ["dev-b"]
 
 
+# --- remembered credentials (ADR-17) ----------------------------------------
+
+
+def saved(client: TestClient) -> Any:
+    response = client.get("/api/onboarding/credentials")
+    assert response.status_code == 200
+    return response.json()
+
+
+NOT_SAVED = {"saved": False, "region": None}
+
+
+def test_credentials_are_not_saved_by_default(client: TestClient, repo: DeviceRepository) -> None:
+    assert client.post("/api/onboarding/import", json=CREDS).status_code == 200
+    assert client.post("/api/onboarding/import", json={**CREDS, "remember": False}).is_success
+    assert saved(client) == NOT_SAVED
+    assert repo.cloud_credentials() is None
+    response = client.post("/api/onboarding/import/saved")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "no saved credentials"}
+
+
+def test_remembered_credentials_import_again_without_a_body(
+    client: TestClient, cloud: FakeCloud, repo: DeviceRepository
+) -> None:
+    assert client.post("/api/onboarding/import", json={**CREDS, "remember": True}).is_success
+    assert saved(client) == {"saved": True, "region": "eu"}
+    cloud.devices = [lamp("dev-a", KEY_ROTATED), lamp("dev-c", "k-c")]
+    response = client.post("/api/onboarding/import/saved")
+    assert response.status_code == 200
+    assert [d["id"] for d in response.json()["imported"]] == ["dev-c"]
+    assert [d["id"] for d in response.json()["updated"]] == ["dev-a"]
+    assert repo.local_key_for_driver("dev-a") == KEY_ROTATED
+    first, second = cloud.calls
+    assert first == second
+
+
+def test_a_one_off_import_keeps_the_saved_credentials(client: TestClient) -> None:
+    client.post("/api/onboarding/import", json={**CREDS, "remember": True})
+    client.post("/api/onboarding/import", json={**CREDS, "region": "us"})
+    assert saved(client)["region"] == "eu"
+    client.post("/api/onboarding/import", json={**CREDS, "region": "us", "remember": True})
+    assert saved(client)["region"] == "us"
+
+
+@pytest.mark.parametrize("error", [CloudAuthError(), CloudUnavailableError()])
+def test_credentials_the_cloud_did_not_accept_are_not_saved(
+    client: TestClient, cloud: FakeCloud, error: Exception
+) -> None:
+    cloud.error = error
+    client.post("/api/onboarding/import", json={**CREDS, "remember": True})
+    assert saved(client) == NOT_SAVED
+
+
+def test_a_rejection_keeps_the_saved_credentials(client: TestClient, cloud: FakeCloud) -> None:
+    client.post("/api/onboarding/import", json={**CREDS, "remember": True})
+    cloud.error = CloudAuthError()
+    assert_report(client.post("/api/onboarding/import/saved"))
+    assert saved(client)["saved"] is True
+
+
+def test_forgetting_erases_the_credentials_and_keeps_the_lamps(
+    client: TestClient, repo: DeviceRepository
+) -> None:
+    client.post("/api/onboarding/import", json={**CREDS, "remember": True})
+    for _ in range(2):  # the second time there is nothing left
+        assert client.delete("/api/onboarding/credentials").status_code == 204
+    assert saved(client) == NOT_SAVED
+    assert client.post("/api/onboarding/import/saved").status_code == 404
+    assert repo.local_key_for_driver("dev-a") == KEY_A
+
+
+def test_a_lost_master_key_is_503_but_the_credentials_can_be_forgotten(
+    client: TestClient, cloud: FakeCloud, repo: DeviceRepository
+) -> None:
+    client.post("/api/onboarding/import", json={**CREDS, "remember": True})
+    repo.key_path.unlink()
+    response = client.post("/api/onboarding/import/saved")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "device store unavailable"}
+    assert len(cloud.calls) == 1
+    assert client.delete("/api/onboarding/credentials").status_code == 204
+    assert saved(client) == NOT_SAVED
+
+
 # --- manual registration --------------------------------------------------
 
 
@@ -432,6 +517,9 @@ def test_manual_add_accepts_a_64_char_key(client: TestClient) -> None:
     [
         ("get", "/api/onboarding/status", None),
         ("post", "/api/onboarding/import", CREDS),
+        ("post", "/api/onboarding/import/saved", None),
+        ("get", "/api/onboarding/credentials", None),
+        ("delete", "/api/onboarding/credentials", None),
         ("post", "/api/devices", {"id": "x", "name": "x", "local_key": "x"}),
     ],
 )

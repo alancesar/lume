@@ -1,7 +1,8 @@
 """The Tuya Cloud client seam used by onboarding (PRD 01, section 3; ADR-04).
 
 Credentials travel per call in ``CloudCredentials`` (``SecretStr`` fields, so
-their repr is masked) and are never stored by a client. A client returns
+their repr is masked) and are never stored by a client; only the import route may
+remember them, when asked to (ADR-17). A client returns
 ``CloudDevice`` values, whose repr omits the ``local_key``, and raises only
 ``CloudAuthError`` or ``CloudUnavailableError``, with fixed messages that never
 carry a credential, a key or the library's text.

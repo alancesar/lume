@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from cryptography.fernet import Fernet
+from pydantic import SecretStr
 
 from smarthouse.devices import (
     Device,
@@ -22,6 +23,7 @@ from smarthouse.devices import (
     MasterKeyInvalidError,
     MasterKeyMissingError,
     MasterKeyPermissionError,
+    SavedCloudCredentials,
 )
 from smarthouse.settings import Settings
 
@@ -155,7 +157,7 @@ def test_from_settings_uses_data_dir(data_dir: Path) -> None:
 def test_schema_and_user_version(repo: DeviceRepository, data_dir: Path) -> None:
     repo.list()
     with sqlite3.connect(data_dir / "smarthouse.db") as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
         columns = {
             row[1]: (row[2], bool(row[3]), bool(row[5]))
             for row in conn.execute("PRAGMA table_info(devices)")
@@ -175,8 +177,8 @@ def test_schema_and_user_version(repo: DeviceRepository, data_dir: Path) -> None
 def test_newer_schema_version_is_rejected(repo: DeviceRepository, data_dir: Path) -> None:
     repo.list()
     with sqlite3.connect(data_dir / "smarthouse.db") as conn:
-        conn.execute("PRAGMA user_version = 3")
-    with pytest.raises(DeviceStoreError, match="schema version 3"):
+        conn.execute("PRAGMA user_version = 4")
+    with pytest.raises(DeviceStoreError, match="schema version 4"):
         make_repo(data_dir).list()
 
 
@@ -230,7 +232,7 @@ def test_version_1_database_is_migrated_with_its_devices(data_dir: Path, version
     assert repo.local_key_for_driver("d1") == KEY_1
     assert raw_key_column(data_dir, "d1") == before
     with sqlite3.connect(data_dir / "smarthouse.db") as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
     assert mode(data_dir / "smarthouse.db") == 0o600
     repo.remove("d1")
     assert make_repo(data_dir).list() == []
@@ -605,3 +607,87 @@ def test_nothing_secret_is_logged(data_dir: Path, caplog: pytest.LogCaptureFixtu
     logged = caplog.text + "".join(repr(r.args) for r in caplog.records)
     for secret in secrets_of(data_dir):
         assert secret not in logged
+
+
+# --- remembered cloud credentials (ADR-17) -----------------------------------
+
+ACCESS_ID = "fake-access-id-7f3a"
+SECRET = "fake-cloud-secret-9c1d"
+
+
+def credentials(
+    access_id: str = ACCESS_ID, secret: str = SECRET, region: str = "us"
+) -> SavedCloudCredentials:
+    return SavedCloudCredentials(SecretStr(access_id), SecretStr(secret), region)
+
+
+def credential_tokens(data_dir: Path) -> tuple[bytes, bytes]:
+    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+        row = conn.execute("SELECT access_id_enc, secret_enc FROM cloud_credentials").fetchone()
+    return row[0], row[1]
+
+
+def test_cloud_credentials_round_trip_encrypted(repo: DeviceRepository, data_dir: Path) -> None:
+    assert repo.cloud_credentials() is None
+    assert repo.cloud_credentials_region() is None
+    repo.save_cloud_credentials(credentials())
+
+    fresh = make_repo(data_dir)
+    assert fresh.cloud_credentials() == credentials()
+    assert fresh.cloud_credentials_region() == "us"
+    raw = (data_dir / "smarthouse.db").read_bytes()
+    for secret in (ACCESS_ID, SECRET):
+        assert secret.encode() not in raw
+        assert secret not in repr(fresh.cloud_credentials())
+    assert mode(data_dir / "master.key") == 0o600
+
+
+def test_replacing_and_forgetting_erase_the_old_ciphertext(
+    repo: DeviceRepository, data_dir: Path
+) -> None:
+    repo.save_cloud_credentials(credentials())
+    first = credential_tokens(data_dir)
+    # Shorter values, so the new row does not simply cover the old one.
+    repo.save_cloud_credentials(credentials("other", "other", "eu"))
+    assert repo.cloud_credentials() == credentials("other", "other", "eu")
+    second = credential_tokens(data_dir)
+    repo.forget_cloud_credentials()
+    assert repo.cloud_credentials() is None
+    repo.forget_cloud_credentials()  # nothing left: no error
+    raw = (data_dir / "smarthouse.db").read_bytes()
+    # A piece from the middle of each token: a leftover would show it.
+    for token in (*first, *second):
+        assert token[20:80] not in raw
+
+
+def test_saved_credentials_alone_need_their_master_key(data_dir: Path) -> None:
+    make_repo(data_dir).save_cloud_credentials(credentials())
+    replace_master_key(data_dir, Fernet.generate_key())
+    with pytest.raises(MasterKeyInvalidError):
+        make_repo(data_dir).verify()
+    (data_dir / "master.key").unlink()
+    fresh = make_repo(data_dir)
+    for action in (fresh.verify, fresh.cloud_credentials):
+        with pytest.raises(MasterKeyMissingError):
+            action()
+    with pytest.raises(MasterKeyMissingError):
+        fresh.add("d1", "Teto", KEY_1)
+    assert not (data_dir / "master.key").exists()
+    # Forgetting works without the key, and is the way out.
+    fresh.forget_cloud_credentials()
+    fresh.add("d1", "Teto", KEY_1)
+    assert fresh.local_key_for_driver("d1") == KEY_1
+
+
+def test_version_2_database_gains_the_credentials_table(
+    repo: DeviceRepository, data_dir: Path
+) -> None:
+    repo.add("d1", "Teto", KEY_1)
+    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+        conn.execute("DROP TABLE cloud_credentials")
+        conn.execute("PRAGMA user_version = 2")
+    migrated = make_repo(data_dir)
+    assert migrated.cloud_credentials() is None
+    migrated.save_cloud_credentials(credentials())
+    assert migrated.cloud_credentials() == credentials()
+    assert migrated.local_key_for_driver("d1") == KEY_1
