@@ -131,11 +131,20 @@ export interface OnboardingStatus {
 
 export type TuyaRegion = 'cn' | 'us' | 'us-e' | 'eu' | 'eu-w' | 'in' | 'sg'
 
-/** Body of POST /api/onboarding/import; sent once, never stored client-side. */
+/** Body of POST /api/onboarding/import; never stored client-side. */
 export interface CloudImportRequest {
   access_id: string
   secret: string
   region: TuyaRegion
+  /** The server keeps the credentials, encrypted, for `importWithSavedCredentials`. */
+  remember?: true
+}
+
+/** GET /api/onboarding/credentials. The Access ID and Secret never come back. */
+export interface SavedCredentialsStatus {
+  saved: boolean
+  /** Null when nothing is saved. */
+  region: TuyaRegion | null
 }
 
 /** A stored device; deliberately without its key. */

@@ -39,7 +39,13 @@ let onManual: ReturnType<typeof vi.fn<() => void>>
 
 beforeEach(() => {
   fetchMock.mockReset()
-  vi.stubGlobal('fetch', fetchMock)
+  // Nothing remembered; savedCredentials.test.tsx covers the rest. Answered outside
+  // fetchMock, so the calls counted here are the ones the form makes.
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input) === '/api/onboarding/credentials'
+      ? Promise.resolve(json({ saved: false, region: null }))
+      : fetchMock(input, init),
+  )
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,
@@ -56,8 +62,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderForm() {
+async function renderForm() {
   render(<CloudImport onBack={onBack} onDone={onDone} onManual={onManual} />)
+  await screen.findByLabelText('Access ID')
 }
 
 const accessId = () => screen.getByLabelText('Access ID')
@@ -76,8 +83,8 @@ function importCalls() {
 }
 
 describe('credentials form', () => {
-  it('shows the header, the three fields, the button and the note', () => {
-    renderForm()
+  it('shows the header, the three fields, the button and the note', async () => {
+    await renderForm()
     const header = screen.getByRole('banner')
     expect(within(header).getByRole('heading', { level: 1, name: 'Importar da Tuya Cloud' }))
     expect(within(header).getByText('Passo 1 de 2 · credenciais')).toBeTruthy()
@@ -105,8 +112,8 @@ describe('credentials form', () => {
     ).toBeTruthy()
   })
 
-  it('lists the Tuya regions in order, none chosen yet', () => {
-    renderForm()
+  it('lists the Tuya regions in order, none chosen yet', async () => {
+    await renderForm()
     const options = within(region()).getAllByRole('option') as HTMLOptionElement[]
     expect(options.map((o) => [o.value, o.textContent])).toEqual([
       ['', 'Escolha a região'],
@@ -122,7 +129,7 @@ describe('credentials form', () => {
   })
 
   it('the region placeholder is muted at 70% until one is chosen; the chevron has 46px', async () => {
-    renderForm()
+    await renderForm()
     expect(region().className).toMatch(/(^|\s)text-muted\/70(\s|$)/)
     expect(region().className).not.toMatch(/(^|\s)text-foreground(\s|$)/)
     expect(region().className).toMatch(/(^|\s)pr-\[46px\](\s|$)/)
@@ -132,7 +139,7 @@ describe('credentials form', () => {
   })
 
   it('"Voltar" goes back', async () => {
-    renderForm()
+    await renderForm()
     await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
     expect(onBack).toHaveBeenCalledTimes(1)
   })
@@ -140,7 +147,7 @@ describe('credentials form', () => {
 
 describe('validation', () => {
   it('every empty field says "Preencha este campo." and nothing is sent', async () => {
-    renderForm()
+    await renderForm()
     await userEvent.click(submit())
     for (const field of [accessId(), secret(), region()]) {
       expect(field.getAttribute('aria-invalid')).toBe('true')
@@ -153,7 +160,7 @@ describe('validation', () => {
   })
 
   it('blank (only spaces) counts as empty', async () => {
-    renderForm()
+    await renderForm()
     await userEvent.type(accessId(), '   ')
     await userEvent.click(submit())
     expect(accessId().getAttribute('aria-invalid')).toBe('true')
@@ -161,7 +168,7 @@ describe('validation', () => {
   })
 
   it('an Access ID or Secret over 128 characters says "Use até 128 caracteres."', async () => {
-    renderForm()
+    await renderForm()
     await userEvent.click(accessId())
     await userEvent.paste('a'.repeat(129))
     await userEvent.click(secret())
@@ -174,7 +181,7 @@ describe('validation', () => {
   })
 
   it('labels keep the 13px caption size, with and without an error', async () => {
-    renderForm()
+    await renderForm()
     const label = () => screen.getByText('Access ID', { selector: 'label' })
     expect(label().className).toMatch(/(^|\s)text-caption(\s|$)/)
     expect(label().className).toMatch(/(^|\s)text-muted(\s|$)/)
@@ -184,13 +191,13 @@ describe('validation', () => {
   })
 
   it('the label of a field in error turns danger', async () => {
-    renderForm()
+    await renderForm()
     await userEvent.click(submit())
     expect(screen.getByText('Access ID', { selector: 'label' }).className).toMatch(/text-danger/)
   })
 
   it('128 characters are fine', async () => {
-    renderForm()
+    await renderForm()
     await userEvent.click(accessId())
     await userEvent.paste('a'.repeat(128))
     await userEvent.click(submit())
@@ -201,7 +208,7 @@ describe('validation', () => {
 describe('import', () => {
   it('sends exactly {access_id, secret, region} once', async () => {
     fetchMock.mockImplementation(async () => json(NONE))
-    renderForm()
+    await renderForm()
     await fill()
     await userEvent.click(submit())
     expect(importCalls()).toHaveLength(1)
@@ -212,7 +219,7 @@ describe('import', () => {
 
   it('while importing: fields and "Voltar" disabled, busy button, the wait note', async () => {
     fetchMock.mockImplementation((_input, init) => hang(init))
-    renderForm()
+    await renderForm()
     await fill()
     await userEvent.click(submit())
     for (const field of [accessId(), secret(), region()]) {
@@ -237,7 +244,7 @@ describe('import', () => {
 
   it('waits for the 30 s import timeout, not the 10 s one', async () => {
     fetchMock.mockImplementation((_input, init) => hang(init))
-    renderForm()
+    await renderForm()
     await fill()
     vi.useFakeTimers()
     try {
@@ -325,7 +332,7 @@ describe('import errors', () => {
     '%s: the alert, with what was typed kept',
     async (_, reply, title, message, tone) => {
       fetchMock.mockImplementation(async () => reply())
-      renderForm()
+      await renderForm()
       await fill()
       await userEvent.click(submit())
       const alert = await screen.findByRole('alert')
@@ -343,7 +350,7 @@ describe('import errors', () => {
 
   it('the alert sits above the button', async () => {
     fetchMock.mockImplementation(async () => json({ detail: 'x' }, 502))
-    renderForm()
+    await renderForm()
     await fill()
     await userEvent.click(submit())
     const alert = await screen.findByRole('alert')
@@ -352,7 +359,7 @@ describe('import errors', () => {
 
   it('422 on fields marks those fields, without the alert nor the backend text', async () => {
     fetchMock.mockImplementation(async () => json(report(['access_id'], ['secret']), 422))
-    renderForm()
+    await renderForm()
     await fill()
     await userEvent.click(submit())
     await screen.findAllByText('Preencha este campo.')
@@ -367,7 +374,7 @@ describe('import errors', () => {
     fetchMock
       .mockImplementationOnce(async () => json({ detail: 'x' }, 502))
       .mockImplementation((_input, init) => hang(init))
-    renderForm()
+    await renderForm()
     await fill()
     await userEvent.click(submit())
     await screen.findByRole('alert')
@@ -398,7 +405,7 @@ describe('result screen', () => {
       fetchMock.mockImplementation(async () =>
         json({ ...NONE, imported, initial_config: 'created' }),
       )
-      renderForm()
+      await renderForm()
       await fill()
       await userEvent.click(submit())
       const header = await screen.findByRole('banner')
@@ -428,7 +435,7 @@ describe('result screen', () => {
     '%s: its retry brings the form back with what was typed, ready to send again',
     async (_, reply, action) => {
       fetchMock.mockImplementation(async () => json({ ...NONE, ...reply }))
-      renderForm()
+      await renderForm()
       await fill()
       await userEvent.click(submit())
       await userEvent.click(await screen.findByRole('button', { name: action }))
@@ -453,7 +460,7 @@ describe('result screen', () => {
     '%s: "Cadastrar manualmente" asks for the manual step',
     async (_, skipped) => {
       fetchMock.mockImplementation(async () => json({ ...NONE, skipped }))
-      renderForm()
+      await renderForm()
       await fill()
       await userEvent.click(submit())
       await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar manualmente' }))

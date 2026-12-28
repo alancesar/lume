@@ -2,7 +2,7 @@
 // backend takes 1–128 characters, not blank) and the import error mapping,
 // which never shows the backend's text.
 
-import { ConfigReportError, UnavailableError, UpstreamError } from '@/api/errors'
+import { ConfigReportError, NotFoundError, UnavailableError, UpstreamError } from '@/api/errors'
 import type { TuyaRegion } from '@/api/types'
 import type { InlineAlertProps } from './InlineAlert'
 
@@ -15,6 +15,10 @@ export const REGIONS: [TuyaRegion, string][] = [
   ['in', 'Índia'],
   ['sg', 'Singapura'],
 ]
+
+export function regionLabel(region: TuyaRegion): string {
+  return REGIONS.find(([code]) => code === region)?.[1] ?? region
+}
 
 export interface Credentials {
   access_id: string
@@ -48,6 +52,16 @@ export function validateCredentials(values: Credentials): FieldErrors {
 const REJECTED: InlineAlertProps = {
   title: 'A Tuya Cloud recusou as credenciais',
   message: 'Confira o Access ID, o Secret e a região do seu projeto em iot.tuya.com.',
+}
+const SAVED_REJECTED: InlineAlertProps = {
+  title: 'A Tuya Cloud recusou as credenciais',
+  message: 'Confira o projeto em iot.tuya.com ou use outras credenciais.',
+}
+/** Forgotten meanwhile, e.g. in another tab: the form takes over. */
+export const NONE_SAVED: InlineAlertProps = {
+  title: 'As credenciais não estão mais salvas',
+  message: 'Informe o Access ID, o Secret e a região.',
+  tone: 'notice',
 }
 const NO_ANSWER: InlineAlertProps = {
   title: 'A Tuya Cloud não respondeu',
@@ -91,9 +105,22 @@ export function importFailure(error: unknown, values: Credentials): ImportFailur
     }
     return { fields }
   }
-  if (error instanceof UpstreamError) return { alert: NO_ANSWER }
+  return { alert: importAlert(error) }
+}
+
+/** The alert for a failed import with the saved credentials. */
+export function savedImportAlert(error: unknown): InlineAlertProps {
+  return error instanceof ConfigReportError ? SAVED_REJECTED : importAlert(error)
+}
+
+export function noneSaved(error: unknown): boolean {
+  return error instanceof NotFoundError
+}
+
+function importAlert(error: unknown): InlineAlertProps {
+  if (error instanceof UpstreamError) return NO_ANSWER
   if (error instanceof UnavailableError && error.detail === 'cloud import in progress') {
-    return { alert: IN_PROGRESS }
+    return IN_PROGRESS
   }
-  return { alert: serverAlert(error) }
+  return serverAlert(error)
 }

@@ -204,11 +204,15 @@ beforeEach(() => {
   })
   // The onboarding gate (onboarding/gate.test.tsx) answers "onboarded" outside
   // fetchMock, so these Home tests and their call counts stay as they were.
-  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
-    String(input) === '/api/onboarding/status'
-      ? Promise.resolve(json({ device_count: 1, has_config: true, onboarded: true }))
-      : fetchMock(input, init),
-  )
+  // So does the cloud step's question about remembered credentials: none.
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url === '/api/onboarding/status')
+      return Promise.resolve(json({ device_count: 1, has_config: true, onboarded: true }))
+    if (url === '/api/onboarding/credentials')
+      return Promise.resolve(json({ saved: false, region: null }))
+    return fetchMock(input, init)
+  })
 })
 
 afterEach(() => {
@@ -916,6 +920,7 @@ describe('importing again from the configuration screen', () => {
     await screen.findByText('Todas as lâmpadas estão em um cômodo.')
     fireEvent.change(yaml(), { target: { value: `${configText}# rascunho\n` } })
     await user.click(screen.getByRole('button', { name: 'Importar da Tuya Cloud' }))
+    await screen.findByLabelText('Access ID')
     return user
   }
 

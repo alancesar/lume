@@ -28,6 +28,7 @@ import type {
   OnboardingStatus,
   RoomCommand,
   RoomCommandResult,
+  SavedCredentialsStatus,
   State,
 } from './types'
 
@@ -89,6 +90,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     throw new NetworkError(cause)
   }
   if (!response.ok) throw await toError(response)
+  if (response.status === 204) return undefined as T
   try {
     return (await response.json()) as T
   } catch (cause) {
@@ -169,6 +171,26 @@ export function getOnboardingStatus(): Promise<OnboardingStatus> {
  */
 export function importFromCloud(credentials: CloudImportRequest): Promise<CloudImportResult> {
   return request<CloudImportResult>('/onboarding/import', 'POST', credentials, IMPORT_TIMEOUT_MS)
+}
+
+/** Whether the server remembers the Tuya Cloud credentials, and for which region. */
+export function getSavedCredentials(): Promise<SavedCredentialsStatus> {
+  return request<SavedCredentialsStatus>('/onboarding/credentials')
+}
+
+/** The same import with the remembered credentials; `NotFoundError` (404) when there are none. */
+export function importWithSavedCredentials(): Promise<CloudImportResult> {
+  return request<CloudImportResult>(
+    '/onboarding/import/saved',
+    'POST',
+    undefined,
+    IMPORT_TIMEOUT_MS,
+  )
+}
+
+/** Erases the remembered credentials; the lamps and their keys stay. */
+export function forgetCredentials(): Promise<void> {
+  return request<void>('/onboarding/credentials', 'DELETE')
 }
 
 /**

@@ -39,7 +39,7 @@ export function WelcomeScreen({ onChoose }: { onChoose: (step: 'cloud' | 'manual
       <div className="flex items-start gap-2.5 px-6 pt-7 lg:px-0">
         <Lock size={16} strokeWidth={2} className="mt-0.5 shrink-0 text-muted" aria-hidden />
         <p className="text-caption leading-[19px] text-muted">
-          As credenciais da Tuya Cloud são usadas só nesta importação e não ficam salvas.
+          As credenciais da Tuya Cloud só ficam salvas se você escolher.
         </p>
       </div>
     </OnboardingLayout>
