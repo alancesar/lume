@@ -30,7 +30,8 @@ O repositório é privado: o `git clone` como root precisa de uma credencial do 
 Pule esta parte se for começar do zero. Pare a instância antiga e copie os três arquivos juntos, **antes do primeiro início do serviço**. A `master.key` é a única forma de ler as `local_key` do banco.
 
 ```sh
-# Ajuste a origem: é o data/ do diretório em que o app rodava, em geral backend/data.
+# Ajuste a origem: é a pasta que o app mostra ao iniciar, em geral backend/data.
+# Versões antigas não a mostram: era o data/ do diretório em que o app rodava.
 OLD=/caminho/para/smarthouse/backend/data
 
 sudo install -d -o smarthouse -g smarthouse -m 700 /var/lib/smarthouse

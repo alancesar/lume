@@ -15,7 +15,7 @@ StateDirectory=smarthouse
 StateDirectoryMode=0700
 UMask=0077
 WorkingDirectory=/var/lib/smarthouse
-# Absolute on purpose: a relative data dir would create another database and master key.
+# Absolute on purpose: a relative data dir is taken from backend/, which is read-only here.
 Environment=SMARTHOUSE_DATA_DIR=/var/lib/smarthouse
 Environment=PYTHONUNBUFFERED=1
 # Optional overrides, such as SMARTHOUSE_PORT.
