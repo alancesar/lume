@@ -3,11 +3,11 @@
 // list, the lamps with a new key, "Já cadastradas", the discards with their reasons and the screen's actions.
 // Devices never carry their key, and none is rendered.
 
-import { clsx } from 'clsx'
 import { CircleCheck, CircleMinus } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import type { CloudImportResult } from '@/api/types'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/lib/buttons'
+import { cn } from '@/lib/utils'
 import {
   deviceName,
   discardCaption,
@@ -105,10 +105,7 @@ export function ImportResultScreen(props: ImportResultScreenProps) {
     <OnboardingLayout>
       <ScreenHeader title="Lâmpadas encontradas" subtitle="Passo 2 de 2 · resultado" />
       <div
-        className={clsx(
-          'flex flex-col px-6 pt-7 pb-2 lg:px-0',
-          body === null ? 'gap-4' : 'gap-1.5',
-        )}
+        className={cn('flex flex-col px-6 pt-7 pb-2 lg:px-0', body === null ? 'gap-4' : 'gap-1.5')}
       >
         <h2 className="text-headline leading-9 font-bold tracking-[-0.02em] text-foreground">
           {headline}
@@ -195,7 +192,7 @@ export function ImportResultScreen(props: ImportResultScreenProps) {
         </Group>
       )}
 
-      <div className={clsx('flex flex-col px-6 pt-6 lg:px-0', actionAlert ? 'gap-4' : 'gap-3')}>
+      <div className={cn('flex flex-col px-6 pt-6 lg:px-0', actionAlert ? 'gap-4' : 'gap-3')}>
         {actionAlert && <InlineAlert {...actionAlert} />}
         {primary && (
           <button type="button" onClick={primary.onClick} className={PRIMARY_BUTTON}>

@@ -2,7 +2,6 @@
 // surface control with radius 14, then the error (danger) or the hint. The
 // control comes from the caller with `fieldControl` classes and these ids.
 
-import { clsx } from 'clsx'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -48,13 +47,11 @@ export interface ControlOptions {
   empty?: boolean
 }
 
-// clsx, not cn, wherever a text size meets a text color: tailwind-merge takes
-// the custom sizes (`text-body`, `text-caption`) for colors and drops one.
 export function fieldControl(
   error?: string | null,
   { mono = false, masked = false, empty = false }: ControlOptions = {},
 ) {
-  return clsx(
+  return cn(
     'h-[52px] w-full min-w-0 rounded-[14px] border-[1.5px] bg-surface px-4 outline-none',
     'placeholder:text-muted placeholder:opacity-70 focus-visible:border-accent',
     error ? 'border-danger' : 'border-transparent',
@@ -69,7 +66,7 @@ export function Field({ id, label, error, hint, disabled = false, children }: Fi
     <div className={cn('flex flex-col gap-2', disabled && 'opacity-50')}>
       <label
         htmlFor={id}
-        className={clsx('text-caption font-medium', error ? 'text-danger' : 'text-muted')}
+        className={cn('text-caption font-medium', error ? 'text-danger' : 'text-muted')}
       >
         {label}
       </label>

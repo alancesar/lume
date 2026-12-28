@@ -1,11 +1,10 @@
 // One lamp or device of a result list (Paper: Lista, Já cadastradas): the name,
 // a detail line and a mark in a 24px slot.
 
-import { clsx } from 'clsx'
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 
-// Plain strings or clsx, never cn, where a text size meets a text color.
 const NAME = 'text-body leading-[18px] font-medium text-foreground'
 const MONO_ID = 'font-mono text-[12px] leading-4 text-muted'
 const ROW = 'flex items-center gap-3 border-t border-border'
@@ -20,7 +19,7 @@ export interface DeviceRowProps {
 
 export function DeviceRow({ name, detail, mono, tall, mark }: DeviceRowProps) {
   return (
-    <li className={clsx(ROW, tall ? 'h-16 shrink-0' : 'min-h-[60px] py-2.5')}>
+    <li className={cn(ROW, tall ? 'h-16 shrink-0' : 'min-h-[60px] py-2.5')}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className={NAME}>{name}</p>
         <p className={mono ? MONO_ID : 'text-caption leading-[18px] text-muted'}>{detail}</p>
