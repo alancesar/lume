@@ -1,4 +1,4 @@
-"""Onboarding routes (PRD 01, sections 3 and 6; ADR-04).
+"""Onboarding routes (PRD 01, sections 3 and 6; ADR-04, ADR-17).
 
 ``GET /onboarding/status`` answers ``{device_count, has_config, onboarded}``;
 ``onboarded`` is true once at least one device is stored and the YAML exists.
@@ -6,8 +6,11 @@
 ``POST /onboarding/import`` takes the Tuya Cloud ``{access_id, secret, region}``,
 lists the account's devices once through the app's ``CloudClient`` (in its own
 thread, with a deadline) and stores the lights with their keys through the ``DeviceRepository``.
-The credentials live only for that call: never stored, logged or echoed. It
-answers 200 ``{imported: [device], updated: [device], skipped: [{id, name, reason}],
+The credentials are never logged or echoed, and live only for that call unless the body
+has ``remember: true`` (false by default): then, once the cloud accepts them, they are
+stored encrypted with the master key, replacing the ones saved before. An import without
+``remember`` leaves the saved ones alone. It answers
+200 ``{imported: [device], updated: [device], skipped: [{id, name, reason}],
 initial_config}``. ``updated`` has the stored lamps whose key in the cloud is a different
 one (paired again in the Tuya app): the new key replaces the old, and nothing else of the
 device changes. The driver uses it from its next call; an offline lamp is tried again by
@@ -15,7 +18,15 @@ the ``Reconnector`` within 30 s. The skip reasons are ``invalid`` (no id; ``id``
 ``not_a_light``, ``sub_device``, ``no_local_key`` and ``exists`` (stored already, with the
 same key). Devices never carry their key. New lamps or keys also ask for a LAN scan.
 
-Then, if there is no config file yet, it writes the initial YAML: one room
+``POST /onboarding/import/saved`` (no body) does the same import with the saved
+credentials; 404 ``{"detail": "no saved credentials"}`` without any. A rejection by the
+cloud keeps them saved: it may be a problem of the Tuya project, not of the credentials.
+
+``GET /onboarding/credentials`` answers ``{saved, region}`` (``region`` null when nothing
+is saved), never the Access ID or the Secret. ``DELETE /onboarding/credentials`` erases
+them and answers 204, also when there were none. Neither needs the master key.
+
+After an import, if there is no config file yet, it writes the initial YAML: one room
 "Casa" with every stored device (manual ones too), ids slugged from the names
 (see ``ensure_initial_config``). ``initial_config`` tells what happened:
 
@@ -51,7 +62,7 @@ Errors:
 """
 
 import asyncio
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -74,7 +85,7 @@ from smarthouse.api.devices import (
     request_scan,
 )
 from smarthouse.config import ConfigIssue, ConfigStore
-from smarthouse.devices import DeviceRepository
+from smarthouse.devices import DeviceRepository, SavedCloudCredentials
 from smarthouse.onboarding import (
     CloudAuthError,
     CloudBusyError,
@@ -101,6 +112,7 @@ class ImportIn(BaseModel):
     access_id: SecretStr = Field(min_length=1, max_length=128)
     secret: SecretStr = Field(min_length=1, max_length=128)
     region: Region
+    remember: bool = False
 
     _not_blank = field_validator("access_id", "secret")(not_blank)
 
@@ -120,6 +132,13 @@ class ImportOut(BaseModel):
 
 class InitialConfigOut(BaseModel):
     initial_config: InitialConfig
+
+
+class SavedCredentialsOut(BaseModel):
+    """What the owner may see of the saved credentials: deliberately no secret."""
+
+    saved: bool
+    region: Region | None
 
 
 def skipped_out(skipped: SkippedDevice) -> SkippedOut:
@@ -152,28 +171,24 @@ async def onboarding_status(
     )
 
 
-@router.post(
-    "/onboarding/import",
-    response_model=ImportOut,
-    responses={
-        422: {"model": ConfigReport, "description": "Invalid body or rejected credentials"},
-        502: {"description": "Tuya Cloud unreachable or unexpected answer"},
-        503: {
-            "description": "No device store or cloud client, unusable master key, "
-            "or an import is running"
-        },
+IMPORT_RESPONSES: dict[int | str, dict[str, Any]] = {
+    422: {"model": ConfigReport, "description": "Invalid body or rejected credentials"},
+    502: {"description": "Tuya Cloud unreachable or unexpected answer"},
+    503: {
+        "description": "No device store or cloud client, unusable master key, "
+        "or an import is running"
     },
-)
-async def import_from_cloud(
-    body: ImportIn,
+}
+
+
+async def _import(
     request: Request,
-    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
-    runner: Annotated[CloudImportRunner, Depends(get_cloud_runner)],
+    repo: DeviceRepository,
+    runner: CloudImportRunner,
+    credentials: CloudCredentials,
+    *,
+    remember: bool,
 ) -> Response:
-    # Before the cloud call, so an unusable key is told at once.
-    with device_store_errors_as_503():
-        await asyncio.to_thread(fresh_device_repository, repo)
-    credentials = CloudCredentials(access_id=body.access_id, secret=body.secret, region=body.region)
     try:
         devices = await runner.fetch(credentials)
     except CloudAuthError:
@@ -185,6 +200,13 @@ async def import_from_cloud(
         raise HTTPException(status_code=503, detail="cloud import in progress") from None
     with device_store_errors_as_503():
         fresh = await asyncio.to_thread(fresh_device_repository, repo)
+        if remember:
+            saved = SavedCloudCredentials(
+                access_id=credentials.access_id,
+                secret=credentials.secret,
+                region=credentials.region,
+            )
+            await asyncio.to_thread(fresh.save_cloud_credentials, saved)
         result = await asyncio.to_thread(import_devices, fresh, devices)
     if result.imported or result.updated:  # a re-paired lamp may have a new IP too
         request_scan(request)
@@ -198,6 +220,65 @@ async def import_from_cloud(
         initial_config=initial_config,
     )
     return JSONResponse(out.model_dump(mode="json"))
+
+
+@router.post("/onboarding/import", response_model=ImportOut, responses=IMPORT_RESPONSES)
+async def import_from_cloud(
+    body: ImportIn,
+    request: Request,
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+    runner: Annotated[CloudImportRunner, Depends(get_cloud_runner)],
+) -> Response:
+    # Before the cloud call, so an unusable key is told at once.
+    with device_store_errors_as_503():
+        await asyncio.to_thread(fresh_device_repository, repo)
+    credentials = CloudCredentials(access_id=body.access_id, secret=body.secret, region=body.region)
+    return await _import(request, repo, runner, credentials, remember=body.remember)
+
+
+@router.post(
+    "/onboarding/import/saved",
+    response_model=ImportOut,
+    responses={**IMPORT_RESPONSES, 404: {"description": "No saved credentials"}},
+)
+async def import_with_saved_credentials(
+    request: Request,
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+    runner: Annotated[CloudImportRunner, Depends(get_cloud_runner)],
+) -> Response:
+    with device_store_errors_as_503():
+        fresh = await asyncio.to_thread(fresh_device_repository, repo)
+        saved = await asyncio.to_thread(fresh.cloud_credentials)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="no saved credentials")
+    credentials = CloudCredentials(
+        access_id=saved.access_id, secret=saved.secret, region=cast(Region, saved.region)
+    )
+    return await _import(request, repo, runner, credentials, remember=False)
+
+
+@router.get(
+    "/onboarding/credentials",
+    responses={503: {"description": "No usable device store"}},
+)
+async def saved_credentials(
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+) -> SavedCredentialsOut:
+    with device_store_errors_as_503():
+        region = await asyncio.to_thread(repo.cloud_credentials_region)
+    return SavedCredentialsOut(saved=region is not None, region=cast(Region | None, region))
+
+
+@router.delete(
+    "/onboarding/credentials",
+    status_code=204,
+    responses={503: {"description": "No usable device store"}},
+)
+async def forget_credentials(
+    repo: Annotated[DeviceRepository, Depends(get_device_repository)],
+) -> None:
+    with device_store_errors_as_503():
+        await asyncio.to_thread(repo.forget_cloud_credentials)
 
 
 @router.post(

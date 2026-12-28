@@ -22,7 +22,7 @@ class DuplicateDeviceError(DeviceStoreError):
 
 
 class MasterKeyError(DeviceStoreError):
-    """The master key cannot be used; stored local_keys are unreadable."""
+    """The master key cannot be used; stored secrets are unreadable."""
 
 
 class MasterKeyPermissionError(MasterKeyError):
@@ -30,7 +30,7 @@ class MasterKeyPermissionError(MasterKeyError):
 
 
 class MasterKeyMissingError(MasterKeyError):
-    """The master key file is missing while the database already holds devices."""
+    """The master key file is missing while the database already holds encrypted data."""
 
 
 class MasterKeyInvalidError(MasterKeyError):

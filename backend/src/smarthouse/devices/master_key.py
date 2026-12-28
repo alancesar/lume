@@ -1,4 +1,5 @@
-"""The local master key that encrypts every ``local_key`` (ADR-04).
+"""The local master key that encrypts every ``local_key`` (ADR-04) and
+the remembered Tuya Cloud credentials (ADR-17).
 
 The key is a urlsafe-base64 Fernet key in a file next to the database. It is
 created on first use with ``O_CREAT | O_EXCL`` (so two writers never both

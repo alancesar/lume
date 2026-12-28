@@ -1,9 +1,9 @@
-"""Cloud credentials and local keys never leave the request (ADR-04).
+"""Cloud credentials and local keys never leak (ADR-04, ADR-17).
 
 Every route is driven with sentinel values, including failures and 422s, with
 DEBUG logging on the root logger. Neither the responses, the logs nor the
-database files may contain a credential; local keys may only be in the database
-as ciphertext.
+database files may contain a credential; local keys, and the credentials the owner
+asked to remember, may only be in the database as ciphertext.
 """
 
 import logging
@@ -145,3 +145,38 @@ def test_secrets_never_leak(
     # The keys are stored, as ciphertext.
     assert repo.local_key_for_driver("dev-m") == KEY_MANUAL
     assert repo.local_key_for_driver(imported) in (KEY_A, KEY_TINYTUYA)
+
+
+def test_remembered_credentials_never_leak(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    data_dir = tmp_path / "data"
+    repo = DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key")
+    cloud = ScriptedCloud()
+    cloud.script = [None, CloudAuthError(), CloudUnavailableError(), None]
+    app = create_app(
+        FakeDriver(),
+        ConfigStore(tmp_path / "config.yaml"),
+        known_devices=repo.known_devices,
+        device_repository=repo,
+        cloud_client=cloud,
+    )
+    with TestClient(app) as client:
+        responses = [
+            client.post("/api/onboarding/import", json={**CREDS, "remember": [SECRET]}),
+            client.post("/api/onboarding/import", json={**CREDS, "remember": True}),
+            client.get("/api/onboarding/credentials"),
+            client.post("/api/onboarding/import/saved"),
+            client.post("/api/onboarding/import/saved"),
+            client.post("/api/onboarding/import/saved"),
+        ]
+    assert [r.status_code for r in responses] == [422, 200, 200, 422, 502, 200]
+    for response in responses:
+        assert_clean(response.text, CREDENTIALS + KEYS)
+    assert_clean(caplog.text, CREDENTIALS + KEYS)
+    stored = db_bytes(data_dir)
+    for secret in CREDENTIALS + KEYS:
+        assert secret.encode() not in stored
+    saved = repo.cloud_credentials()
+    assert saved is not None and saved.secret.get_secret_value() == SECRET

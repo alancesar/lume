@@ -8,7 +8,7 @@ from smarthouse.devices.errors import (
     MasterKeyMissingError,
     MasterKeyPermissionError,
 )
-from smarthouse.devices.repository import Device, DeviceRepository
+from smarthouse.devices.repository import Device, DeviceRepository, SavedCloudCredentials
 
 __all__ = [
     "Device",
@@ -21,4 +21,5 @@ __all__ = [
     "MasterKeyInvalidError",
     "MasterKeyMissingError",
     "MasterKeyPermissionError",
+    "SavedCloudCredentials",
 ]
