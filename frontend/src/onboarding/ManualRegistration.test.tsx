@@ -84,7 +84,7 @@ describe('manual form', () => {
     ).toEqual(['Voltar', 'Adicionar lâmpada', 'Cancelar'])
   })
 
-  it('input attributes: no autofill, mono for id/key/ip, a masked key, no IP keypad', () => {
+  it('input attributes: no autofill, mono for id/key/ip, a password key, no IP keypad', () => {
     renderForm()
     const attrs = (label: string, ...names: string[]) =>
       names.map((name) => field(label).getAttribute(name))
@@ -96,12 +96,12 @@ describe('manual form', () => {
     expect(
       attrs(ID, 'type', 'autocomplete', 'spellcheck', 'autocapitalize', 'autocorrect'),
     ).toEqual(['text', 'off', 'false', 'none', 'off'])
-    // Not type="password": browsers offer to save those, whatever autocomplete says (#82).
-    expect(
-      attrs(KEY, 'type', 'autocomplete', 'spellcheck', 'autocapitalize', 'autocorrect'),
-    ).toEqual(['text', 'off', 'false', 'none', 'off'])
-    hasClass(field(KEY), '[-webkit-text-security:disc]')
-    for (const label of [NAME, ID, IP]) expect(field(label).className).not.toMatch(/text-security/)
+    expect(attrs(KEY, 'type', 'autocomplete', 'spellcheck', 'autocapitalize')).toEqual([
+      'password',
+      'off',
+      'false',
+      'none',
+    ])
     expect(attrs(IP, 'type', 'autocomplete', 'spellcheck', 'placeholder', 'inputmode')).toEqual([
       'text',
       'off',

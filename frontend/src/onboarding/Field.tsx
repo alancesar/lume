@@ -24,39 +24,21 @@ export function fieldAria(id: string, error?: string | null, hint?: string) {
   } as const
 }
 
-/**
- * A key or secret. Browsers offer to save whatever is in a `type="password"`
- * input and ignore `autoComplete="off"` there, so it is a text input drawn as
- * dots: use with `fieldControl(..., { masked: true })`. A text input also needs
- * spelling and capitals turned off, so the value never reaches a spell checker.
- * The dots are visual only: a screen reader reads the value, unlike in a password input.
- */
-export const SECRET_INPUT = {
-  type: 'text',
-  autoComplete: 'off',
-  autoCorrect: 'off',
-  autoCapitalize: 'none',
-  spellCheck: false,
-} as const
-
 export interface ControlOptions {
   mono?: boolean
-  /** Shows dots instead of the value (see `SECRET_INPUT`). */
-  masked?: boolean
   /** No value yet (a select on its placeholder): muted at 70% like Paper. */
   empty?: boolean
 }
 
 export function fieldControl(
   error?: string | null,
-  { mono = false, masked = false, empty = false }: ControlOptions = {},
+  { mono = false, empty = false }: ControlOptions = {},
 ) {
   return cn(
     'h-[52px] w-full min-w-0 rounded-[14px] border-[1.5px] bg-surface px-4 outline-none',
     'placeholder:text-muted placeholder:opacity-70 focus-visible:border-accent',
     error ? 'border-danger' : 'border-transparent',
     mono ? 'font-mono text-[14px]' : 'text-body',
-    masked && '[-webkit-text-security:disc]',
     empty ? 'text-muted/70' : 'text-foreground',
   )
 }

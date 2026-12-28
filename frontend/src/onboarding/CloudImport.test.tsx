@@ -86,14 +86,7 @@ describe('credentials form', () => {
 
     expect(accessId().getAttribute('type')).toBe('text')
     expect(accessId().className).toMatch(/font-mono/)
-    // Not type="password": browsers offer to save those, whatever autocomplete says (#82).
-    expect(secret().getAttribute('type')).toBe('text')
-    expect(secret().className).toContain('[-webkit-text-security:disc]')
-    expect(accessId().className).not.toMatch(/text-security/)
-    // A text input turns these on by default; a password one does not.
-    expect(
-      ['spellcheck', 'autocapitalize', 'autocorrect'].map((name) => secret().getAttribute(name)),
-    ).toEqual(['false', 'none', 'off'])
+    expect(secret().getAttribute('type')).toBe('password')
     expect(secret().className).toMatch(/font-mono/)
     expect(screen.getByText('Encontre os dois no seu projeto em iot.tuya.com.')).toBeTruthy()
     expect(region().tagName).toBe('SELECT')

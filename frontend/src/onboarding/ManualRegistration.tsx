@@ -8,7 +8,7 @@ import { createDevice } from '@/api/client'
 import type { CreatedDevice, ProtocolVersion } from '@/api/types'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/lib/buttons'
 import { cn } from '@/lib/utils'
-import { Field, SECRET_INPUT, fieldAria, fieldControl } from './Field'
+import { Field, fieldAria, fieldControl } from './Field'
 import {
   EMPTY_DEVICE,
   VERSIONS,
@@ -45,7 +45,7 @@ function unplaced({ id, name, initial_config: config }: CreatedDevice): Unplaced
   return config === 'failed' || config === 'exists' ? { device: { id, name }, config } : null
 }
 
-/** Ids: no autofill, spelling or capitals. */
+/** Ids and keys: no autofill, spelling or capitals. */
 const CODE_INPUT = { autoComplete: 'off', spellCheck: false, autoCapitalize: 'none' } as const
 
 export function ManualRegistration({ onBack, onDone, onStored }: ManualRegistrationProps) {
@@ -152,11 +152,12 @@ export function ManualRegistration({ onBack, onDone, onStored }: ManualRegistrat
           <Field {...text('local_key', 'Local key', HINTS.local_key)}>
             <input
               {...fieldAria('manual-local_key', errors.local_key, HINTS.local_key)}
-              {...SECRET_INPUT}
+              {...CODE_INPUT}
+              type="password"
               disabled={saving}
               value={values.local_key}
               onChange={(e) => set('local_key')(e.target.value)}
-              className={fieldControl(errors.local_key, { mono: true, masked: true })}
+              className={fieldControl(errors.local_key, { mono: true })}
             />
           </Field>
           <Field {...text('ip', 'IP (opcional)', HINTS.ip)}>
