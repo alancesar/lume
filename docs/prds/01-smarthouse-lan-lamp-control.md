@@ -19,7 +19,7 @@ Controlar lâmpadas Tuya pela rede local (LAN) com uma UI simples, só com botõ
 | Segurança v1 | Sem autenticação, uso só por você na LAN. |
 
 ## 3. Onboarding e segredos
-- O onboarding importa as lâmpadas pelas credenciais da Tuya Cloud (Access ID, Secret, região). Depois a operação é só em LAN. As credenciais da Cloud não são persistidas.
+- O onboarding importa as lâmpadas pelas credenciais da Tuya Cloud (Access ID, Secret, região). Depois a operação é só em LAN. As credenciais da Cloud não são persistidas, a menos que o dono marque "Lembrar credenciais" (ADR-17).
 - O cadastro manual de lâmpadas é o fallback.
 - O SQLite fica em `data/smarthouse.db`. A `local_key` é criptografada com uma chave mestra local (arquivo com permissão 600).
 - O `.env` guarda só configurações simples (porta, caminho dos dados, MQTT).
@@ -82,7 +82,7 @@ O 0 é a luz mais quente, não "apagada". Os nomes são só de apresentação (v
 - **Erros 422:** todo 422 sob `/api` usa o formato `ConfigReport` (`{valid: false, issues: [{path, message, line, column}], unassigned: []}`); em erros de corpo, `path` é o campo e `line`/`column` são nulos.
 - `POST /rooms/{id}/command` recebe `{power}`.
 - `GET /config`, `POST /config/validate` e `PUT /config` cuidam do YAML.
-- `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices` cuidam do onboarding e do cadastro manual. Se o YAML inicial não pôde ser escrito (`initial_config: "failed"`), `POST /onboarding/config` tenta só essa etapa de novo, sem recadastrar a lâmpada nem sobrescrever um arquivo. O front também a chama ao abrir quando há lâmpadas salvas e nenhum YAML: apagar o `config.yaml` faz o cômodo "Casa" ser recriado na próxima abertura do app.
+- `GET /onboarding/status`, `POST /onboarding/import` e `POST /devices` cuidam do onboarding e do cadastro manual. Com `remember: true` a importação salva as credenciais; `POST /onboarding/import/saved` importa com elas, `GET /onboarding/credentials` diz se existem e de qual região, e `DELETE /onboarding/credentials` as apaga (ADR-17). Se o YAML inicial não pôde ser escrito (`initial_config: "failed"`), `POST /onboarding/config` tenta só essa etapa de novo, sem recadastrar a lâmpada nem sobrescrever um arquivo. O front também a chama ao abrir quando há lâmpadas salvas e nenhum YAML: apagar o `config.yaml` faz o cômodo "Casa" ser recriado na próxima abertura do app.
 - Reimportar pela nuvem troca a `local_key` guardada quando a da conta é outra (lâmpada pareada de novo) e lista essas lâmpadas em `updated`. O nome e o resto do cadastro não mudam.
 - `DELETE /devices/{id}` remove uma lâmpada (exclusão lógica, ADR-12). Cadastrar ou importar o mesmo id a traz de volta. O YAML não é editado: enquanto ainda citar a lâmpada, ela aparece offline e a validação acusa o dispositivo desconhecido.
 

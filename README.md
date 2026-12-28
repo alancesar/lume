@@ -42,7 +42,7 @@ cd backend && uv run python -m smarthouse
 
 Abra http://127.0.0.1:8000. Na primeira vez, a tela de boas-vindas oferece dois caminhos:
 
-- **Importar da Tuya Cloud:** pede o Access ID, o Access Secret e a região de um projeto na [Tuya IoT Platform](https://iot.tuya.com). As credenciais são usadas uma vez e não ficam salvas.
+- **Importar da Tuya Cloud:** pede o Access ID, o Access Secret e a região de um projeto na [Tuya IoT Platform](https://iot.tuya.com). As credenciais só ficam salvas se você marcar "Lembrar credenciais"; aí o Access ID e o Secret são criptografados com a `master.key`, e dá para importar de novo sem digitar. Nesse caso, quem copiar a pasta `data/` inteira também terá acesso ao seu projeto na Tuya.
 - **Cadastrar manualmente:** para quem já tem o ID e a `local_key` de cada lâmpada.
 
 Ao iniciar, o terminal mostra a pasta de dados em uso (`smarthouse: data folder: ...`). O padrão é `backend/data`, de onde quer que o comando rode; é a ela que `data/` se refere neste README.
@@ -68,7 +68,7 @@ Variáveis de ambiente, ou um `.env` em `backend/`:
 
 ### Backup
 
-`data/` guarda `smarthouse.db`, com as `local_key` cifradas, e `master.key`, a chave que as decifra. **Faça backup dos dois juntos.** Sem a `master.key` as `local_key` não têm como ser recuperadas. Nesse caso, pare o app, apague o banco, inicie de novo e reimporte pela Tuya Cloud. Nunca publique nenhum dos dois.
+`data/` guarda `smarthouse.db`, com as `local_key` cifradas (e as credenciais da Tuya Cloud, se você marcou "Lembrar credenciais"), e `master.key`, a chave que decifra tudo. **Faça backup dos dois juntos.** Sem a `master.key` as `local_key` não têm como ser recuperadas. Nesse caso, pare o app, apague o banco, inicie de novo e reimporte pela Tuya Cloud. Nunca publique nenhum dos dois.
 
 Remover uma lâmpada não apaga a `local_key` dela: a linha fica no banco, cifrada, para a lâmpada poder voltar.
 
