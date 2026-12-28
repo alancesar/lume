@@ -2,12 +2,12 @@
 // local key lives only in this component's state: no storage, URL, history or
 // logs, and it is gone once the form is cleared or unmounts.
 
-import { clsx } from 'clsx'
 import { ChevronDown, LoaderCircle } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createDevice } from '@/api/client'
 import type { CreatedDevice, ProtocolVersion } from '@/api/types'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/lib/buttons'
+import { cn } from '@/lib/utils'
 import { Field, SECRET_INPUT, fieldAria, fieldControl } from './Field'
 import {
   EMPTY_DEVICE,
@@ -207,7 +207,7 @@ export function ManualRegistration({ onBack, onDone, onStored }: ManualRegistrat
           <button
             type="submit"
             aria-busy={saving}
-            className={clsx(PRIMARY_BUTTON, 'lg:flex-1', saving && 'opacity-85')}
+            className={cn(PRIMARY_BUTTON, 'lg:flex-1', saving && 'opacity-85')}
           >
             {saving && (
               <LoaderCircle size={18} strokeWidth={2.2} className="animate-spin" aria-hidden />
@@ -218,7 +218,7 @@ export function ManualRegistration({ onBack, onDone, onStored }: ManualRegistrat
             type="button"
             disabled={saving}
             onClick={onBack}
-            className={clsx(SECONDARY_BUTTON, 'lg:flex-1 disabled:opacity-40')}
+            className={cn(SECONDARY_BUTTON, 'lg:flex-1 disabled:opacity-40')}
           >
             Cancelar
           </button>

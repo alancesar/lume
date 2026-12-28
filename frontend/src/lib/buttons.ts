@@ -6,10 +6,8 @@ export const PRIMARY_BUTTON = cn(
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
 )
 
-// A plain string, not cn: tailwind-merge takes `text-body` for a color and
-// drops it next to `text-foreground`.
 /** The full-width surface button, second to PRIMARY_BUTTON (Paper: Button secondary). */
-export const SECONDARY_BUTTON = [
+export const SECONDARY_BUTTON = cn(
   'flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[26px] bg-surface px-5 text-body leading-[18px] font-semibold text-foreground',
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-].join(' ')
+)

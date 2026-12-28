@@ -351,8 +351,7 @@ describe('screens', () => {
   })
 })
 
-// tailwind-merge (`cn`) takes the custom sizes for colors and drops one when
-// both meet: each text keeps its size token next to its color token.
+// Each text keeps its size token next to its color token.
 describe('sizes and tokens (Paper)', () => {
   beforeEach(() => show(result('created', TWO, MIXED)))
 

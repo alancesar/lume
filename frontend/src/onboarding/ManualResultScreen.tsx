@@ -2,12 +2,12 @@
 // Onboarding / 4 Manual / Falha na config and Config mantida). "Tentar de novo"
 // only asks for the config again: sending the lamp again would be a 409.
 
-import { clsx } from 'clsx'
 import { LoaderCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createInitialConfig } from '@/api/client'
 import type { StoredDevice } from '@/api/types'
 import { PRIMARY_BUTTON } from '@/lib/buttons'
+import { cn } from '@/lib/utils'
 import { UNREACHABLE } from './credentials'
 import { DeviceRow, SavedMark } from './DeviceRow'
 import { InlineAlert, type InlineAlertProps } from './InlineAlert'
@@ -77,7 +77,7 @@ export function ManualResultScreen({ device, config, onDone, onRemoved }: Manual
   return (
     <OnboardingLayout>
       <ScreenHeader title="Cadastro manual" subtitle="Resultado" />
-      <div className={clsx('flex flex-col px-6 pt-7 pb-2 lg:px-0', kept ? 'gap-4' : 'gap-1.5')}>
+      <div className={cn('flex flex-col px-6 pt-7 pb-2 lg:px-0', kept ? 'gap-4' : 'gap-1.5')}>
         <h2 className="text-headline leading-9 font-bold tracking-[-0.02em] text-foreground">
           Lâmpada salva
         </h2>
@@ -105,7 +105,7 @@ export function ManualResultScreen({ device, config, onDone, onRemoved }: Manual
             type="button"
             aria-busy={retrying}
             onClick={onRetry}
-            className={clsx(PRIMARY_BUTTON, retrying && 'opacity-85')}
+            className={cn(PRIMARY_BUTTON, retrying && 'opacity-85')}
           >
             {retrying && (
               <LoaderCircle size={18} strokeWidth={2.2} className="animate-spin" aria-hidden />
