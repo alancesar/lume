@@ -26,8 +26,18 @@ class FakeDriver:
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.connected: set[str] = set()
 
-    def register(self, device_id: str, *, online: bool = True, supports_color: bool = True) -> None:
-        """Add (or reset) a lamp; `supports_color=False` behaves like a Tuya type C bulb."""
+    def register(
+        self,
+        device_id: str,
+        *,
+        online: bool = True,
+        supports_color: bool = True,
+        supports_color_temp: bool = True,
+    ) -> None:
+        """Add (or reset) a lamp; `supports_color=False` behaves like a Tuya type C bulb.
+
+        With `supports_color_temp=False` too, like a filament bulb (category dsd).
+        """
         self._states[device_id] = LampState(
             power=False,
             brightness=100,
@@ -36,6 +46,7 @@ class FakeDriver:
             mode="white",
             online=online,
             supports_color=supports_color,
+            supports_color_temp=supports_color_temp,
         )
 
     def device_ids(self) -> list[str]:
@@ -124,7 +135,7 @@ class FakeDriver:
         # (or is becoming) on, or to switch it off.
         if power and not state.power:
             self._send(device_id, _full_payload(new))
-        elif power and (payload := _changed_payload(command)):
+        elif power and (payload := _changed_payload(new, command)):
             self._send(device_id, payload)
         elif state.power and not power:
             self._send(device_id, {"power": False})
@@ -144,16 +155,16 @@ def _full_payload(state: LampState) -> dict[str, Any]:
     payload: dict[str, Any] = {"power": True, "brightness": state.brightness}
     if state.mode == "color" and state.color is not None:
         payload["color"] = _color_payload(state.color)
-    else:
+    elif state.supports_color_temp:
         payload["color_temp"] = state.color_temp
     return payload
 
 
-def _changed_payload(command: LampCommand) -> dict[str, Any]:
+def _changed_payload(state: LampState, command: LampCommand) -> dict[str, Any]:
     payload: dict[str, Any] = {}
     if command.brightness is not None:
         payload["brightness"] = command.brightness
-    if command.color_temp is not None:
+    if command.color_temp is not None and state.supports_color_temp:
         payload["color_temp"] = command.color_temp
     if command.color is not None:
         payload["color"] = _color_payload(command.color)

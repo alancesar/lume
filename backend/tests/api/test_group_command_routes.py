@@ -210,6 +210,36 @@ def test_color_with_an_online_lamp_without_color_is_422_and_changes_nothing(
         assert post(client, {"color_temp": 25}).status_code == 200  # white still works
 
 
+@pytest.mark.parametrize("lit", [True, False])
+def test_color_temp_with_an_online_brightness_only_lamp_is_422_and_changes_nothing(
+    driver: FakeDriver, store: ConfigStore, lit: bool
+) -> None:
+    driver.register("dev-b", supports_color=False, supports_color_temp=False)
+    with TestClient(create_app(driver, store, known_devices=driver.device_ids)) as client:
+        if lit:
+            turn_on(client, driver, "one", "two", "three")
+        before = lamps(client)
+        response = post(client, {"color_temp": 25, "brightness": 25})
+        assert response.status_code == 422
+        assert [(i["path"], i["message"]) for i in response.json()["issues"]] == [
+            (["color_temp"], "these lamps do not support color temperature: two")
+        ]
+        assert driver.sent == []
+        assert lamps(client) == before
+        assert post(client, {"brightness": 25}).status_code == 200
+
+
+def test_offline_brightness_only_lamp_does_not_block_color_temp(
+    driver: FakeDriver, store: ConfigStore
+) -> None:
+    driver.register("dev-b", supports_color=False, supports_color_temp=False)
+    with TestClient(create_app(driver, store, known_devices=driver.device_ids)) as client:
+        take_offline(client, driver, "dev-b")
+        response = post(client, {"color_temp": 25})
+        assert response.status_code == 200
+        assert response.json()["skipped_offline"] == ["two"]
+
+
 def test_offline_lamp_without_color_does_not_block_color(
     driver: FakeDriver, store: ConfigStore
 ) -> None:

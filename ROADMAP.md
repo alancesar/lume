@@ -120,7 +120,6 @@ Acompanhamentos do onboarding: #82 (gerenciador de senhas pode salvar a local ke
 ## Etapa 4: Integração e entrega da v1
 - [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
   - Feito pelo dono com lâmpadas reais; todos os testes passaram (informado em 2026-12-23).
-  - Pendente: lâmpada que só tem brilho, sem temperatura nem cor (categoria `dsd`, #89); detalhes em "Fora da v1".
 - [x] Unit do `systemd` ([deploy/smarthouse.service](deploy/smarthouse.service)) e instruções de instalação ([docs/install.md](docs/install.md))
   - Os dados ficam em `/var/lib/smarthouse` (`SMARTHOUSE_DATA_DIR` absoluto na unit).
   - Conferir na primeira instalação: o serviço num `systemd` real e a descoberta das lâmpadas com as restrições da unit.
@@ -137,12 +136,14 @@ Referência: [docs/prds/02-lamp-groups.md](docs/prds/02-lamp-groups.md) (ADR-13 
 - [x] Frontend: estado do grupo, cartão, nova Home e sheet "Luz"
 - [ ] Smoke test manual com lâmpadas reais
 
+## Lâmpadas só com brilho (#89)
+Lâmpada de filamento "vintage" (categoria Tuya `dsd`): só liga/desliga e brilho.
+
+- [x] Importação, `supports_color_temp` na API e cartão "Só brilho"
+- [ ] Conferir na lâmpada real, pelo dono: DPs (provavelmente 20, 21 e 22, tipo B) e escala do brilho (provavelmente 10–1000). Na LAN ela usa o protocolo 3.3.
+
 ## Fora da v1
 - **v2:** autenticação OIDC com o Pocket ID
 - **Fase 2:** Docker
 - **Futuro:** widgets de iOS e macOS para ligar e apagar um cômodo com um toque (pequeno, médio e tela de bloqueio). Exige um app nativo em Swift (WidgetKit e App Intents, iOS 17 e macOS 14 ou mais novos) e acesso do app à API na rede local. O backend já cobre isso com `POST /rooms/{id}/command`. Design de referência na página "Widgets" do Paper.
-- **Depois: lâmpadas Tuya da categoria `dsd`** (#89; lâmpada de filamento "vintage", só liga/desliga e brilho). Hoje a importação descarta com `not_a_light`, porque `dsd` não está em `LIGHT_CATEGORIES` (`onboarding/service.py`).
-  - Comandos que ela oferece (visto em 2026-12-20): `switch_led`, `work_mode`, `bright_value` (provavelmente 10–1000), `scene_data`, `countdown` e `control_data`. Não tem temperatura nem cor. Na LAN usa o protocolo 3.3.
-  - Não basta aceitar a categoria: o front precisa de controles novos para lâmpada só com brilho, sem slider de temperatura e sem modo cor. Hoje o front só sabe esconder a cor (`supports_color`). Precisa de um design no Paper antes.
-  - Conferir na lâmpada real os números dos DPs (provavelmente 20, 21 e 22, tipo B) e a escala do brilho.
 - **Depois:** outros dispositivos (tomadas, sensores), cenas, automações, agendamento, múltiplos usuários, Home Assistant Discovery e i18n

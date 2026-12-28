@@ -162,7 +162,7 @@ export function LightSheet({ light, roomName, desktop, onClose, onCommand }: Lig
           state={state}
           onChange={(brightness) => onCommand(light, { brightness })}
         />
-        {mode === 'white' ? (
+        {mode === 'white' && state.supportsColorTemp && (
           <div className={cn('flex flex-col gap-1.5', offline && 'opacity-40')}>
             <ControlLabel
               label="TEMPERATURA"
@@ -178,7 +178,8 @@ export function LightSheet({ light, roomName, desktop, onClose, onCommand }: Lig
               onChange={(color_temp) => onCommand(light, { color_temp })}
             />
           </div>
-        ) : (
+        )}
+        {mode === 'color' && (
           <ColorWheel
             color={color}
             mixed={mixedLight}

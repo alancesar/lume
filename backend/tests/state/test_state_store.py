@@ -18,6 +18,7 @@ OFFLINE_DEFAULT = LampState(
     mode="white",
     online=False,
     supports_color=False,
+    supports_color_temp=False,
 )
 
 

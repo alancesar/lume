@@ -93,6 +93,14 @@ describe('white mode', () => {
     expect(onCommand).toHaveBeenLastCalledWith(light, { color_temp: 25 })
   })
 
+  it('has no temperature when a lamp does not support it', () => {
+    setup(one({ supports_color_temp: false }))
+    expect(slider('Brilho')).toBeTruthy()
+    expect(slider('Temperatura')).toBeNull()
+    expect(screen.queryByText('TEMPERATURA')).toBeNull()
+    expect(button('Cor')).toBeTruthy()
+  })
+
   it('fills the brightness slider with the temperature step color', () => {
     const { container } = setup(one({ color_temp: 75 }))
     const fill = container.querySelector<HTMLElement>('[data-part="fill"]')!

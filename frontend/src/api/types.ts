@@ -21,6 +21,8 @@ export interface Lamp {
   mode: Mode
   /** False for lamps without color (show only White) and for lamps not read yet. */
   supports_color: boolean
+  /** False for lamps whose white has no temperature (`color_temp` means nothing) and not read yet. */
+  supports_color_temp: boolean
   /** The last color used, kept in white mode (`color` is null there); lost on a backend restart. */
   last_color: Color | null
 }

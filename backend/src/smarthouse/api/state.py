@@ -35,8 +35,9 @@ class LampOut(BaseModel):
     color_temp: int
     color: ColorOut | None
     mode: Mode
-    # False also for a lamp never read since startup (capability unknown).
+    # Both false also for a lamp never read since startup (capabilities unknown).
     supports_color: bool
+    supports_color_temp: bool
     # Kept in white mode, unlike `color`; lost when the backend restarts (ADR-16).
     last_color: ColorOut | None
 
@@ -82,6 +83,7 @@ def lamp_out(lamp: Lamp, state_store: StateStore) -> LampOut:
         color=_color_out(s.color),
         mode=s.mode,
         supports_color=s.supports_color,
+        supports_color_temp=s.supports_color_temp,
         last_color=_color_out(state_store.last_color(lamp.device)),
     )
 

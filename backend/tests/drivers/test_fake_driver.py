@@ -36,6 +36,7 @@ async def test_default_state(driver: FakeDriver) -> None:
         mode="white",
         online=True,
         supports_color=True,
+        supports_color_temp=True,
     )
 
 
@@ -54,9 +55,19 @@ async def test_lamp_without_color_reports_it_and_rejects_color() -> None:
     assert (white.mode, white.supports_color) == ("white", False)
 
 
+async def test_brightness_only_lamp_never_gets_a_temperature() -> None:
+    driver = FakeDriver()
+    driver.register(DEV, supports_color=False, supports_color_temp=False)
+    on = await driver.apply(DEV, LampCommand(power=True, brightness=25))
+    assert (on.supports_color, on.supports_color_temp) == (False, False)
+    await driver.apply(DEV, LampCommand(brightness=50, color_temp=0))  # as TinyTuyaDriver
+    assert driver.sent == [(DEV, {"power": True, "brightness": 25}), (DEV, {"brightness": 50})]
+
+
 def test_lamp_state_defaults_to_no_color() -> None:
     state = LampState(False, 100, 50, None, "white", online=True)
     assert state.supports_color is False
+    assert state.supports_color_temp is False
 
 
 @pytest.mark.parametrize("step", [1, 25, 50, 75, 100])

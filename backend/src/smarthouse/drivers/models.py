@@ -30,7 +30,14 @@ class InvalidCommandError(ValueError):
 
 
 class UnsupportedCommandError(InvalidCommandError):
-    """A valid command that this lamp has no feature for (API: 422)."""
+    """A valid command that this lamp has no feature for (API: 422).
+
+    `field` is the command field the lamp cannot take.
+    """
+
+    def __init__(self, message: str, field: str) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 def _is_int(value: object) -> bool:
@@ -100,10 +107,11 @@ class LampCommand:
 class LampState:
     """Normalized lamp state.
 
-    `supports_color` says whether the lamp can take a colour command. It defaults
-    to False so a driver that does not set it never advertises an unconfirmed
-    feature; every driver sets it explicitly. It is kept (via `replace`) while a
-    lamp is off or offline.
+    `supports_color` says whether the lamp can take a colour command and
+    `supports_color_temp` whether its white has a temperature (without it,
+    `color_temp` means nothing). Both default to False so a driver that does not
+    set them never advertises an unconfirmed feature; every driver sets them
+    explicitly. They are kept (via `replace`) while a lamp is off or offline.
     """
 
     power: bool
@@ -113,3 +121,13 @@ class LampState:
     mode: Mode
     online: bool
     supports_color: bool = False
+    supports_color_temp: bool = False
+
+    @property
+    def accepts_color_temp(self) -> bool:
+        """False only for a lamp with neither temperature nor colour.
+
+        A colour lamp without temperature takes `color_temp` too: it is the only
+        command that brings it back to white, and the step itself is ignored.
+        """
+        return self.supports_color_temp or self.supports_color

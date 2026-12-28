@@ -8,7 +8,7 @@ Wire format (standard SSE, UTF-8, one-line JSON in ``data:``)::
     event: lamp.updated
     data: {"id":"ceiling","name":"Ceiling","online":true,"power":true,
            "brightness":50,"color_temp":50,"color":null,"mode":"white",
-           "supports_color":true,"last_color":null}
+           "supports_color":true,"supports_color_temp":true,"last_color":null}
 
     event: lamp.online
     data: {"id":"ceiling","online":false}

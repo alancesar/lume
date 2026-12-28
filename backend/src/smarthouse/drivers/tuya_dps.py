@@ -19,8 +19,9 @@ to the lower step), so the driver never reports a non-step brightness or
 temperature. In colour mode the brightness comes from the colour's V. Scene and
 music modes are reported as ``white`` from the brightness/temperature DPs; the
 next command sets the mode explicitly. A lamp without a temperature DP reports
-``DEFAULT_COLOR_TEMP``. ``supports_color`` is true only when the profile has
-both the mode and the colour DP (types A and B; never type C), the same rule
+``DEFAULT_COLOR_TEMP`` and ``supports_color_temp`` false. ``supports_color`` is
+true only when the profile has both the mode and the colour DP (types A and B;
+never type C), the same rule
 `dps_for_command` uses to reject a colour command. Anything else unexpected is a `TuyaPayloadError`
 (a `DriverError`: the API answers 502).
 """
@@ -197,19 +198,34 @@ def state_from_dps(dps: Mapping[str, Any], profile: BulbProfile) -> LampState:
     if profile.colourtemp is not None:
         color_temp = color_temp_from_tuya(_int_dp(dps, profile.colourtemp), profile.scale)
     supports_color = profile.mode is not None and profile.colour is not None
+    supports_color_temp = profile.colourtemp is not None
     if mode == "colour":
         colour = dps.get(profile.colour) if profile.colour else None
         if not isinstance(colour, str):
             raise TuyaPayloadError("lamp is in colour mode without a colour DP")
         color, brightness = decode_colour(colour, profile.scale)
         return LampState(
-            power, brightness, color_temp, color, "color", online=True, supports_color=True
+            power,
+            brightness,
+            color_temp,
+            color,
+            "color",
+            online=True,
+            supports_color=True,
+            supports_color_temp=supports_color_temp,
         )
     if profile.brightness is None:
         raise TuyaPayloadError("lamp reports no brightness DP")
     brightness = brightness_from_tuya(_int_dp(dps, profile.brightness), profile.scale)
     return LampState(
-        power, brightness, color_temp, None, "white", online=True, supports_color=supports_color
+        power,
+        brightness,
+        color_temp,
+        None,
+        "white",
+        online=True,
+        supports_color=supports_color,
+        supports_color_temp=supports_color_temp,
     )
 
 

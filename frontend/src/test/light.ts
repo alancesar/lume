@@ -12,6 +12,7 @@ export function makeLamp(id: string, patch: Partial<Lamp> = {}): Lamp {
     color: null,
     mode: 'white',
     supports_color: true,
+    supports_color_temp: true,
     last_color: null,
     ...patch,
   }

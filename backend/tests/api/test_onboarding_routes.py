@@ -170,6 +170,7 @@ def test_import_reports_every_filtered_device(client: TestClient, cloud: FakeClo
     cloud.devices = [
         lamp("light", KEY_A),
         lamp("strip", KEY_B, category="dd"),
+        lamp("filament", "k-filament", category="dsd"),
         lamp("plug", "k-plug", category="cz"),
         lamp("child", "k-child", sub=True),
         lamp("nokey", ""),
@@ -178,8 +179,8 @@ def test_import_reports_every_filtered_device(client: TestClient, cloud: FakeClo
         CloudDevice(id="", name="Ghost", local_key="k-ghost", category="dj", sub=False),
     ]
     body = client.post("/api/onboarding/import", json=CREDS).json()
-    assert [d["id"] for d in body["imported"]] == ["light", "strip", "noname"]
-    assert [d["name"] for d in body["imported"]][2] == "noname"
+    assert [d["id"] for d in body["imported"]] == ["light", "strip", "filament", "noname"]
+    assert [d["name"] for d in body["imported"]][3] == "noname"
     assert body["skipped"] == [
         {"id": "plug", "name": "Lamp plug", "reason": "not_a_light"},
         {"id": "child", "name": "Lamp child", "reason": "sub_device"},
