@@ -960,6 +960,26 @@ describe('importing again from the configuration screen', () => {
     expect(await screen.findByText(device.id)).toBeTruthy()
   })
 
+  it('lists the new lamp even when the draft does not parse', async () => {
+    const reply = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input) === '/api/config/validate' && String(init?.body).includes('# rascunho'))
+        return json({ valid: false, issues: [{ message: 'quebrado' }], unassigned: [] })
+      return reply(input, init)
+    })
+    importReply = () => {
+      unassigned = [device.id]
+      return imported()
+    }
+    const user = await openImport()
+    await submit(user)
+    await screen.findByText('1 lâmpada importada')
+    popTo({ view: 'config' })
+    expect(await screen.findByText(device.id)).toBeTruthy()
+    expect(yaml().value).toContain('# rascunho')
+    expect(screen.queryByText('quebrado')).toBeNull()
+  })
+
   it('opened from a reload, Voltar goes to the configuration without leaving the app', async () => {
     window.history.replaceState({ view: 'import' }, '')
     const back = vi.spyOn(window.history, 'back')

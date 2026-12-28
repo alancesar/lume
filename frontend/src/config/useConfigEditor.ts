@@ -266,7 +266,16 @@ export function useConfigEditor(reloads: number, active: boolean): ConfigEditor 
   // Only the list: the user did not ask to validate the draft, so no issues.
   const refreshUnassigned = useCallback(() => {
     if (live.current.phase !== 'ready') return // the load brings it
-    validateConfig(live.current.text).then(applyUnassigned, () => {})
+    const { text: draft, baseline: base } = live.current
+    validateConfig(draft)
+      .then((report) => {
+        // A draft that does not parse says nothing about the new lamps: ask with
+        // the last synced text instead.
+        const silent = !report.valid && report.unassigned.length === 0
+        return silent && base !== draft ? validateConfig(base) : report
+      })
+      .then(applyUnassigned)
+      .catch(() => {}) // the next validation brings it
   }, [applyUnassigned])
 
   const dirty = phase === 'ready' && text !== baseline
