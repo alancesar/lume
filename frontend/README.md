@@ -9,7 +9,7 @@ npm ci                      # uma vez, e depois de mudar o package-lock.json
 npm run dev                 # Vite com proxy de /api para http://127.0.0.1:8000
 ```
 
-Suba o backend em outro terminal com `cd backend && uv run python -m smarthouse --fake`.
+Suba o backend em outro terminal com `make run ARGS=--fake`, na raiz.
 Para outro endereço, use `SMARTHOUSE_API=http://host:porta npm run dev`.
 
 `make check` (na raiz) roda lint, tipos, testes e build daqui, mas não roda `npm ci`.
@@ -19,8 +19,7 @@ Para outro endereço, use `SMARTHOUSE_API=http://host:porta npm run dev`.
 Um processo só serve a API e o SPA (PRD 01, seção 2):
 
 ```sh
-make build-frontend                          # na raiz: npm run build, gera frontend/dist
-cd backend && uv run python -m smarthouse --fake   # abre http://127.0.0.1:8000
+make start ARGS=--fake      # na raiz: gera frontend/dist e serve em http://127.0.0.1:8000
 ```
 
 - O backend procura o build em `frontend/dist` do repositório (achado a partir do código, não do diretório atual). Para outro lugar, use `SMARTHOUSE_FRONTEND_DIST=/caminho/do/dist`.

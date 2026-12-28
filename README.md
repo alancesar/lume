@@ -22,8 +22,7 @@ Sem lâmpadas, com lâmpadas de demonstração:
 
 ```sh
 cd frontend && npm ci && cd ..
-make build-frontend
-cd backend && uv run python -m smarthouse --fake
+make start ARGS=--fake
 ```
 
 Sem um `data/config.yaml`, o modo `--fake` usa cômodos de demonstração, com um grupo de lâmpadas, guardados em `data/config.fake.yaml`.
@@ -36,9 +35,10 @@ Para desenvolver o frontend com recarga automática, veja [`frontend/README.md`]
 
 ```sh
 cd frontend && npm ci && cd ..
-make build-frontend
-cd backend && uv run python -m smarthouse
+make start
 ```
+
+`make start` gera o build do frontend e inicia o app. Se o frontend não mudou, `make run` só inicia, com o último build.
 
 Abra http://127.0.0.1:8000. Na primeira vez, a tela de boas-vindas oferece dois caminhos:
 
@@ -75,6 +75,8 @@ Remover uma lâmpada não apaga a `local_key` dela: a linha fica no banco, cifra
 ## Desenvolvimento
 
 ```sh
+make start   # build do frontend e inicia o app
+make run     # só inicia o app, com o último build
 make check   # lint, tipos, testes e build do backend e do frontend
 make fmt     # formata os dois
 ```
