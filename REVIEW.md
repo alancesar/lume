@@ -15,8 +15,8 @@ Every claim about behavior cites `file:line` and a reachable path. Drop any find
 
 ## Check these when they change
 
-- **`backend/src/smarthouse/devices/`, `onboarding/`, `drivers/tinytuya_driver.py`, `tuya_logging.py`:** `tinytuya` logging stays at `WARNING`; no secret enters logs, `repr`, or HTTP errors; SQLite schema changes match an approved ADR.
-- **`backend/src/smarthouse/config/`, `api/`:** atomic YAML writes preserve the last valid backup (ADR-06); `/api` 422 errors return `ConfigReport` (ADR-11); `LampCommand` and group command invariants hold (ADR-09, ADR-14).
+- **`backend/src/lume/devices/`, `onboarding/`, `drivers/tinytuya_driver.py`, `tuya_logging.py`:** `tinytuya` logging stays at `WARNING`; no secret enters logs, `repr`, or HTTP errors; SQLite schema changes match an approved ADR.
+- **`backend/src/lume/config/`, `api/`:** atomic YAML writes preserve the last valid backup (ADR-06); `/api` 422 errors return `ConfigReport` (ADR-11); `LampCommand` and group command invariants hold (ADR-09, ADR-14).
 - **`frontend/src/`:** visual changes went through `@designer`; colors use design tokens (except HSV wheel hues and pointer white border); UI copy is pt-BR with step names rather than raw brightness/color-temp numbers; Tailwind class merging (`cn`) does not drop font-size utilities.
 - **Harness files (`.claude/`, `.agents/`, `.github/`, `scripts/check.sh`, `Makefile`, `AGENTS.md`, `REVIEW.md`):** always report what changed about checks, permissions, or agent rules.
 
