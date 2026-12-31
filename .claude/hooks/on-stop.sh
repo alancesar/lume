@@ -1,0 +1,1 @@
+../../.agents/hooks/on-stop.sh
