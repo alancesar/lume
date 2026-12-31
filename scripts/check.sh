@@ -1,16 +1,32 @@
 #!/usr/bin/env sh
 # Unified repository check. Used by developers, agents, the Stop hook, and CI.
-# Usage: scripts/check.sh [--fast]
+# Usage: scripts/check.sh [--fast] [--backend | --frontend]
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
 FAST=0
-if [ "${1:-}" = "--fast" ]; then
-  FAST=1
-elif [ -n "${1:-}" ]; then
-  printf 'ERROR: unknown argument: %s (usage: scripts/check.sh [--fast])\n' "$1" >&2
-  exit 1
-fi
+RUN_BACKEND=1
+RUN_FRONTEND=1
+
+for arg in "$@"; do
+  case "$arg" in
+    --fast)
+      FAST=1
+      ;;
+    --backend)
+      RUN_BACKEND=1
+      RUN_FRONTEND=0
+      ;;
+    --frontend)
+      RUN_BACKEND=0
+      RUN_FRONTEND=1
+      ;;
+    *)
+      printf 'ERROR: unknown argument: %s (usage: scripts/check.sh [--fast] [--backend | --frontend])\n' "$arg" >&2
+      exit 1
+      ;;
+  esac
+done
 
 LOG_DIR="${TMPDIR:-/tmp}/smarthouse-check-logs"
 mkdir -p "$LOG_DIR"
@@ -43,14 +59,14 @@ need() {
   return 1
 }
 
-if need uv; then
+if [ "$RUN_BACKEND" -eq 1 ] && need uv; then
   run backend-lint      in_dir backend uv run ruff check .
   run backend-format    in_dir backend uv run ruff format --check .
   run backend-typecheck in_dir backend uv run mypy
   run backend-test      in_dir backend uv run pytest
 fi
 
-if need npm; then
+if [ "$RUN_FRONTEND" -eq 1 ] && need npm; then
   if [ ! -d frontend/node_modules ]; then
     run frontend-install in_dir frontend npm ci
   fi
@@ -67,7 +83,7 @@ if [ -n "$failed" ]; then
   exit 1
 fi
 
-if [ "$FAST" -eq 1 ]; then
+if [ "$FAST" -eq 1 ] && [ "$RUN_FRONTEND" -eq 1 ]; then
   printf 'NOTE: --fast skipped frontend-build\n'
 fi
 printf 'PASS\n'
