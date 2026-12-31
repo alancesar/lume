@@ -1,8 +1,10 @@
 // "Configuração": the raw YAML editor (Paper: Mobile 390 and Desktop 1440).
 // Mobile stacks header, code, issues, banners, the sync button and the
-// unassigned panel; desktop has the top bar, an 800px editor column and the
-// 380px unassigned panel, 48px apart. The editor state comes from App
-// (useConfigEditor), so the draft survives leaving this screen.
+// unassigned panel; desktop has the top bar, an editor column up to 800px wide
+// and the unassigned panel. Below 1280px the panel, the gaps and the sync button
+// get tighter, so the header keeps one row and the page never overflows. The
+// editor state comes from App (useConfigEditor), so the draft survives leaving
+// this screen.
 
 import { ChevronLeft, FileDiff, FilePlus, FileX, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useMemo, useRef, type ReactNode } from 'react'
@@ -271,23 +273,27 @@ export function ConfigScreen({ editor, variant, onBack, onImport, topBar }: Conf
   return (
     <div className="min-h-dvh bg-background text-foreground">
       {topBar}
-      <div className="flex justify-center gap-12 px-12 pt-10 pb-[120px]">
-        <main className="flex w-[800px] shrink-0 flex-col gap-5">
-          <header className="flex items-center gap-4">
+      <div className="flex justify-center gap-8 px-12 pt-10 pb-[120px] xl:gap-12">
+        <main className="flex w-[800px] min-w-0 flex-col gap-5">
+          <header className="flex items-center gap-3 xl:gap-4">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <h1 className="text-headline leading-9 font-bold tracking-[-0.02em]">
+              <h1 className="text-headline leading-9 font-bold tracking-[-0.02em] whitespace-nowrap">
                 Editor de YAML
               </h1>
               <p className="text-caption leading-4 text-muted">config.yaml</p>
             </div>
             {pill}
-            <SyncButton editor={editor} icon={false} className="w-60 shrink-0" />
+            <SyncButton
+              editor={editor}
+              icon={false}
+              className="w-[180px] shrink-0 px-4 xl:w-60 xl:px-5"
+            />
           </header>
           {code}
           {issues}
           {banners}
         </main>
-        <aside className="w-[380px] shrink-0 pt-1.5">{panel}</aside>
+        <aside className="w-[320px] shrink-0 pt-1.5 xl:w-[380px]">{panel}</aside>
       </div>
     </div>
   )
