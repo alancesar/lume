@@ -1,4 +1,4 @@
-# PRD 01: Smarthouse, controle de lâmpadas Tuya via LAN
+# PRD 01: Lume, controle de lâmpadas Tuya via LAN
 
 Status: design aprovado (nenhum código escrito ainda)
 
@@ -21,7 +21,7 @@ Controlar lâmpadas Tuya pela rede local (LAN) com uma UI simples, só com botõ
 ## 3. Onboarding e segredos
 - O onboarding importa as lâmpadas pelas credenciais da Tuya Cloud (Access ID, Secret, região). Depois a operação é só em LAN. As credenciais da Cloud não são persistidas, a menos que o dono marque "Lembrar credenciais" (ADR-17).
 - O cadastro manual de lâmpadas é o fallback.
-- O SQLite fica em `data/smarthouse.db`. A `local_key` é criptografada com uma chave mestra local (arquivo com permissão 600).
+- O SQLite fica em `data/lume.db`. A `local_key` é criptografada com uma chave mestra local (arquivo com permissão 600).
 - O `.env` guarda só configurações simples (porta, caminho dos dados, MQTT).
 - No fim do onboarding, o backend gera um YAML inicial com um cômodo "Casa" contendo todas as lâmpadas importadas.
 - Depois do onboarding, a tela de configuração permite importar de novo. O YAML existente não é alterado: as lâmpadas novas aparecem em "Não atribuídas".
@@ -90,7 +90,7 @@ Os valores são normalizados (brilho nos degraus acima, temperatura nos degraus 
 
 ## 7. MQTT (opcional)
 - Fica ligado por config no `.env`. Sem broker, o app funciona normalmente, e a UI usa SSE.
-- Tópicos: `smarthouse/<lamp_id>/state` (retain), `smarthouse/<lamp_id>/set` e `smarthouse/status` (Last Will). O prefixo é configurável.
+- Tópicos: `lume/<lamp_id>/state` (retain), `lume/<lamp_id>/set` e `lume/status` (Last Will). O prefixo é configurável.
 - O Mosquitto não está instalado no servidor, então a entrega inclui `docs/mqtt.md` com `docker-compose` e `mosquitto.conf` (usuário, senha e porta).
 - Home Assistant Discovery fica fora da v1.
 

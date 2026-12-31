@@ -1,6 +1,6 @@
 # Architectural Decisions Log
 
-Registro das decisões aceitas. Leia antes de propor mudanças estruturais, novas dependências ou mudanças de armazenamento. Detalhes em `docs/prds/01-smarthouse-lan-lamp-control.md` e, para os grupos de lâmpadas (ADR-13 a ADR-16), em `docs/prds/02-lamp-groups.md`.
+Registro das decisões aceitas. Leia antes de propor mudanças estruturais, novas dependências ou mudanças de armazenamento. Detalhes em `docs/prds/01-lume-lan-lamp-control.md` e, para os grupos de lâmpadas (ADR-13 a ADR-16), em `docs/prds/02-lamp-groups.md`.
 
 | ID | Decision | Rationale |
 |---|---|---|
