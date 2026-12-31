@@ -6,7 +6,7 @@ Para Linux com `systemd`, na mesma rede das lâmpadas. O código fica em `/opt/l
 
 ## Antes de começar
 
-- `git`, Node.js com `npm`, e [`uv`](https://docs.astral.sh/uv/) disponível para o root (confira com `sudo uv --version`).
+- `git`, Node.js 24.15 ou mais recente com `npm`, e [`uv`](https://docs.astral.sh/uv/) disponível para o root (confira com `sudo uv --version`).
 - Portas liberadas no firewall, só para a rede local: TCP 8000 (interface e API) e UDP 6666, 6667 e 7000 (descoberta das lâmpadas).
 - Nenhuma outra instância do Lume rodando na máquina.
 
@@ -23,7 +23,7 @@ sudo cp /opt/lume/deploy/lume.service /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-O repositório é privado: o `git clone` como root precisa de uma credencial do GitHub. O `UV_PYTHON_INSTALL_DIR` importa: se o `uv` baixar um Python, o padrão é a pasta pessoal do root, que o serviço não consegue ler.
+O `UV_PYTHON_INSTALL_DIR` importa: se o `uv` baixar um Python, o padrão é a pasta pessoal do root, que o serviço não consegue ler.
 
 ## Levar os dados de uma instalação anterior
 
