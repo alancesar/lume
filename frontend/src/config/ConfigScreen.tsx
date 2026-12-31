@@ -286,7 +286,7 @@ export function ConfigScreen({ editor, variant, onBack, onImport, topBar }: Conf
             <SyncButton
               editor={editor}
               icon={false}
-              className="w-[180px] shrink-0 px-4 xl:w-60 xl:px-5"
+              className="w-[180px] shrink-0 px-4 whitespace-nowrap xl:w-60 xl:px-5"
             />
           </header>
           {code}
