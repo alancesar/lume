@@ -15,13 +15,13 @@ export interface TopBarProps {
   className?: string
 }
 
-/** The accent dot and "Smarthouse" (also the onboarding top bar). */
+/** The accent dot and "Lume" (also the onboarding top bar). */
 export function Brand({ className }: { className?: string }) {
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
       <span aria-hidden className="size-3 rounded-full bg-accent" />
       <span className="text-title leading-[22px] font-bold tracking-[-0.01em] text-foreground">
-        Smarthouse
+        Lume
       </span>
     </div>
   )

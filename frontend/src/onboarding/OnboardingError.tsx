@@ -16,9 +16,7 @@ export function OnboardingError({ retrying, onRetry }: OnboardingErrorProps) {
     <OnboardingLayout
       mobileHeader={
         <header className="flex items-center px-6 pt-3">
-          <span className="text-title leading-[22px] font-semibold text-foreground">
-            Smarthouse
-          </span>
+          <span className="text-title leading-[22px] font-semibold text-foreground">Lume</span>
         </header>
       }
     >
@@ -30,7 +28,7 @@ export function OnboardingError({ retrying, onRetry }: OnboardingErrorProps) {
               Não foi possível verificar a instalação
             </h1>
             <p className="text-body leading-5 text-muted">
-              Sem conexão com o Smarthouse. Confira a rede e tente de novo.
+              Sem conexão com o Lume. Confira a rede e tente de novo.
             </p>
           </div>
         </div>

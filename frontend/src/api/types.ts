@@ -1,4 +1,4 @@
-// Shapes of the backend API under /api (backend/src/smarthouse/api, PRD 01
+// Shapes of the backend API under /api (backend/src/lume/api, PRD 01
 // section 6; groups in PRD 02 section 5).
 
 export type Mode = 'white' | 'color'

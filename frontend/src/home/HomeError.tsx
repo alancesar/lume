@@ -18,13 +18,13 @@ const COPY: Record<HomeErrorKind, { icon: LucideIcon; tone: string; title: strin
       icon: WifiOff,
       tone: 'text-danger',
       title: 'Não foi possível carregar a casa',
-      body: 'Sem conexão com o Smarthouse. Confira a rede e tente de novo.',
+      body: 'Sem conexão com o Lume. Confira a rede e tente de novo.',
     },
     server: {
       icon: WifiOff,
       tone: 'text-danger',
       title: 'Não foi possível carregar a casa',
-      body: 'O Smarthouse não respondeu. Tente de novo.',
+      body: 'O Lume não respondeu. Tente de novo.',
     },
     missing: {
       icon: FilePlus,
@@ -107,7 +107,7 @@ export function HomeError({
               Tentar de novo
             </button>
             <p className="text-center text-caption leading-[18px] text-muted">
-              A casa aparece sozinha quando o Smarthouse voltar.
+              A casa aparece sozinha quando o Lume voltar.
             </p>
           </>
         ) : (

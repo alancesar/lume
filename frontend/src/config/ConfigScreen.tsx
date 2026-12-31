@@ -123,8 +123,8 @@ function CodeSkeleton() {
 }
 
 const LOAD_ERROR_BODY: Record<LoadError['kind'], string> = {
-  network: 'Sem conexão com o Smarthouse. Confira a rede e tente de novo.',
-  server: 'O Smarthouse não respondeu. Tente de novo.',
+  network: 'Sem conexão com o Lume. Confira a rede e tente de novo.',
+  server: 'O Lume não respondeu. Tente de novo.',
   unreadable: 'Não foi possível ler o arquivo. Corrija o config.yaml e tente de novo.',
 }
 

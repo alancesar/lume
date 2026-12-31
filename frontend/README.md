@@ -10,7 +10,7 @@ npm run dev                 # Vite com proxy de /api para http://127.0.0.1:8000
 ```
 
 Suba o backend em outro terminal com `make run ARGS=--fake`, na raiz.
-Para outro endereço, use `SMARTHOUSE_API=http://host:porta npm run dev`.
+Para outro endereço, use `LUME_API=http://host:porta npm run dev`.
 
 `make check` (na raiz) roda lint, tipos, testes e build daqui, mas não roda `npm ci`.
 
@@ -22,7 +22,7 @@ Um processo só serve a API e o SPA (PRD 01, seção 2):
 make start ARGS=--fake      # na raiz: gera frontend/dist e serve em http://127.0.0.1:8000
 ```
 
-- O backend procura o build em `frontend/dist` do repositório (achado a partir do código, não do diretório atual). Para outro lugar, use `SMARTHOUSE_FRONTEND_DIST=/caminho/do/dist`.
+- O backend procura o build em `frontend/dist` do repositório (achado a partir do código, não do diretório atual). Para outro lugar, use `LUME_FRONTEND_DIST=/caminho/do/dist`.
 - Sem build, o backend sobe igual e serve só a API; as outras rotas respondem 404. Um build feito com o servidor no ar já vale, sem reiniciar.
 - Arquivos do build são servidos como estão; rotas do app sem ponto (`/config`, `/rooms/sala`) recebem o `index.html`. Arquivo ausente em `/assets/` ou com ponto no nome dá 404, para um deploy quebrado falhar logo.
 - `/api`, `/docs` e `/openapi.json` não mudam. `index.html` vai com `Cache-Control: no-cache` e `/assets/*` (nomes com hash) com `immutable`.

@@ -283,7 +283,7 @@ describe('save', () => {
     await userEvent.click(submit())
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toBe(
-      'Não foi possível falar com o SmarthouseConfira a rede e tente de novo.',
+      'Não foi possível falar com o LumeConfira a rede e tente de novo.',
     )
     expect(alert.parentElement?.lastElementChild).toBe(alert)
     expect(alert.parentElement).toBe(field(NAME).closest('form')!.children[0])
@@ -375,7 +375,7 @@ describe('the lamp is stored but in no room', () => {
   it('a retry without network says so, and the next failure is about the config again', async () => {
     await save(saved('failed'), new TypeError('Failed to fetch'), retried('failed'))
     await userEvent.click(retry())
-    await screen.findByText('Não foi possível falar com o Smarthouse')
+    await screen.findByText('Não foi possível falar com o Lume')
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     await userEvent.click(retry())
     expect(await screen.findByText('Não foi possível criar a configuração')).toBeTruthy()
@@ -384,7 +384,7 @@ describe('the lamp is stored but in no room', () => {
   it('a lost answer may have created "Casa": "exists" on the next retry is not "kept"', async () => {
     await save(saved('failed'), new TypeError('Failed to fetch'), retried('exists'))
     await userEvent.click(retry())
-    await screen.findByText('Não foi possível falar com o Smarthouse')
+    await screen.findByText('Não foi possível falar com o Lume')
     await userEvent.click(retry())
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(screen.queryByText('Sua configuração foi mantida')).toBeNull()

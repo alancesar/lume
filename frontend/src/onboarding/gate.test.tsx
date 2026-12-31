@@ -25,7 +25,7 @@ const NOW = new Date(2026, 11, 19, 10)
 
 const WELCOME = 'Vamos encontrar suas lâmpadas'
 const ERROR_TITLE = 'Não foi possível verificar a instalação'
-const ERROR_BODY = 'Sem conexão com o Smarthouse. Confira a rede e tente de novo.'
+const ERROR_BODY = 'Sem conexão com o Lume. Confira a rede e tente de novo.'
 
 const NO_CONFIG: OnboardingStatus = { device_count: 1, has_config: false, onboarded: false }
 
@@ -176,7 +176,7 @@ describe('onboarding gate', () => {
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByRole('heading', { level: 1, name: ERROR_TITLE })).toBeTruthy()
     expect(within(alert).getByText(ERROR_BODY)).toBeTruthy()
-    expect(screen.getByText('Smarthouse')).toBeTruthy()
+    expect(screen.getByText('Lume')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Casa' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Configuração' })).toBeNull()
@@ -229,7 +229,7 @@ describe('onboarding gate', () => {
     renderApp()
     await screen.findByRole('alert')
     const header = screen.getByRole('banner')
-    expect(within(header).getByText('Smarthouse')).toBeTruthy()
+    expect(within(header).getByText('Lume')).toBeTruthy()
     expect(header.className).toMatch(/\bpt-3\b/)
   })
 
@@ -239,7 +239,7 @@ describe('onboarding gate', () => {
     renderApp()
     await screen.findByRole('alert')
     const banner = screen.getByRole('banner')
-    expect(within(banner).getByText('Smarthouse')).toBeTruthy()
+    expect(within(banner).getByText('Lume')).toBeTruthy()
     expect(screen.queryByRole('navigation')).toBeNull()
   })
 })

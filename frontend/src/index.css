@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-/* Paper tokens (file "Smarthouse"). Dark is the default theme; `.light` on <html> swaps
+/* Paper tokens (file "Lume"). Dark is the default theme; `.light` on <html> swaps
    the values. Utilities read the variables, so bg-background, text-accent-text, etc.
    follow the theme. */
 

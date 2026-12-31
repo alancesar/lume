@@ -330,7 +330,7 @@ function syncFailedToast(cause: unknown, retry: () => void) {
   const offline = cause instanceof NetworkError
   showErrorToast({
     id: SYNC_TOAST,
-    title: offline ? 'Sem conexão com o Smarthouse' : 'Não foi possível salvar',
+    title: offline ? 'Sem conexão com o Lume' : 'Não foi possível salvar',
     message: 'Suas edições continuam aqui.',
     action: { label: 'Tentar de novo', onClick: retry },
   })

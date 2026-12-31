@@ -3,7 +3,7 @@
 
 export type Theme = 'dark' | 'light'
 
-export const THEME_STORAGE_KEY = 'smarthouse.theme'
+export const THEME_STORAGE_KEY = 'lume.theme'
 
 function storage(): Storage | null {
   try {

@@ -388,7 +388,7 @@ describe('live patches during in-flight requests', () => {
 describe('desktop top bar', () => {
   it('shows the brand and the current section', async () => {
     await renderHome()
-    expect(screen.getByText('Smarthouse')).toBeTruthy()
+    expect(screen.getByText('Lume')).toBeTruthy()
     const nav = screen.getByRole('navigation')
     expect(within(nav).getByText('Casa').getAttribute('aria-current')).toBe('page')
   })
@@ -896,9 +896,9 @@ function topBarEl(): HTMLElement {
   return header
 }
 
-const NETWORK_BODY = 'Sem conexão com o Smarthouse. Confira a rede e tente de novo.'
-const SERVER_BODY = 'O Smarthouse não respondeu. Tente de novo.'
-const AUTO_CAPTION = 'A casa aparece sozinha quando o Smarthouse voltar.'
+const NETWORK_BODY = 'Sem conexão com o Lume. Confira a rede e tente de novo.'
+const SERVER_BODY = 'O Lume não respondeu. Tente de novo.'
+const AUTO_CAPTION = 'A casa aparece sozinha quando o Lume voltar.'
 const MISSING_BODY =
   'Monte seus cômodos e lâmpadas no editor de YAML. A casa aparece aqui assim que você sincronizar.'
 const INVALID_BODY =

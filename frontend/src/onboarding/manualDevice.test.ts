@@ -24,7 +24,7 @@ import {
 } from './manualDevice'
 
 const UNREACHABLE = {
-  title: 'Não foi possível falar com o Smarthouse',
+  title: 'Não foi possível falar com o Lume',
   message: 'Confira a rede e tente de novo.',
 }
 
@@ -168,7 +168,7 @@ describe('saveFailure', () => {
     const detail = 'device store unavailable'
     expect(saveFailure(new UnavailableError(detail, 503, detail), VALID)).toEqual({
       alert: {
-        title: 'O Smarthouse não conseguiu acessar os dados salvos',
+        title: 'O Lume não conseguiu acessar os dados salvos',
         message: 'Sua rede está bem. O motivo está no log do servidor.',
       },
     })

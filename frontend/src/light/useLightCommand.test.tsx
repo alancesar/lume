@@ -269,14 +269,14 @@ describe('rollback and toasts', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('network error: "Sem conexão com o Smarthouse" with retry', async () => {
+  it('network error: "Sem conexão com o Lume" with retry', async () => {
     const { result } = setup()
     act(() => result.current.edit(teto, { brightness: 25 }))
     await tick()
     await reply(new TypeError('Failed to fetch'))
     expect(lastToast()).toMatchObject({
       id: 'lamp:teto',
-      title: 'Sem conexão com o Smarthouse',
+      title: 'Sem conexão com o Lume',
       message: 'Voltou ao ajuste anterior.',
       action: { label: 'Tentar de novo' },
     })

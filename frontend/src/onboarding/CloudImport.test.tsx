@@ -249,9 +249,7 @@ describe('import', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1)
       })
-      expect(screen.getByRole('alert').textContent).toContain(
-        'Não foi possível falar com o Smarthouse',
-      )
+      expect(screen.getByRole('alert').textContent).toContain('Não foi possível falar com o Lume')
     } finally {
       vi.useRealTimers()
     }
@@ -296,28 +294,28 @@ describe('import errors', () => {
     [
       '503 device store unavailable',
       () => json({ detail: 'device store unavailable' }, 503),
-      'O Smarthouse não conseguiu acessar os dados salvos',
+      'O Lume não conseguiu acessar os dados salvos',
       'Sua rede está bem. O motivo está no log do servidor.',
       DANGER,
     ],
     [
       '503 unavailable',
       () => json({ detail: 'cloud import unavailable' }, 503),
-      'Não foi possível falar com o Smarthouse',
+      'Não foi possível falar com o Lume',
       'Confira a rede e tente de novo.',
       DANGER,
     ],
     [
       '500',
       () => json({ detail: 'boom' }, 500),
-      'Não foi possível falar com o Smarthouse',
+      'Não foi possível falar com o Lume',
       'Confira a rede e tente de novo.',
       DANGER,
     ],
     [
       'network',
       () => Promise.reject(new TypeError('Failed to fetch')),
-      'Não foi possível falar com o Smarthouse',
+      'Não foi possível falar com o Lume',
       'Confira a rede e tente de novo.',
       DANGER,
     ],
