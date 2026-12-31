@@ -1,20 +1,59 @@
 {
   "permissions": {
     "deny": [
-      "Read(.env)",
-      "Edit(.env)",
-      "Read(data/**)",
-      "Edit(data/**)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/data/**)",
+      "Read(**/*.key)",
+      "Read(**/*.pem)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Edit(**/data/**)",
+      "Edit(/.claude/**)",
+      "Edit(/.agents/**)",
+      "Edit(/.github/**)",
+      "Edit(/scripts/check.sh)",
+      "Edit(/Makefile)",
+      "Edit(/REVIEW.md)",
       "Bash(git push --force*)",
-      "Bash(git push -f *)",
+      "Bash(git push -f*)",
+      "Bash(git push --force-with-lease*)",
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git clean *)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git restore *)",
+      "Bash(git branch -D *)",
+      "Bash(gh pr merge*)",
+      "Bash(gh api *merge*)",
+      "Bash(gh release create*)",
+      "Bash(npm publish*)",
       "Bash(rm -rf*)"
     ],
     "ask": [
-      "Edit(backend/pyproject.toml)",
-      "Edit(backend/uv.lock)",
-      "Edit(frontend/package.json)",
-      "Edit(frontend/package-lock.json)",
-      "Bash(git reset --hard*)"
+      "Edit(/backend/pyproject.toml)",
+      "Edit(/backend/uv.lock)",
+      "Edit(/frontend/package.json)",
+      "Edit(/frontend/package-lock.json)",
+      "Bash(uv add *)",
+      "Bash(npm install *)",
+      "Bash(npm i *)",
+      "Bash(sqlite3 *)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/on-stop.sh\"",
+            "timeout": 600
+          }
+        ]
+      }
     ]
   }
 }

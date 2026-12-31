@@ -1,0 +1,22 @@
+# Files that decide whether a change passes
+/.github/                                           @alancesar
+/.claude/                                           @alancesar
+/.agents/                                           @alancesar
+/scripts/check.sh                                   @alancesar
+/Makefile                                           @alancesar
+/REVIEW.md                                          @alancesar
+/AGENTS.md                                          @alancesar
+/CLAUDE.md                                          @alancesar
+/docs/agent-harness.md                              @alancesar
+
+# Dependency and build manifests
+/backend/pyproject.toml                             @alancesar
+/backend/uv.lock                                    @alancesar
+/frontend/package.json                              @alancesar
+/frontend/package-lock.json                         @alancesar
+
+# No-undo / high-risk paths (secrets, crypto, SQLite schema, real Tuya I/O)
+/backend/src/smarthouse/devices/                    @alancesar
+/backend/src/smarthouse/onboarding/                 @alancesar
+/backend/src/smarthouse/drivers/tinytuya_driver.py  @alancesar
+/backend/src/smarthouse/tuya_logging.py             @alancesar

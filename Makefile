@@ -1,8 +1,7 @@
 .PHONY: check fmt build-frontend run start
 
 check:
-	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
-	cd frontend && npm run lint && npm run typecheck && npm test -- --run && npm run build
+	./scripts/check.sh
 
 fmt:
 	cd backend && uv run ruff check --fix . && uv run ruff format .
