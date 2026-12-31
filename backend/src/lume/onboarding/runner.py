@@ -147,4 +147,5 @@ class CloudImportRunner:
         try:
             return await asyncio.wait_for(future, self.timeout)
         except TimeoutError:
+            logger.warning("Tuya Cloud call timed out after %.1fs", self.timeout)
             raise CloudUnavailableError() from None

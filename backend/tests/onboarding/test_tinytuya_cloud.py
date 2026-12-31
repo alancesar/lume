@@ -331,3 +331,29 @@ def test_tinytuya_debug_logs_are_silenced(caplog: pytest.LogCaptureFixture) -> N
     assert logging.getLogger("tinytuya").getEffectiveLevel() == logging.WARNING
     for secret in (ACCESS_ID, SECRET, KEY_A):
         assert secret not in caplog.text
+
+
+def test_cloud_connection_and_list_failures_are_logged_without_secrets(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    StubCloud.init_error = requests.ConnectionError(f"failed with {SECRET}")
+    with caplog.at_level(logging.WARNING), pytest.raises(CloudUnavailableError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert any("ConnectionError" in r.getMessage() for r in caplog.records)
+    assert SECRET not in caplog.text
+
+    caplog.clear()
+    StubCloud.init_error = None
+    StubCloud.devices_error = KeyError(f"bad {SECRET}")
+    with caplog.at_level(logging.WARNING), pytest.raises(CloudUnavailableError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert any("KeyError" in r.getMessage() for r in caplog.records)
+    assert SECRET not in caplog.text
+
+    caplog.clear()
+    StubCloud.devices_error = None
+    StubCloud.devices = {"Error": "bad", "Payload": SECRET}
+    with caplog.at_level(logging.WARNING), pytest.raises(CloudUnavailableError):
+        TinyTuyaCloudClient().fetch_devices(creds())
+    assert any("unexpected payload" in r.getMessage() for r in caplog.records)
+    assert SECRET not in caplog.text
