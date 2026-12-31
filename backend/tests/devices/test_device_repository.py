@@ -12,7 +12,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
-from smarthouse.devices import (
+from lume.devices import (
     Device,
     DeviceNotFoundError,
     DeviceRepository,
@@ -25,7 +25,7 @@ from smarthouse.devices import (
     MasterKeyPermissionError,
     SavedCloudCredentials,
 )
-from smarthouse.settings import Settings
+from lume.settings import Settings
 
 # Fake keys only: never a real Tuya local_key.
 KEY_1 = "fake-local-key-01"
@@ -45,8 +45,8 @@ class Clock:
 
 def make_repo(data_dir: Path, now: Callable[[], datetime] | None = None) -> DeviceRepository:
     if now is None:
-        return DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key")
-    return DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key", now=now)
+        return DeviceRepository(data_dir / "lume.db", data_dir / "master.key")
+    return DeviceRepository(data_dir / "lume.db", data_dir / "master.key", now=now)
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ def master_key_text(data_dir: Path) -> str:
 
 
 def raw_key_column(data_dir: Path, device_id: str) -> bytes:
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         query = "SELECT local_key_enc FROM devices WHERE id = ?"
         row = conn.execute(query, (device_id,)).fetchone()
     assert row is not None
@@ -139,7 +139,7 @@ def test_local_key_for_driver_returns_plaintext(repo: DeviceRepository, data_dir
 
 def test_timestamps_are_iso_utc(repo: DeviceRepository, data_dir: Path) -> None:
     repo.add("d1", "Teto", KEY_1)
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         created, updated = conn.execute(
             "SELECT created_at, updated_at FROM devices WHERE id = 'd1'"
         ).fetchone()
@@ -150,13 +150,13 @@ def test_timestamps_are_iso_utc(repo: DeviceRepository, data_dir: Path) -> None:
 def test_from_settings_uses_data_dir(data_dir: Path) -> None:
     repo = DeviceRepository.from_settings(Settings(data_dir=data_dir))
     repo.add("d1", "Teto", KEY_1)
-    assert (data_dir / "smarthouse.db").is_file()
+    assert (data_dir / "lume.db").is_file()
     assert (data_dir / "master.key").is_file()
 
 
 def test_schema_and_user_version(repo: DeviceRepository, data_dir: Path) -> None:
     repo.list()
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
         columns = {
             row[1]: (row[2], bool(row[3]), bool(row[5]))
@@ -176,7 +176,7 @@ def test_schema_and_user_version(repo: DeviceRepository, data_dir: Path) -> None
 
 def test_newer_schema_version_is_rejected(repo: DeviceRepository, data_dir: Path) -> None:
     repo.list()
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         conn.execute("PRAGMA user_version = 4")
     with pytest.raises(DeviceStoreError, match="schema version 4"):
         make_repo(data_dir).list()
@@ -203,7 +203,7 @@ def make_v1(data_dir: Path, *, version: int = 1) -> None:
     key = Fernet.generate_key()
     replace_master_key(data_dir, key)
     stamp = T0.isoformat()
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         conn.execute(V1_SCHEMA)
         conn.execute(
             "INSERT INTO devices VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -218,7 +218,7 @@ def make_v1(data_dir: Path, *, version: int = 1) -> None:
             ),
         )
         conn.execute(f"PRAGMA user_version = {version}")
-    (data_dir / "smarthouse.db").chmod(0o600)
+    (data_dir / "lume.db").chmod(0o600)
 
 
 # Version 0 with a table: the first release was killed between the two statements.
@@ -231,9 +231,9 @@ def test_version_1_database_is_migrated_with_its_devices(data_dir: Path, version
     assert repo.get("d1") == Device("d1", "Teto", "192.168.0.10", "3.3", T0, T0)
     assert repo.local_key_for_driver("d1") == KEY_1
     assert raw_key_column(data_dir, "d1") == before
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
-    assert mode(data_dir / "smarthouse.db") == 0o600
+    assert mode(data_dir / "lume.db") == 0o600
     repo.remove("d1")
     assert make_repo(data_dir).list() == []
 
@@ -275,7 +275,7 @@ def test_removed_device_is_hidden_but_its_row_and_key_stay(
         with pytest.raises(DeviceNotFoundError, match="d1"):
             action("d1")
     assert raw_key_column(data_dir, "d1") == encrypted
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         rows = conn.execute("SELECT id, updated_at, deleted_at FROM devices ORDER BY id").fetchall()
     removed_at = (T0 + timedelta(seconds=2)).isoformat()
     assert rows[0] == ("d1", removed_at, removed_at)
@@ -331,7 +331,7 @@ def test_db_and_master_key_are_mode_600_even_with_permissive_umask(
     repo: DeviceRepository, data_dir: Path
 ) -> None:
     repo.add("d1", "Teto", KEY_1)
-    assert mode(data_dir / "smarthouse.db") == 0o600
+    assert mode(data_dir / "lume.db") == 0o600
     assert mode(data_dir / "master.key") == 0o600
 
 
@@ -622,7 +622,7 @@ def credentials(
 
 
 def credential_tokens(data_dir: Path) -> tuple[bytes, bytes]:
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         row = conn.execute("SELECT access_id_enc, secret_enc FROM cloud_credentials").fetchone()
     return row[0], row[1]
 
@@ -635,7 +635,7 @@ def test_cloud_credentials_round_trip_encrypted(repo: DeviceRepository, data_dir
     fresh = make_repo(data_dir)
     assert fresh.cloud_credentials() == credentials()
     assert fresh.cloud_credentials_region() == "us"
-    raw = (data_dir / "smarthouse.db").read_bytes()
+    raw = (data_dir / "lume.db").read_bytes()
     for secret in (ACCESS_ID, SECRET):
         assert secret.encode() not in raw
         assert secret not in repr(fresh.cloud_credentials())
@@ -654,7 +654,7 @@ def test_replacing_and_forgetting_erase_the_old_ciphertext(
     repo.forget_cloud_credentials()
     assert repo.cloud_credentials() is None
     repo.forget_cloud_credentials()  # nothing left: no error
-    raw = (data_dir / "smarthouse.db").read_bytes()
+    raw = (data_dir / "lume.db").read_bytes()
     # A piece from the middle of each token: a leftover would show it.
     for token in (*first, *second):
         assert token[20:80] not in raw
@@ -683,7 +683,7 @@ def test_version_2_database_gains_the_credentials_table(
     repo: DeviceRepository, data_dir: Path
 ) -> None:
     repo.add("d1", "Teto", KEY_1)
-    with sqlite3.connect(data_dir / "smarthouse.db") as conn:
+    with sqlite3.connect(data_dir / "lume.db") as conn:
         conn.execute("DROP TABLE cloud_credentials")
         conn.execute("PRAGMA user_version = 2")
     migrated = make_repo(data_dir)

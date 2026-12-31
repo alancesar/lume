@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 import pytest
 from pydantic import SecretStr
 
-from smarthouse.onboarding import (
+from lume.onboarding import (
     CloudBusyError,
     CloudCredentials,
     CloudDevice,

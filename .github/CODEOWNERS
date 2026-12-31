@@ -16,7 +16,7 @@
 /frontend/package-lock.json                         @alancesar
 
 # No-undo / high-risk paths (secrets, crypto, SQLite schema, real Tuya I/O)
-/backend/src/smarthouse/devices/                    @alancesar
-/backend/src/smarthouse/onboarding/                 @alancesar
-/backend/src/smarthouse/drivers/tinytuya_driver.py  @alancesar
-/backend/src/smarthouse/tuya_logging.py             @alancesar
+/backend/src/lume/devices/                          @alancesar
+/backend/src/lume/onboarding/                       @alancesar
+/backend/src/lume/drivers/tinytuya_driver.py        @alancesar
+/backend/src/lume/tuya_logging.py                   @alancesar

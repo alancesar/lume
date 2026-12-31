@@ -1,4 +1,4 @@
-# Smarthouse
+# Lume
 
 Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` (Python, FastAPI, `uv`) e `frontend/` (React, Vite, shadcn). O FastAPI serve a API em `/api` e o build do front em `/`. Estado e próxima etapa no ROADMAP.
 
@@ -34,14 +34,14 @@ Controle de lâmpadas Tuya via LAN, com UI só de botões. Monorepo: `backend/` 
 
 ## Documentation Map
 
-- **Escopo, decisões de arquitetura, API e YAML** → `docs/prds/01-smarthouse-lan-lamp-control.md`
+- **Escopo, decisões de arquitetura, API e YAML** → `docs/prds/01-lume-lan-lamp-control.md`
 - **Progresso e ordem de trabalho** → `ROADMAP.md`
 - **Decisões arquiteturais aceitas (leia antes de mudanças estruturais)** → `docs/decisions.md`
 - **Guardrails do agente e decay check** → `docs/agent-harness.md`
 
 ## Memória do projeto (Bear)
 
-A memória persistente deste projeto está no Bear, na nota "Memória — Smarthouse" (tag `#projects/smarthouse`). Siga a nota "Protocolo de memória para LLMs" no Bear. Acesse pela CLI `bearcli` (`/Applications/Bear.app/Contents/MacOS/bearcli`; `search`, `cat`, `edit`), não pelo banco do Bear, que o macOS bloqueia. Em resumo:
+A memória persistente deste projeto está no Bear, na nota "Memória — Lume" (tag `#projects/lume`). Siga a nota "Protocolo de memória para LLMs" no Bear. Acesse pela CLI `bearcli` (`/Applications/Bear.app/Contents/MacOS/bearcli`; `search`, `cat`, `edit`), não pelo banco do Bear, que o macOS bloqueia. Em resumo:
 - No início de cada tarefa: leia a nota inteira.
 - Se a nota contradiz o código, o código vence: avise e corrija a nota.
 - Ao concluir uma unidade de trabalho: reescreva "## Estado atual", atualize "## Próximos passos", acrescente em "## Decisões" (com data e motivo) e uma linha no topo de "## Log".
@@ -55,5 +55,5 @@ A memória persistente deste projeto está no Bear, na nota "Memória — Smarth
 - **Hardware nos testes.** Testes usam `FakeDriver`; nada de lâmpadas reais fora do smoke test manual (Etapa 4).
 - **Layout de agentes.** Skills e subagentes ficam em `.agents/{skills,agents}` com symlinks em `.claude/`.
 - **Independent reviewer.** `@reviewer` (somente leitura) revisa diffs de Cleanup-undo.
-- **Design gate.** Antes de qualquer código visual no `frontend/` (e de novo antes de dar a tarefa por pronta), rode `@designer`. Ele confere o Paper, desenha o que faltar e audita a deriva do código; nunca edita código da aplicação. Paper file: Smarthouse (fileId `01MA7HDTZHZQRB0YG46TYQEKXJ`).
+- **Design gate.** Antes de qualquer código visual no `frontend/` (e de novo antes de dar a tarefa por pronta), rode `@designer`. Ele confere o Paper, desenha o que faltar e audita a deriva do código; nunca edita código da aplicação. Paper file: Lume (fileId `01MA7HDTZHZQRB0YG46TYQEKXJ`).
 - **Commits.** Conventional commits (`feat:`, `fix:`, `docs:`...), com o porquê no corpo; commits pequenos.

@@ -4,8 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// The backend CLI listens on port 8000 by default (`uv run python -m smarthouse --fake`).
-const apiTarget = process.env.SMARTHOUSE_API ?? 'http://127.0.0.1:8000'
+// The backend CLI listens on port 8000 by default (`uv run python -m lume --fake`).
+const apiTarget = process.env.LUME_API ?? 'http://127.0.0.1:8000'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

@@ -15,11 +15,11 @@ print(logging.getLogger("tinytuya").level)
 @pytest.mark.parametrize(
     "imports",
     [
-        "import smarthouse.drivers.tinytuya_driver",
-        "import tinytuya; import smarthouse.drivers.tinytuya_driver",
-        "import smarthouse.onboarding.tinytuya_cloud",
-        "import tinytuya; import smarthouse.onboarding.tinytuya_cloud",
-        "import smarthouse.drivers.tinytuya_driver; import smarthouse.onboarding.tinytuya_cloud",
+        "import lume.drivers.tinytuya_driver",
+        "import tinytuya; import lume.drivers.tinytuya_driver",
+        "import lume.onboarding.tinytuya_cloud",
+        "import tinytuya; import lume.onboarding.tinytuya_cloud",
+        "import lume.drivers.tinytuya_driver; import lume.onboarding.tinytuya_cloud",
     ],
 )
 def test_tinytuya_logger_is_silenced(imports: str) -> None:

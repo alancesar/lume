@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import css from './index.css?raw'
 
-// Paper tokens (file "Smarthouse"); a drift here must be a deliberate design change.
+// Paper tokens (file "Lume"); a drift here must be a deliberate design change.
 const dark: Record<string, string> = {
   background: '#121517',
   surface: '#1b2023',

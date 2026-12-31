@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from smarthouse.drivers import (
+from lume.drivers import (
     DeviceOfflineError,
     DriverError,
     InvalidCommandError,
@@ -12,8 +12,8 @@ from smarthouse.drivers import (
     LampState,
     UnknownDeviceError,
 )
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.drivers.resilient import ResilientDriver
+from lume.drivers.fake import FakeDriver
+from lume.drivers.resilient import ResilientDriver
 
 pytestmark = pytest.mark.anyio
 

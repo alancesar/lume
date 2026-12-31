@@ -111,16 +111,16 @@ A new screen needs every state above that applies to it. A change to an existing
 - Name artboards and components by their human-readable names in the report; internal Paper IDs mean nothing to the reader.
 - `PASS` requires full evidence: the Paper file resolved and opened, and every affected artboard or node inspected. On the *before* moment, also a screenshot of what changed (a node or region is enough on the light path). On the *after* moment, a screenshot of each discrepancy found, and none when there is no drift.
 
-## Project context (Smarthouse)
+## Project context (Lume)
 
-- **Paper file:** `Smarthouse`, `fileId` `01MA7HDTZHZQRB0YG46TYQEKXJ` (declared in `AGENTS.md`). Resolve by the `fileId` first and use the name only as a cross-check; if they disagree, stop and report `BLOCK`. Pages: Mobile (artboards 390x844), Desktop (1440x900), Componentes (library), Widgets (iOS/macOS, future) and Experimentos (shader exploration only; the approved design does not use shaders).
+- **Paper file:** `Lume`, `fileId` `01MA7HDTZHZQRB0YG46TYQEKXJ` (declared in `AGENTS.md`). Resolve by the `fileId` first and use the name only as a cross-check; if they disagree, stop and report `BLOCK`. Pages: Mobile (artboards 390x844), Desktop (1440x900), Componentes (library), Widgets (iOS/macOS, future) and Experimentos (shader exploration only; the approved design does not use shaders).
 - **Design system:** dark "mineral" theme by default, light theme optional; fonts Inter and JetBrains Mono only; icons from Lucide (ADR-08 in `docs/decisions.md`). The whole UI is in pt-BR; code, API and YAML stay in English.
 - **Mobile-first:** every screen exists in Mobile first, with Desktop derived from it.
 - **Main components:** PowerButton, BrightnessSlider, TemperatureSlider, ModeToggle, LampRow, RoomSection, Button, TextField, ChoiceCard and the three RoomWidget variants. Reuse them; do not redraw.
 - **Steps, not numbers:** the UI shows the *name* of each brightness and color-temperature step (Noturna, Repouso, Ambiente, Leitura, Atividade; Quente, Acolhedora, Neutra, Fresca, Fria), never a percentage or raw number (PRD 01 §5). The API only exchanges numbers; the names live in the front.
 - **Unused tokens:** the `--color-brightness-*` tokens in Paper are unused; do not build on them.
 - **Dependencies:** any new front dependency needs explicit user approval (`AGENTS.md`); report the need instead of assuming it.
-- **Data truth:** the contract is PRD 01 §6 and the backend models under `backend/src/smarthouse/`; check fields against them.
+- **Data truth:** the contract is PRD 01 §6 and the backend models under `backend/src/lume/`; check fields against them.
 
 ## Report format
 

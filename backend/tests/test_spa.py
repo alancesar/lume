@@ -11,12 +11,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
-from smarthouse.spa import IMMUTABLE, NO_CACHE, resolve_file
+from lume.config import ConfigStore
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
+from lume.spa import IMMUTABLE, NO_CACHE, resolve_file
 
-INDEX = "<!doctype html><title>smarthouse</title>"
+INDEX = "<!doctype html><title>lume</title>"
 SCRIPT = "console.log('app')"
 SECRET = "outside-the-build-dir"
 NOT_FOUND = {"detail": "Not Found"}
@@ -171,7 +171,7 @@ def test_docs_and_openapi_are_still_served(client: TestClient) -> None:
     assert docs.status_code == 200
     assert "swagger" in docs.text.lower()
     assert client.get("/redoc").status_code == 200
-    assert client.get("/openapi.json").json()["info"]["title"] == "Smarthouse"
+    assert client.get("/openapi.json").json()["info"]["title"] == "Lume"
 
 
 def test_the_spa_handler_adds_nothing_to_the_openapi_schema(client: TestClient) -> None:

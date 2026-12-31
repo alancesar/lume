@@ -1,6 +1,6 @@
 # Roadmap
 
-Referência de design: [docs/prds/01-smarthouse-lan-lamp-control.md](docs/prds/01-smarthouse-lan-lamp-control.md)
+Referência de design: [docs/prds/01-lume-lan-lamp-control.md](docs/prds/01-lume-lan-lamp-control.md)
 
 Legenda: `[ ]` pendente · `[x]` concluído
 
@@ -18,13 +18,13 @@ Mobile-first, tema escuro por padrão e claro opcional, pt-BR. Validação sua n
 ## Contexto para a próxima sessão
 Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e a Etapa 3 (frontend, milestones 5 e 6) estão concluídas e mergeadas; os milestones 1 a 6 estão fechados. O FastAPI serve o build do front (`make build-frontend`). A Etapa 2.5 (MQTT, opcional) ainda não tem milestone. O onboarding no front (milestone 6, #44) tem boas-vindas, importação pela Tuya Cloud com tela de resultado e cadastro manual; o gate de `GET /api/onboarding/status` leva à Home ao terminar. A importação já foi testada com lâmpadas reais (12 importadas). Na Etapa 4, o smoke test com lâmpadas reais, a unit do `systemd`, o guia de instalação e o README estão feitos: a v1 está completa. A seguir, a Etapa 2.5 (MQTT, opcional) ou os acompanhamentos abaixo, na ordem que o dono preferir. Atenção: `local_key`, SQLite e comandos a lâmpadas reais seguem na faixa "sem desfazer" do AGENTS.md.
 
-**Estado do backend (o que já existe em `backend/src/smarthouse/`)**
+**Estado do backend (o que já existe em `backend/src/lume/`)**
 - `drivers/`: protocolo `Driver` assíncrono, modelos normalizados (`LampCommand`, `LampState`, degraus de brilho e de temperatura), `FakeDriver` (estado em memória, `fail_next`, `hang_next`, `device_ids()`) e `ResilientDriver` (decorador: timeout de 3 s e 1 retry só para timeout; o segundo timeout vira `DeviceOfflineError`). Regras extras de comando no ADR-09.
 - `drivers/tinytuya_driver.py` e `drivers/tuya_dps.py`: `TinyTuyaDriver` sobre `tinytuya`, com dois pontos de troca (`ClientFactory`, `Scanner`) para os testes.
   - Escalas: lâmpadas tipo A/C usam brilho 25–255; tipo B usa 10–1000. O que a lâmpada reporta vai para o degrau mais próximo. Comando com `color_temp` põe a lâmpada em branco. Kelvin por degrau: 2700/3000/4000/5000/6500. `LampState.supports_color` vem do perfil (A/B sim, C não); a lâmpada nunca lida desde o boot reporta `false` (#62).
   - Chamadas bloqueantes: no máximo uma chamada por lâmpada, e um comando que estourou o timeout nunca é enviado atrasado. O socket tem timeout de 0,4 s por leitura, com pior caso de 2,5 s.
   - Descoberta: varredura a cada 60 s, limitada a 8 s, com `start()`/`aclose()`; `request_scan()` adianta a próxima quando uma lâmpada é cadastrada ou importada. O IP e a versão encontrados são salvos no banco e servem de fallback após um reinício.
-- `devices/`: `DeviceRepository` em `data/smarthouse.db` (modo 600, `user_version=3`; um banco das versões 1 e 2 migra sozinho). Remover é uma exclusão lógica (`deleted_at`, ADR-12). A `local_key` é cifrada com Fernet e uma chave mestra em `data/master.key` (600, criada no primeiro dispositivo ou ao lembrar as credenciais). `verify()` confere a chave mestra, e a chave em texto puro só sai por `local_key_for_driver()`.
+- `devices/`: `DeviceRepository` em `data/lume.db` (modo 600, `user_version=3`; um banco das versões 1 e 2 migra sozinho). Remover é uma exclusão lógica (`deleted_at`, ADR-12). A `local_key` é cifrada com Fernet e uma chave mestra em `data/master.key` (600, criada no primeiro dispositivo ou ao lembrar as credenciais). `verify()` confere a chave mestra, e a chave em texto puro só sai por `local_key_for_driver()`.
 - `onboarding/`: interface `CloudClient` com o adaptador `TinyTuyaCloudClient`. Só importa lâmpadas; cada descartado vem com o motivo. Chamada à nuvem numa thread própria, com timeout de 20 s e uma por vez; a que nunca volta perde a vaga depois de 60 s (no máximo 3 abandonadas). `tuya_logging.py` silencia o log do `tinytuya`, que em DEBUG vaza segredos.
 - `config/`: schema Pydantic, validação de consistência com linha e coluna (ADR-10), `ConfigStore` (escrita atômica, backup `config.yaml.bak`, lock em processo, `create` sem sobrescrever) e `validate_config`. `config/initial.py` gera o YAML inicial (cômodo "Casa", ids em slug).
 - `state/`: `StateStore` (cache em memória, valores desejados mantidos com a lâmpada apagada, listeners), `CommandService` (lock por dispositivo, tarefa protegida contra cancelamento, releitura depois de falha genérica, sondagem de lâmpada offline) e `Reconnector` (tarefa do lifespan; backoff de 1 s a 30 s por lâmpada offline).
@@ -35,7 +35,7 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
   - Códigos: todo 422 usa o formato `ConfigReport` (ADR-11). 404 sem config, 409 offline ou id duplicado, 502 falha do driver ou da nuvem, 503 sem store, repositório ou cliente da nuvem, ou com a chave mestra do disco inutilizável (conferida antes de cadastrar ou importar).
 - `create_app(driver, config_store, known_devices)`, com opções só por palavra-chave: SSE, timeout, reconexão, `device_repository`, `cloud_client`, `lifecycle` e `request_scan`.
 - CLI:
-  - `python -m smarthouse` monta o repositório, o `TinyTuyaDriver` e o cliente da nuvem. Chama `verify()` antes do uvicorn; erro de chave mestra sai com código 1 e uma linha no stderr.
+  - `python -m lume` monta o repositório, o `TinyTuyaDriver` e o cliente da nuvem. Chama `verify()` antes do uvicorn; erro de chave mestra sai com código 1 e uma linha no stderr.
   - `--fake` sobe as lâmpadas de demonstração, sem repositório.
   - Ctrl+C encerra em até 3 s.
 - `make check` (ruff, mypy strict, pytest; 644 testes) é o comando de verificação.
@@ -47,9 +47,9 @@ Estado em 2026-12-23: Etapa 1 (design) aprovada. As etapas 2.1 a 2.4 (backend) e
   - A ponte SSE lê e interpreta a config a cada mudança de estado enquanto há cliente conectado; dá para cachear até `config.reloaded`.
   - O lock por dispositivo pode ficar preso até 6 s (12 s com a releitura) depois de uma falha.
   - A pasta de dados é `backend/data`, de onde quer que o app rode, e aparece no terminal ao iniciar; a unit do `systemd` usa um caminho absoluto.
-- Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Smarthouse").
+- Os agentes `reviewer` e `designer` ficam em `.agents/agents/`; o `designer` é o gate de design da Etapa 3 (arquivo do Paper: "Lume").
 
-**Design (Paper, arquivo "Smarthouse")**
+**Design (Paper, arquivo "Lume")**
 - Páginas: Mobile (telas 390x844), Desktop (1440x900), Componentes (biblioteca), Widgets (iOS/macOS, futuro) e Experimentos (shaders nos sliders, só exploração; ver abaixo).
 - Tema escuro "mineral", fontes Inter e JetBrains Mono. Ícones: Lucide, ver ADR-08 em `docs/decisions.md`. A UI inteira é em pt-BR.
 - Componentes principais: PowerButton, BrightnessSlider, TemperatureSlider, ModeToggle, RoomSection, GroupCard, LightButton, LightSheet, MixedHint, Button, TextField, ChoiceCard e os três RoomWidget.
@@ -99,8 +99,8 @@ Python, FastAPI e `uv`, com pytest.
 - [x] Geração do YAML inicial (cômodo "Casa" com todas as lâmpadas importadas)
 
 ### 2.5 MQTT opcional
-- [ ] Publicação de `smarthouse/<lamp_id>/state` (retain) e escuta de `.../set`
-- [ ] `smarthouse/status` com Last Will, prefixo configurável
+- [ ] Publicação de `lume/<lamp_id>/state` (retain) e escuta de `.../set`
+- [ ] `lume/status` com Last Will, prefixo configurável
 - [ ] `docs/mqtt.md` com `docker-compose` e `mosquitto.conf`
 
 ## Etapa 3: Frontend
@@ -120,12 +120,12 @@ Acompanhamentos do onboarding: #83 (foco no primeiro campo inválido), #84 (bot�
 ## Etapa 4: Integração e entrega da v1
 - [x] Smoke test manual com lâmpadas reais (liga/desliga, brilho, temperatura, cor, offline, reconexão)
   - Feito pelo dono com lâmpadas reais; todos os testes passaram (informado em 2026-12-23).
-- [x] Unit do `systemd` ([deploy/smarthouse.service](deploy/smarthouse.service)) e instruções de instalação ([docs/install.md](docs/install.md))
-  - Os dados ficam em `/var/lib/smarthouse` (`SMARTHOUSE_DATA_DIR` absoluto na unit).
+- [x] Unit do `systemd` ([deploy/lume.service](deploy/lume.service)) e instruções de instalação ([docs/install.md](docs/install.md))
+  - Os dados ficam em `/var/lib/lume` (`LUME_DATA_DIR` absoluto na unit).
   - Conferir na primeira instalação: o serviço num `systemd` real e a descoberta das lâmpadas com as restrições da unit.
   - Banco corrompido ou `data/` sem permissão saem com código 1 e uma linha no stderr, como o erro de chave mestra.
 - [x] README do projeto
-  - Backup de `data/master.key` junto com `data/smarthouse.db`: sem a chave, as `local_key` ficam irrecuperáveis. Recuperação: apagar o banco e reimportar pela Tuya Cloud.
+  - Backup de `data/master.key` junto com `data/lume.db`: sem a chave, as `local_key` ficam irrecuperáveis. Recuperação: apagar o banco e reimportar pela Tuya Cloud.
 
 ## Grupos de lâmpadas
 Referência: [docs/prds/02-lamp-groups.md](docs/prds/02-lamp-groups.md) (ADR-13 a ADR-16).

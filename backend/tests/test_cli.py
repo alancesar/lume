@@ -8,11 +8,11 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from smarthouse.__main__ import DEFAULT_FRONTEND_DIST, build_parser, frontend_dist, main
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.tinytuya_driver import ClientConfig, Discovered, TinyTuyaDriver, TuyaClient
-from smarthouse.onboarding import CloudCredentials, CloudDevice
-from smarthouse.settings import Settings, get_settings
+from lume.__main__ import DEFAULT_FRONTEND_DIST, build_parser, frontend_dist, main
+from lume.devices import DeviceRepository
+from lume.drivers.tinytuya_driver import ClientConfig, Discovered, TinyTuyaDriver, TuyaClient
+from lume.onboarding import CloudCredentials, CloudDevice
+from lume.settings import Settings, get_settings
 
 
 def test_fake_flag_is_accepted() -> None:
@@ -32,7 +32,7 @@ def test_host_and_port_can_be_overridden() -> None:
 
 @pytest.fixture
 def isolated_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
-    monkeypatch.setenv("SMARTHOUSE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("LUME_DATA_DIR", str(tmp_path))
     get_settings.cache_clear()
     yield tmp_path
     get_settings.cache_clear()
@@ -47,7 +47,7 @@ def test_fake_runs_uvicorn_with_demo_driver(
     def fake_run(app: object, *, host: str, port: int, **_: object) -> None:
         calls.append((app, host, port))
 
-    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", fake_run)
+    monkeypatch.setattr("lume.__main__.uvicorn.run", fake_run)
     assert main(["--fake", "--host", "127.0.0.1", "--port", "1234"]) == 0
     app, host, port = calls[0]
     assert (host, port) == ("127.0.0.1", 1234)
@@ -66,7 +66,7 @@ def test_uvicorn_gets_a_graceful_shutdown_timeout_so_sse_streams_cannot_hang_it(
     def fake_run(app: object, **options: object) -> None:
         kwargs.update(options)
 
-    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", fake_run)
+    monkeypatch.setattr("lume.__main__.uvicorn.run", fake_run)
     assert main(["--fake"]) == 0
     timeout = kwargs["timeout_graceful_shutdown"]
     assert isinstance(timeout, int | float) and 0 < timeout <= 5
@@ -90,7 +90,7 @@ def test_frontend_dist_setting_wins_over_the_default(tmp_path: Path) -> None:
 
 def run_fake(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     apps: list[FastAPI] = []
-    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", lambda app, **_: apps.append(app))
+    monkeypatch.setattr("lume.__main__.uvicorn.run", lambda app, **_: apps.append(app))
     assert main(["--fake"]) == 0
     return apps[0]
 
@@ -101,7 +101,7 @@ def test_fake_serves_the_configured_build(
     dist = isolated_settings / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<!doctype html><title>built</title>")
-    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", str(dist))
+    monkeypatch.setenv("LUME_FRONTEND_DIST", str(dist))
     with TestClient(run_fake(monkeypatch)) as client:
         response = client.get("/config")
         assert response.status_code == 200
@@ -112,7 +112,7 @@ def test_fake_serves_the_configured_build(
 def test_fake_starts_without_a_build(
     monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
 ) -> None:
-    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", str(isolated_settings / "missing"))
+    monkeypatch.setenv("LUME_FRONTEND_DIST", str(isolated_settings / "missing"))
     with TestClient(run_fake(monkeypatch)) as client:
         assert client.get("/api/health").json() == {"status": "ok"}
         assert client.get("/config").json() == {"detail": "Not Found"}
@@ -203,10 +203,10 @@ def wiring(monkeypatch: pytest.MonkeyPatch, isolated_settings: Path) -> Wiring:
     stubs = Wiring()
     SpyRepository.verified.clear()
     StubCloudClient.instances.clear()
-    monkeypatch.setattr("smarthouse.__main__.DeviceRepository", SpyRepository)
-    monkeypatch.setattr("smarthouse.__main__.TinyTuyaDriver", stubs.driver)
-    monkeypatch.setattr("smarthouse.__main__.TinyTuyaCloudClient", StubCloudClient)
-    monkeypatch.setattr("smarthouse.__main__.uvicorn.run", stubs.run)
+    monkeypatch.setattr("lume.__main__.DeviceRepository", SpyRepository)
+    monkeypatch.setattr("lume.__main__.TinyTuyaDriver", stubs.driver)
+    monkeypatch.setattr("lume.__main__.TinyTuyaCloudClient", StubCloudClient)
+    monkeypatch.setattr("lume.__main__.uvicorn.run", stubs.run)
     return stubs
 
 
@@ -221,7 +221,7 @@ def test_real_mode_builds_repository_driver_and_cloud_client_from_settings(
 
     repo = app.state.device_repository
     assert isinstance(repo, SpyRepository)
-    assert (repo.db_path, repo.key_path) == (data_dir / "smarthouse.db", data_dir / "master.key")
+    assert (repo.db_path, repo.key_path) == (data_dir / "lume.db", data_dir / "master.key")
     assert SpyRepository.verified == [repo]
 
     [(driver, args, kwargs)] = wiring.drivers
@@ -241,7 +241,7 @@ def test_startup_prints_the_data_dir(
     argv: list[str],
 ) -> None:
     assert main(argv) == 0
-    assert capsys.readouterr().out == f"smarthouse: data folder: {isolated_settings}\n"
+    assert capsys.readouterr().out == f"lume: data folder: {isolated_settings}\n"
 
 
 def test_real_mode_ties_driver_discovery_to_the_app_lifespan(wiring: Wiring) -> None:
@@ -268,7 +268,7 @@ LOCAL_KEY_SENTINEL = "local-key-sentinel-0123456789"
 
 
 def stored_device(data_dir: Path) -> Path:
-    repo = DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key")
+    repo = DeviceRepository(data_dir / "lume.db", data_dir / "master.key")
     repo.add("dev-1", "Teto", LOCAL_KEY_SENTINEL)
     return repo.key_path
 
@@ -319,7 +319,7 @@ def assert_one_line_error(
     assert main([]) == 1
     captured = capsys.readouterr()
     assert wiring.runs == [] and wiring.drivers == []
-    assert captured.err.startswith("smarthouse: cannot open the device store: ")
+    assert captured.err.startswith("lume: cannot open the device store: ")
     assert captured.err.count("\n") == 1
     assert str(path) in captured.err
 
@@ -327,7 +327,7 @@ def assert_one_line_error(
 def test_real_mode_exits_1_when_the_database_is_corrupted(
     wiring: Wiring, isolated_settings: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db_path = isolated_settings / "smarthouse.db"
+    db_path = isolated_settings / "lume.db"
     db_path.write_bytes(b"this is not a sqlite database" * 100)
     assert_one_line_error(wiring, capsys, path=db_path)
 
@@ -339,7 +339,7 @@ def test_real_mode_exits_1_when_the_data_dir_cannot_be_used(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # A real chmod would not stop root, so the refusal is simulated.
-    db_path = isolated_settings / "smarthouse.db"
+    db_path = isolated_settings / "lume.db"
 
     def refused(self: DeviceRepository) -> None:
         raise PermissionError(13, "Permission denied", str(db_path))
@@ -365,7 +365,7 @@ def test_real_mode_serves_the_configured_build(
     dist = isolated_settings / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<!doctype html><title>built</title>")
-    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", str(dist))
+    monkeypatch.setenv("LUME_FRONTEND_DIST", str(dist))
     assert main([]) == 0
     [(app, _)] = wiring.runs
     with TestClient(app) as client:

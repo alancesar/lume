@@ -2,7 +2,7 @@
 
 Status: decisões de produto aceitas pelo dono em 2026-12-26 (seção 10); backend e frontend implementados, falta o smoke test com lâmpadas reais
 
-Complementa o [PRD 01](01-smarthouse-lan-lamp-control.md). O que não é citado aqui continua como está lá.
+Complementa o [PRD 01](01-lume-lan-lamp-control.md). O que não é citado aqui continua como está lá.
 
 ## 1. Objetivo
 Controlar de uma vez as lâmpadas que funcionam como uma só luz (os três spots do teto, o par de abajures), sem ajustar uma por uma. Hoje existem só dois níveis de controle: a lâmpada, com todos os ajustes, e o cômodo, que só liga e desliga.
@@ -12,7 +12,7 @@ O grupo é um nível intermediário: **cômodo → grupos → lâmpadas**. Ele �
 **Pronto quando:** o dono declara um grupo no YAML, o cartão aparece na Home e um único gesto muda todas as lâmpadas online do grupo.
 
 ## 2. Referência de design
-Paper, arquivo "Smarthouse". As telas oficiais estão nas páginas Mobile e Desktop:
+Paper, arquivo "Lume". As telas oficiais estão nas páginas Mobile e Desktop:
 
 - **"Home / Grupos / …"**: a nova Home, com a lista do grupo aberta, a falha parcial e o carregamento.
 - **"Luz / …"**: o sheet, em branco e em cor.
@@ -130,7 +130,7 @@ O brilho em modos misturados, o estado com nenhuma acesa e o desempate de modo n
 **Capacidades.** O grupo mostra só os controles que todas as suas lâmpadas online suportam. Se uma delas não tem cor, o grupo não oferece cor.
 
 - **Cor:** usa o `supports_color`.
-- **Temperatura:** usa o `supports_color_temp` ([#89](https://github.com/alancesar/smarthouse/issues/89)). Sem cor nem temperatura, o cartão é o "Só brilho", sem sheet. `color_temp` segue a regra de 422 da cor, com uma exceção: uma lâmpada com cor e sem temperatura o aceita, para voltar ao branco.
+- **Temperatura:** usa o `supports_color_temp` ([#89](https://github.com/alancesar/lume/issues/89)). Sem cor nem temperatura, o cartão é o "Só brilho", sem sheet. `color_temp` segue a regra de 422 da cor, com uma exceção: uma lâmpada com cor e sem temperatura o aceita, para voltar ao branco.
 
 **Última cor.** Tocar em "Cor" deve voltar à última cor usada. Hoje isso não acontece: ao passar para branco, o backend descarta a cor (`color: null`), e a tela da lâmpada usa uma cor padrão. Decisão (ADR-16): o backend guarda a última cor em memória e a expõe num campo novo, `last_color`, sem mudar o sentido de `color`. O valor se perde quando o backend reinicia, como os outros valores guardados.
 

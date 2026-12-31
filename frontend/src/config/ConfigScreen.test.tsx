@@ -167,24 +167,22 @@ describe('loading the config', () => {
     getConfig = () => Promise.reject(new TypeError('Failed to fetch'))
     const { user } = renderScreen()
     expect(await screen.findByText('Não foi possível abrir a configuração')).toBeTruthy()
-    expect(
-      screen.getByText('Sem conexão com o Smarthouse. Confira a rede e tente de novo.'),
-    ).toBeTruthy()
+    expect(screen.getByText('Sem conexão com o Lume. Confira a rede e tente de novo.')).toBeTruthy()
     expect(screen.queryByRole('textbox')).toBeNull()
     getConfig = () => json({ text: serverText })
     await user.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     await loaded()
   })
 
-  it('a 5xx says the Smarthouse did not answer', async () => {
+  it('a 5xx says the Lume did not answer', async () => {
     getConfig = () => json({ detail: 'boom' }, 500)
     renderScreen()
     expect(await screen.findByText('Não foi possível abrir a configuração')).toBeTruthy()
-    expect(screen.getByText('O Smarthouse não respondeu. Tente de novo.')).toBeTruthy()
+    expect(screen.getByText('O Lume não respondeu. Tente de novo.')).toBeTruthy()
     expect(screen.queryByText(/Sem conexão/)).toBeNull()
   })
 
-  it('a timeout (10 s) says the Smarthouse did not answer, like a 5xx', async () => {
+  it('a timeout (10 s) says the Lume did not answer, like a 5xx', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     getConfig = () => new Promise<Response>(() => {})
     renderScreen()
@@ -192,7 +190,7 @@ describe('loading the config', () => {
       await vi.advanceTimersByTimeAsync(10_000)
     })
     expect(await screen.findByText('Não foi possível abrir a configuração')).toBeTruthy()
-    expect(screen.getByText('O Smarthouse não respondeu. Tente de novo.')).toBeTruthy()
+    expect(screen.getByText('O Lume não respondeu. Tente de novo.')).toBeTruthy()
     expect(screen.queryByText(/Sem conexão/)).toBeNull()
   })
 
@@ -366,7 +364,7 @@ describe('editing and syncing', () => {
     validate = () => Promise.reject(new TypeError('Failed to fetch'))
     await user.type(editor(), '# x')
     await user.click(syncButton())
-    const card = await toastWith('Sem conexão com o Smarthouse')
+    const card = await toastWith('Sem conexão com o Lume')
     expect(within(card).getByText('Suas edições continuam aqui.')).toBeTruthy()
     expect(editor().value).toBe(`${TEXT}# x`)
     validate = () => json(ok())
@@ -403,7 +401,7 @@ describe('sync timeout', () => {
     })
     const card = await toastWith('Não foi possível salvar')
     expect(within(card).getByText('Suas edições continuam aqui.')).toBeTruthy()
-    expect(screen.queryByText('Sem conexão com o Smarthouse')).toBeNull()
+    expect(screen.queryByText('Sem conexão com o Lume')).toBeNull()
     expect(editor().value).toBe(`${TEXT}# x`)
   })
 })

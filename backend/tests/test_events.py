@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from smarthouse.events import Event, EventBus, event_stream, format_sse
+from lume.events import Event, EventBus, event_stream, format_sse
 
 pytestmark = pytest.mark.anyio
 

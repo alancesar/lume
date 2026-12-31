@@ -73,11 +73,11 @@ const IN_PROGRESS: InlineAlertProps = {
   tone: 'notice',
 }
 export const UNREACHABLE: InlineAlertProps = {
-  title: 'Não foi possível falar com o Smarthouse',
+  title: 'Não foi possível falar com o Lume',
   message: 'Confira a rede e tente de novo.',
 }
 const STORE_UNUSABLE: InlineAlertProps = {
-  title: 'O Smarthouse não conseguiu acessar os dados salvos',
+  title: 'O Lume não conseguiu acessar os dados salvos',
   message: 'Sua rede está bem. O motivo está no log do servidor.',
 }
 

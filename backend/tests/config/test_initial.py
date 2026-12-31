@@ -5,8 +5,8 @@ import re
 import pytest
 import yaml
 
-from smarthouse.config import parse_config, validate_config
-from smarthouse.config.initial import (
+from lume.config import parse_config, validate_config
+from lume.config.initial import (
     HOME_ROOM_ID,
     HOME_ROOM_NAME,
     initial_config_text,

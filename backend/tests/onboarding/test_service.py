@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from smarthouse.devices import DeviceRepository
-from smarthouse.onboarding import CloudDevice, SkippedDevice, import_devices
+from lume.devices import DeviceRepository
+from lume.onboarding import CloudDevice, SkippedDevice, import_devices
 
 
 class RemovedMeanwhile(DeviceRepository):
@@ -19,7 +19,7 @@ def lamp(device_id: str, key: str) -> CloudDevice:
 
 
 def test_a_lamp_removed_during_the_import_does_not_stop_it(tmp_path: Path) -> None:
-    repo = RemovedMeanwhile(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo = RemovedMeanwhile(tmp_path / "lume.db", tmp_path / "master.key")
     repo.add("old", "Old", "k-old")
     result = import_devices(repo, [lamp("new-1", "k-1"), lamp("old", "k-2"), lamp("new-2", "k-3")])
     assert [d.id for d in result.imported] == ["new-1", "new-2"]

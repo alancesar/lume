@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from smarthouse.config.store import ConfigDecodeError, ConfigStore
-from smarthouse.settings import Settings
+from lume.config.store import ConfigDecodeError, ConfigStore
+from lume.settings import Settings
 
 V1 = """\
 # first version

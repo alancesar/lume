@@ -94,7 +94,7 @@ function showFailure(
   if (error instanceof NetworkError) {
     showErrorToast({
       id,
-      title: 'Sem conexão com o Smarthouse',
+      title: 'Sem conexão com o Lume',
       message: ROLLED_BACK,
       action: retry,
     })

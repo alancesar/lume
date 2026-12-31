@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from smarthouse.settings import Settings, get_settings
+from lume.settings import Settings, get_settings
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -17,7 +17,7 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     import os
 
     for key in list(os.environ):
-        if key.startswith("SMARTHOUSE_"):
+        if key.startswith("LUME_"):
             monkeypatch.delenv(key)
 
 
@@ -31,20 +31,20 @@ def test_defaults() -> None:
     assert settings.mqtt_port == 1883
     assert settings.mqtt_username is None
     assert settings.mqtt_password is None
-    assert settings.mqtt_topic_prefix == "smarthouse"
+    assert settings.mqtt_topic_prefix == "lume"
     assert settings.frontend_dist is None
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SMARTHOUSE_HOST", "127.0.0.1")
-    monkeypatch.setenv("SMARTHOUSE_PORT", "9000")
-    monkeypatch.setenv("SMARTHOUSE_DATA_DIR", "/tmp/sh")
-    monkeypatch.setenv("SMARTHOUSE_MQTT_ENABLED", "true")
-    monkeypatch.setenv("SMARTHOUSE_MQTT_HOST", "broker.lan")
-    monkeypatch.setenv("SMARTHOUSE_MQTT_PORT", "8883")
-    monkeypatch.setenv("SMARTHOUSE_MQTT_USERNAME", "user")
-    monkeypatch.setenv("SMARTHOUSE_MQTT_PASSWORD", "hunter2")
-    monkeypatch.setenv("SMARTHOUSE_MQTT_TOPIC_PREFIX", "home")
+    monkeypatch.setenv("LUME_HOST", "127.0.0.1")
+    monkeypatch.setenv("LUME_PORT", "9000")
+    monkeypatch.setenv("LUME_DATA_DIR", "/tmp/sh")
+    monkeypatch.setenv("LUME_MQTT_ENABLED", "true")
+    monkeypatch.setenv("LUME_MQTT_HOST", "broker.lan")
+    monkeypatch.setenv("LUME_MQTT_PORT", "8883")
+    monkeypatch.setenv("LUME_MQTT_USERNAME", "user")
+    monkeypatch.setenv("LUME_MQTT_PASSWORD", "hunter2")
+    monkeypatch.setenv("LUME_MQTT_TOPIC_PREFIX", "home")
     settings = load_settings()
     assert settings.host == "127.0.0.1"
     assert settings.port == 9000
@@ -59,12 +59,12 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_unknown_env_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SMARTHOUSE_UNKNOWN", "x")
+    monkeypatch.setenv("LUME_UNKNOWN", "x")
     assert load_settings().port == 8000
 
 
 def test_mqtt_password_not_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SMARTHOUSE_MQTT_PASSWORD", "hunter2")
+    monkeypatch.setenv("LUME_MQTT_PASSWORD", "hunter2")
     settings = load_settings()
     assert "hunter2" not in repr(settings)
     assert "hunter2" not in str(settings)
@@ -77,13 +77,13 @@ def test_get_settings_is_cached() -> None:
 
 
 def test_frontend_dist_comes_from_the_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", "/srv/smarthouse/dist")
-    assert load_settings().frontend_dist == Path("/srv/smarthouse/dist")
+    monkeypatch.setenv("LUME_FRONTEND_DIST", "/srv/lume/dist")
+    assert load_settings().frontend_dist == Path("/srv/lume/dist")
 
 
 def test_an_empty_frontend_dist_means_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
     # `Path("")` is `Path(".")`, which is truthy and would serve the cwd as the build.
-    monkeypatch.setenv("SMARTHOUSE_FRONTEND_DIST", "")
+    monkeypatch.setenv("LUME_FRONTEND_DIST", "")
     assert load_settings().frontend_dist is None
 
 
@@ -98,11 +98,11 @@ def test_a_relative_data_dir_is_inside_the_backend_whatever_the_cwd(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SMARTHOUSE_DATA_DIR", "fresh/data")
+    monkeypatch.setenv("LUME_DATA_DIR", "fresh/data")
     assert load_settings().data_dir == BACKEND_DIR / "fresh" / "data"
 
 
 def test_an_empty_data_dir_means_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
     # `Path("")` is `Path(".")`, which would put the master key next to the code.
-    monkeypatch.setenv("SMARTHOUSE_DATA_DIR", "")
+    monkeypatch.setenv("LUME_DATA_DIR", "")
     assert load_settings().data_dir == BACKEND_DIR / "data"

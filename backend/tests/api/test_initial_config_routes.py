@@ -8,12 +8,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore, validate_config
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.events import Event
-from smarthouse.main import create_app
-from smarthouse.onboarding import CloudCredentials, CloudDevice
+from lume.config import ConfigStore, validate_config
+from lume.devices import DeviceRepository
+from lume.drivers.fake import FakeDriver
+from lume.events import Event
+from lume.main import create_app
+from lume.onboarding import CloudCredentials, CloudDevice
 
 # Fake values only: never a real Tuya credential or local_key.
 CREDS = {"access_id": "sentinel-access-id-7f3a", "secret": "sentinel-secret-9c1d", "region": "eu"}
@@ -33,7 +33,7 @@ class FakeCloud:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> DeviceRepository:
-    return DeviceRepository(tmp_path / "data" / "smarthouse.db", tmp_path / "data" / "master.key")
+    return DeviceRepository(tmp_path / "data" / "lume.db", tmp_path / "data" / "master.key")
 
 
 @pytest.fixture
@@ -202,9 +202,7 @@ def test_failed_write_keeps_the_import_result(
     assert not store.path.exists()
     assert reloaded(events) == []
     logged = "\n".join(
-        r.getMessage() + (r.exc_text or "")
-        for r in caplog.records
-        if r.name == "smarthouse.api.config"
+        r.getMessage() + (r.exc_text or "") for r in caplog.records if r.name == "lume.api.config"
     )
     assert "initial config" in logged
     for leak in ("Lâmpada", "dev-a", KEY_A, "disk on fire"):

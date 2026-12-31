@@ -2,7 +2,7 @@
 
 import pytest
 
-from smarthouse.config import ValidationResult, validate_config
+from lume.config import ValidationResult, validate_config
 
 KNOWN = ["d1", "d2", "d3"]
 

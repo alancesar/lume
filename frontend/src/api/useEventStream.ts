@@ -1,4 +1,4 @@
-// SSE hook for GET /api/events (ADR-03; backend/src/smarthouse/api/events.py).
+// SSE hook for GET /api/events (ADR-03; backend/src/lume/api/events.py).
 //
 // The server has no replay, so the state is refetched on every (re)connect,
 // and also on `config.reloaded` and `resync`. The browser retries a dropped

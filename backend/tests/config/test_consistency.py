@@ -1,6 +1,6 @@
 import pytest
 
-from smarthouse.config.consistency import ValidationResult, validate_config
+from lume.config.consistency import ValidationResult, validate_config
 
 TWO_LAMPS = """\
 rooms:
@@ -219,7 +219,7 @@ def test_alias_fan_out_is_not_walked_exponentially() -> None:
 
 
 def test_alias_walk_visits_each_node_once() -> None:
-    from smarthouse.config import positions
+    from lume.config import positions
 
     walked = positions.compose_positions(billion_laughs(10))
     # each aliased level is recorded but not re-descended: far fewer than 4**9 paths

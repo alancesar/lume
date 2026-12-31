@@ -1,13 +1,13 @@
 import asyncio
 
-from smarthouse.config import validate_config
-from smarthouse.demo import (
+from lume.config import validate_config
+from lume.demo import (
     DEMO_CONFIG,
     DEMO_LAMP_IDS,
     OFFLINE_DEMO_LAMP_ID,
     seed_demo_lamps,
 )
-from smarthouse.drivers.fake import FakeDriver
+from lume.drivers.fake import FakeDriver
 
 
 def test_seed_registers_expected_lamps() -> None:

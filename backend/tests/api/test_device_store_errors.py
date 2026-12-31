@@ -13,11 +13,11 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
-from smarthouse.onboarding import CloudCredentials, CloudDevice
+from lume.config import ConfigStore
+from lume.devices import DeviceRepository
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
+from lume.onboarding import CloudCredentials, CloudDevice
 
 STORED_KEY = "sentinel-key-stored-1111"
 NEW_KEY = "sentinel-key-new-2222"
@@ -67,7 +67,7 @@ def cloud() -> CountingCloud:
 @pytest.fixture
 def repo(tmp_path: Path) -> DeviceRepository:
     """Like the CLI: one stored device, and `verify()` has cached the key."""
-    repo = DeviceRepository(tmp_path / "data" / "smarthouse.db", tmp_path / "data" / "master.key")
+    repo = DeviceRepository(tmp_path / "data" / "lume.db", tmp_path / "data" / "master.key")
     repo.add("dev-old", "Old", STORED_KEY)
     repo.verify()
     return repo
@@ -171,7 +171,7 @@ def test_data_replaced_while_running_is_stored_under_the_key_on_disk(
 def test_bad_key_file_with_an_empty_database_is_503(
     tmp_path: Path, cloud: CountingCloud, path: str, body: dict[str, str]
 ) -> None:
-    repo = DeviceRepository(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo = DeviceRepository(tmp_path / "lume.db", tmp_path / "master.key")
     garble(repo.key_path)
     repo.key_path.chmod(0o600)
     app = create_app(

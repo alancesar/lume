@@ -12,7 +12,7 @@ build-frontend:
 
 # Serves the API and the last frontend build. Extra flags go in ARGS: make run ARGS=--fake
 run:
-	cd backend && uv run python -m smarthouse $(ARGS)
+	cd backend && uv run python -m lume $(ARGS)
 
 # Builds the frontend first, then runs the app.
 start: build-frontend

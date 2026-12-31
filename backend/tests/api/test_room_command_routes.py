@@ -5,10 +5,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.drivers import LampCommand, LampState
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
+from lume.config import ConfigStore
+from lume.drivers import LampCommand, LampState
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
 
 YAML = """\
 rooms:
