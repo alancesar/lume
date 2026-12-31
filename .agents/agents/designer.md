@@ -36,7 +36,7 @@ Most requests touch something that already exists in Paper, and running the full
 Every repository maps to a specific Paper file/project. Resolve it in this order:
 
 1. **Caller request**: use the Paper file name, `fileId`, or Paper URL explicitly provided in the request.
-2. **Repository documentation**: search `AGENTS.md`, `CLAUDE.md`, `README.md`, and `.agents/` docs for a `Paper file:` line, a Paper URL, or a `fileId` (for example, `Paper file: <name> (<URL or fileId>)`).
+2. **Repository documentation**: search `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md`, `README.md`, and `.agents/` docs for a `Paper file:` line, a Paper URL, or a `fileId` (for example, `Paper file: <name> (<URL or fileId>)`).
 
    A URL or `fileId` from step 1 or 2 opens the file directly with `get_basic_info`, so skip step 3. A name alone still needs step 3 to find its `fileId`.
 3. **Workspace match**: call `mcp__paper__list_resources` and match the available files/folders against the repository/project name (directory name, `package.json` name, or project title).
@@ -113,7 +113,7 @@ A new screen needs every state above that applies to it. A change to an existing
 
 ## Project context (Lume)
 
-- **Paper file:** `Lume`, `fileId` `01MA7HDTZHZQRB0YG46TYQEKXJ` (declared in `AGENTS.md`). Resolve by the `fileId` first and use the name only as a cross-check; if they disagree, stop and report `BLOCK`. Pages: Mobile (artboards 390x844), Desktop (1440x900), Componentes (library), Widgets (iOS/macOS, future) and Experimentos (shader exploration only; the approved design does not use shaders).
+- **Paper file:** `Lume`. Its `fileId` is private: take it from the request or from `CLAUDE.local.md` (gitignored). Resolve by the `fileId` first and use the name only as a cross-check; if they disagree, stop and report `BLOCK`. Pages: Mobile (artboards 390x844), Desktop (1440x900), Componentes (library), Widgets (iOS/macOS, future) and Experimentos (shader exploration only; the approved design does not use shaders).
 - **Design system:** dark "mineral" theme by default, light theme optional; fonts Inter and JetBrains Mono only; icons from Lucide (ADR-08 in `docs/decisions.md`). The whole UI is in pt-BR; code, API and YAML stay in English.
 - **Mobile-first:** every screen exists in Mobile first, with Desktop derived from it.
 - **Main components:** PowerButton, BrightnessSlider, TemperatureSlider, ModeToggle, LampRow, RoomSection, Button, TextField, ChoiceCard and the three RoomWidget variants. Reuse them; do not redraw.
