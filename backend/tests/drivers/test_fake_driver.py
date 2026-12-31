@@ -1,8 +1,8 @@
 import pytest
 
-from smarthouse.drivers import Driver
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.drivers.models import (
+from lume.drivers import Driver
+from lume.drivers.fake import FakeDriver
+from lume.drivers.models import (
     Color,
     DeviceOfflineError,
     DriverError,

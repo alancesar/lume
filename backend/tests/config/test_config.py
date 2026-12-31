@@ -1,6 +1,6 @@
 import pytest
 
-from smarthouse.config.loader import (
+from lume.config.loader import (
     ConfigIssue,
     ConfigSchemaError,
     ConfigSyntaxError,

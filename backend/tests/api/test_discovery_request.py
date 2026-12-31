@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
-from smarthouse.onboarding import CloudCredentials, CloudDevice
+from lume.config import ConfigStore
+from lume.devices import DeviceRepository
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
+from lume.onboarding import CloudCredentials, CloudDevice
 
 CREDS = {"access_id": "sentinel-id", "secret": "sentinel-secret", "region": "eu"}
 
@@ -23,7 +23,7 @@ class OneLampCloud:
 
 @pytest.mark.parametrize("wired", [True, False])
 def test_new_lamps_and_new_keys_ask_for_a_scan(tmp_path: Path, wired: bool) -> None:
-    repo = DeviceRepository(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo = DeviceRepository(tmp_path / "lume.db", tmp_path / "master.key")
     cloud = OneLampCloud()
     asked: list[list[str]] = []
     app = create_app(

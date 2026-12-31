@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers import LampState
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
-from smarthouse.onboarding import CloudCredentials, CloudDevice
+from lume.config import ConfigStore
+from lume.devices import DeviceRepository
+from lume.drivers import LampState
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
+from lume.onboarding import CloudCredentials, CloudDevice
 
 CREDS = {"access_id": "sentinel-id", "secret": "sentinel-secret", "region": "eu"}
 DEVICE = {"id": "dev-new", "name": "New", "local_key": "sentinel-key"}
@@ -46,7 +46,7 @@ def driver() -> ReadingDriver:
 
 @pytest.fixture
 def client(driver: ReadingDriver, tmp_path: Path) -> Iterator[TestClient]:
-    repo = DeviceRepository(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo = DeviceRepository(tmp_path / "lume.db", tmp_path / "master.key")
     repo.add("dev-old", "Old", "k")
     app = create_app(
         driver,

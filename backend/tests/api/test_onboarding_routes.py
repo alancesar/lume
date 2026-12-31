@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
-from smarthouse.onboarding import (
+from lume.config import ConfigStore
+from lume.devices import DeviceRepository
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
+from lume.onboarding import (
     CloudAuthError,
     CloudCredentials,
     CloudDevice,
@@ -56,7 +56,7 @@ class FakeCloud:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> DeviceRepository:
-    return DeviceRepository(tmp_path / "data" / "smarthouse.db", tmp_path / "data" / "master.key")
+    return DeviceRepository(tmp_path / "data" / "lume.db", tmp_path / "data" / "master.key")
 
 
 @pytest.fixture

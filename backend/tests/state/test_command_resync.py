@@ -2,11 +2,11 @@ from dataclasses import replace
 
 import pytest
 
-from smarthouse.drivers import DeviceOfflineError, DriverError, LampCommand, LampState
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.drivers.resilient import ResilientDriver
-from smarthouse.state import StateStore
-from smarthouse.state.commands import CommandService
+from lume.drivers import DeviceOfflineError, DriverError, LampCommand, LampState
+from lume.drivers.fake import FakeDriver
+from lume.drivers.resilient import ResilientDriver
+from lume.state import StateStore
+from lume.state.commands import CommandService
 
 pytestmark = pytest.mark.anyio
 

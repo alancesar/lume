@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
-from smarthouse.devices.errors import DeviceNotFoundError, MasterKeyInvalidError
-from smarthouse.devices.repository import Device, DeviceRepository
-from smarthouse.drivers import (
+from lume.devices.errors import DeviceNotFoundError, MasterKeyInvalidError
+from lume.devices.repository import Device, DeviceRepository
+from lume.drivers import (
     Color,
     DeviceOfflineError,
     DriverError,
@@ -21,8 +21,8 @@ from smarthouse.drivers import (
     LampState,
     UnknownDeviceError,
 )
-from smarthouse.drivers.resilient import DEFAULT_TIMEOUT, ResilientDriver
-from smarthouse.drivers.tinytuya_driver import (
+from lume.drivers.resilient import DEFAULT_TIMEOUT, ResilientDriver
+from lume.drivers.tinytuya_driver import (
     DEFAULT_VERSION,
     DISCOVERY_INTERVAL,
     DISCOVERY_SCAN_SECONDS,
@@ -657,7 +657,7 @@ async def test_local_key_is_not_a_local_in_failing_frames() -> None:
 
 
 async def test_discovered_address_survives_a_restart(tmp_path: Path) -> None:
-    repo = DeviceRepository(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo = DeviceRepository(tmp_path / "lume.db", tmp_path / "master.key")
     repo.add("a", "Lamp a", KEY)
     scanner = FakeScanner({"a": Discovered(ip="10.0.0.9", version="3.5")})
     first = TinyTuyaDriver(repo, client_factory=Factory({"a": FakeLamp(B_WHITE)}), scanner=scanner)

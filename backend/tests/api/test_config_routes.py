@@ -8,9 +8,9 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from smarthouse.config import ConfigStore
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
+from lume.config import ConfigStore
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
 
 KNOWN = ["dev-a", "dev-b", "dev-c"]
 

@@ -14,17 +14,17 @@ import pytest
 import tinytuya
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
-from smarthouse.onboarding import (
+from lume.config import ConfigStore
+from lume.devices import DeviceRepository
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
+from lume.onboarding import (
     CloudAuthError,
     CloudCredentials,
     CloudDevice,
     CloudUnavailableError,
 )
-from smarthouse.onboarding.tinytuya_cloud import TinyTuyaCloudClient
+from lume.onboarding.tinytuya_cloud import TinyTuyaCloudClient
 
 ACCESS_ID = "sentinel-access-id-7f3a"
 SECRET = "sentinel-cloud-secret-9c1d"
@@ -68,7 +68,7 @@ class StubTinyTuyaCloud:
 def db_bytes(data_dir: Path) -> bytes:
     """Every SQLite file (main, journal, WAL), not the master key."""
     return b"".join(
-        p.read_bytes() for p in sorted(data_dir.iterdir()) if p.name.startswith("smarthouse.db")
+        p.read_bytes() for p in sorted(data_dir.iterdir()) if p.name.startswith("lume.db")
     )
 
 
@@ -86,7 +86,7 @@ def test_secrets_never_leak(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     data_dir = tmp_path / "data"
-    repo = DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key")
+    repo = DeviceRepository(data_dir / "lume.db", data_dir / "master.key")
     scripted = ScriptedCloud()
     cloud: Any = scripted
     if adapter == "tinytuya":
@@ -152,7 +152,7 @@ def test_remembered_credentials_never_leak(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     data_dir = tmp_path / "data"
-    repo = DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key")
+    repo = DeviceRepository(data_dir / "lume.db", data_dir / "master.key")
     cloud = ScriptedCloud()
     cloud.script = [None, CloudAuthError(), CloudUnavailableError(), None]
     app = create_app(

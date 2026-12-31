@@ -10,13 +10,13 @@ import requests
 import tinytuya
 from pydantic import SecretStr
 
-from smarthouse.onboarding import (
+from lume.onboarding import (
     CloudAuthError,
     CloudCredentials,
     CloudDevice,
     CloudUnavailableError,
 )
-from smarthouse.onboarding.tinytuya_cloud import TinyTuyaCloudClient
+from lume.onboarding.tinytuya_cloud import TinyTuyaCloudClient
 
 ACCESS_ID = "sentinel-access-id-7f3a"
 SECRET = "sentinel-cloud-secret-9c1d"

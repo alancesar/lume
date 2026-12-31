@@ -10,12 +10,12 @@ from urllib.parse import quote
 import pytest
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.events import Event
-from smarthouse.main import create_app
-from smarthouse.onboarding import CloudCredentials, CloudDevice
+from lume.config import ConfigStore
+from lume.devices import DeviceRepository
+from lume.drivers.fake import FakeDriver
+from lume.events import Event
+from lume.main import create_app
+from lume.onboarding import CloudCredentials, CloudDevice
 
 KEY_A = "sentinel-key-a-1111"
 KEY_B = "sentinel-key-b-2222"
@@ -42,7 +42,7 @@ class OneLampCloud:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> DeviceRepository:
-    repo = DeviceRepository(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo = DeviceRepository(tmp_path / "lume.db", tmp_path / "master.key")
     repo.add("dev-a", "Teto", KEY_A)
     repo.add("dev-b", "Abajur", KEY_B)
     return repo

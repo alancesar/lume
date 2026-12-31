@@ -1,6 +1,6 @@
 import pytest
 
-from smarthouse.drivers.models import (
+from lume.drivers.models import (
     BRIGHTNESS_STEPS,
     COLOR_TEMP_STEPS,
     Color,

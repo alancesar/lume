@@ -5,11 +5,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.devices import DeviceRepository
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.drivers.tinytuya_driver import ClientConfig, Discovered, TinyTuyaDriver, TuyaClient
-from smarthouse.main import create_app
+from lume.config import ConfigStore
+from lume.devices import DeviceRepository
+from lume.drivers.fake import FakeDriver
+from lume.drivers.tinytuya_driver import ClientConfig, Discovered, TinyTuyaDriver, TuyaClient
+from lume.main import create_app
 
 
 def make_app(tmp_path: Path, driver: FakeDriver | None = None) -> FastAPI:
@@ -123,7 +123,7 @@ def no_client(config: ClientConfig) -> TuyaClient:
 
 
 def test_tinytuya_driver_discovery_runs_only_while_the_app_is_up(tmp_path: Path) -> None:
-    repo = DeviceRepository(tmp_path / "smarthouse.db", tmp_path / "master.key")
+    repo = DeviceRepository(tmp_path / "lume.db", tmp_path / "master.key")
     driver = TinyTuyaDriver(repo, client_factory=no_client, scanner=never_scan)
     app = create_app(
         driver,
@@ -140,7 +140,7 @@ def test_tinytuya_driver_discovery_runs_only_while_the_app_is_up(tmp_path: Path)
 
 def test_empty_database_starts_and_answers_as_documented(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
-    repo = DeviceRepository(data_dir / "smarthouse.db", data_dir / "master.key")
+    repo = DeviceRepository(data_dir / "lume.db", data_dir / "master.key")
     repo.verify()
     driver = TinyTuyaDriver(repo, client_factory=no_client, scanner=never_scan)
     app = create_app(

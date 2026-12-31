@@ -17,11 +17,11 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 
-from smarthouse.config import ConfigStore
-from smarthouse.drivers import LampState
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.events import Event
-from smarthouse.main import create_app
+from lume.config import ConfigStore
+from lume.drivers import LampState
+from lume.drivers.fake import FakeDriver
+from lume.events import Event
+from lume.main import create_app
 
 pytestmark = pytest.mark.anyio
 

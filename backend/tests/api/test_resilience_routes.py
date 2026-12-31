@@ -11,10 +11,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from smarthouse.config import ConfigStore
-from smarthouse.demo import OFFLINE_DEMO_LAMP_ID, seed_demo_lamps
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.main import create_app
+from lume.config import ConfigStore
+from lume.demo import OFFLINE_DEMO_LAMP_ID, seed_demo_lamps
+from lume.drivers.fake import FakeDriver
+from lume.main import create_app
 
 YAML = """\
 rooms:

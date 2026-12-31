@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from smarthouse.drivers import (
+from lume.drivers import (
     BRIGHTNESS_STEPS,
     COLOR_TEMP_STEPS,
     Color,
@@ -12,7 +12,7 @@ from smarthouse.drivers import (
     LampCommand,
     LampState,
 )
-from smarthouse.drivers.tuya_dps import (
+from lume.drivers.tuya_dps import (
     BRIGHTNESS_TO_TUYA,
     COLOR_TEMP_TO_TUYA,
     KELVIN_BY_TEMP_STEP,

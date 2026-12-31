@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from smarthouse.drivers import Color, LampCommand, LampState, UnknownDeviceError
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.state import StateStore
+from lume.drivers import Color, LampCommand, LampState, UnknownDeviceError
+from lume.drivers.fake import FakeDriver
+from lume.state import StateStore
 
 pytestmark = pytest.mark.anyio
 

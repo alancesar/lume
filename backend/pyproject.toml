@@ -1,7 +1,7 @@
 [project]
-name = "smarthouse"
+name = "lume"
 version = "0.1.0"
-description = "Smarthouse backend: LAN control of Tuya lamps"
+description = "Lume backend: LAN control of Tuya lamps"
 requires-python = ">=3.12"
 dependencies = [
     "cryptography>=51.0.1",
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-smarthouse = "smarthouse.__main__:main"
+lume = "lume.__main__:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
@@ -40,13 +40,13 @@ select = ["E", "F", "I", "UP", "B", "SIM", "TID251"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "tinytuya".msg = "Import tinytuya only in its adapters (drivers/tinytuya_driver.py, onboarding/tinytuya_cloud.py) so its logger stays silenced and tests stay offline (ADR-01, ADR-04)."
-"smarthouse.drivers.tinytuya_driver".msg = "Depend on the Driver protocol instead of TinyTuyaDriver; wire the concrete driver only in __main__.py (ADR-01)."
-"smarthouse.onboarding.tinytuya_cloud".msg = "Depend on the CloudClient protocol instead of TinyTuyaCloudClient; wire the concrete adapter only in __main__.py (ADR-01)."
+"lume.drivers.tinytuya_driver".msg = "Depend on the Driver protocol instead of TinyTuyaDriver; wire the concrete driver only in __main__.py (ADR-01)."
+"lume.onboarding.tinytuya_cloud".msg = "Depend on the CloudClient protocol instead of TinyTuyaCloudClient; wire the concrete adapter only in __main__.py (ADR-01)."
 
 [tool.ruff.lint.per-file-ignores]
-"src/smarthouse/drivers/tinytuya_driver.py" = ["TID251"]
-"src/smarthouse/onboarding/tinytuya_cloud.py" = ["TID251"]
-"src/smarthouse/__main__.py" = ["TID251"]
+"src/lume/drivers/tinytuya_driver.py" = ["TID251"]
+"src/lume/onboarding/tinytuya_cloud.py" = ["TID251"]
+"src/lume/__main__.py" = ["TID251"]
 "tests/drivers/test_tinytuya_driver.py" = ["TID251"]
 "tests/onboarding/test_tinytuya_cloud.py" = ["TID251"]
 "tests/api/test_onboarding_secrets.py" = ["TID251"]

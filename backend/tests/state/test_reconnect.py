@@ -3,11 +3,11 @@ from typing import Any
 
 import pytest
 
-from smarthouse.drivers import DriverError, LampState
-from smarthouse.drivers.fake import FakeDriver
-from smarthouse.state import StateStore
-from smarthouse.state.commands import CommandService
-from smarthouse.state.reconnect import Reconnector, backoff_delay
+from lume.drivers import DriverError, LampState
+from lume.drivers.fake import FakeDriver
+from lume.state import StateStore
+from lume.state.commands import CommandService
+from lume.state.reconnect import Reconnector, backoff_delay
 
 pytestmark = pytest.mark.anyio
 
