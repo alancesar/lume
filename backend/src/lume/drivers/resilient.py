@@ -21,11 +21,14 @@ no retry (it is best-effort cleanup).
 """
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 from lume.drivers.base import Driver
 from lume.drivers.models import DeviceOfflineError, LampCommand, LampState
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 3.0
 DEFAULT_RETRIES = 1
@@ -50,35 +53,59 @@ class ResilientDriver:
         """Upper bound for one retried call: every attempt times out."""
         return (self._retries + 1) * self._timeout
 
-    async def _call(self, device_id: str, call: Callable[[], Awaitable[T]], *, retries: int) -> T:
+    async def _call(
+        self, device_id: str, op: str, call: Callable[[], Awaitable[T]], *, retries: int
+    ) -> T:
         for attempt in range(retries + 1):
             try:
                 async with asyncio.timeout(self._timeout):
                     return await call()
             except TimeoutError:
                 if attempt == retries:
+                    logger.debug(
+                        "%s: %s timed out after %.1fs (%d attempts)",
+                        device_id,
+                        op,
+                        self._timeout,
+                        attempt + 1,
+                    )
                     raise DeviceOfflineError(
                         f"{device_id} did not answer in {self._timeout}s ({attempt + 1} attempts)"
                     ) from None
+                logger.debug(
+                    "%s: %s timed out after %.1fs (attempt %d/%d); retrying",
+                    device_id,
+                    op,
+                    self._timeout,
+                    attempt + 1,
+                    retries + 1,
+                )
         raise AssertionError("unreachable")  # pragma: no cover
 
     async def connect(self, device_id: str) -> None:
-        await self._call(device_id, lambda: self._inner.connect(device_id), retries=self._retries)
+        await self._call(
+            device_id, "connect", lambda: self._inner.connect(device_id), retries=self._retries
+        )
 
     async def disconnect(self, device_id: str) -> None:
-        await self._call(device_id, lambda: self._inner.disconnect(device_id), retries=0)
+        await self._call(
+            device_id, "disconnect", lambda: self._inner.disconnect(device_id), retries=0
+        )
 
     async def get_state(self, device_id: str) -> LampState:
         return await self._call(
-            device_id, lambda: self._inner.get_state(device_id), retries=self._retries
+            device_id, "get_state", lambda: self._inner.get_state(device_id), retries=self._retries
         )
 
     async def apply(self, device_id: str, command: LampCommand) -> LampState:
         return await self._call(
-            device_id, lambda: self._inner.apply(device_id, command), retries=self._retries
+            device_id,
+            "apply",
+            lambda: self._inner.apply(device_id, command),
+            retries=self._retries,
         )
 
     async def is_online(self, device_id: str) -> bool:
         return await self._call(
-            device_id, lambda: self._inner.is_online(device_id), retries=self._retries
+            device_id, "is_online", lambda: self._inner.is_online(device_id), retries=self._retries
         )

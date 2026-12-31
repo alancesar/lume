@@ -399,6 +399,7 @@ class TinyTuyaDriver:
             logger.debug("LAN discovery failed: %s", type(exc).__name__)
             return False
         self._discovered = {**self._discovered, **found}
+        logger.debug("LAN discovery finished (%d found)", len(found))
         return True
 
     def _scan_blocking(self) -> dict[str, Discovered]:
@@ -418,11 +419,19 @@ class TinyTuyaDriver:
         if found.ip == stored.ip and version in (None, stored.version):
             return
         try:
-            self._devices.update_network(stored.id, ip=found.ip, version=version)
+            changed = self._devices.update_network(stored.id, ip=found.ip, version=version)
         except DeviceNotFoundError:
             pass  # removed during the scan
         except Exception as exc:
             logger.warning("could not save the address of %s (%s)", stored.id, type(exc).__name__)
+        else:
+            if changed:
+                logger.info(
+                    "discovered %s at %s (protocol %s)",
+                    stored.id,
+                    found.ip,
+                    version or stored.version or DEFAULT_VERSION,
+                )
 
     # --- Driver --------------------------------------------------------------
 
@@ -526,6 +535,7 @@ class TinyTuyaDriver:
             profile = detect_profile(dps)
             out = dps_for_command(state_from_dps(dps, profile), profile, command)
             if cancel.is_set():  # timed out while reading: never send late
+                logger.debug("%s: cancelled before sending command", device_id)
                 raise DeviceOfflineError(f"{device_id}: timed out before sending")
             reply = _set_dps(device_id, client.set_multiple_values(out))
             return state_from_dps({**dps, **out, **reply}, profile)

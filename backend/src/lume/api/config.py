@@ -181,6 +181,7 @@ async def ensure_initial_config(request: Request) -> InitialConfig:
         return "failed"
     if not created:
         return "exists"
+    logger.info("initial config created (%d devices)", len(devices))
     request.app.state.event_bus.publish(config_reloaded_event())
     return "created"
 
@@ -222,6 +223,7 @@ def put_config(
     result = store.write(body.text, _known(request))
     body_out = report(result.issues, result.unassigned)
     if body_out.valid:
+        logger.info("config saved and reloaded")
         # This route is sync, so it runs in a worker thread: hop onto the event loop.
         request.app.state.event_bus.publish_threadsafe(config_reloaded_event())
     return JSONResponse(body_out.model_dump(), status_code=200 if body_out.valid else 422)

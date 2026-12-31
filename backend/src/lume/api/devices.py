@@ -36,6 +36,7 @@ Errors:
 """
 
 import asyncio
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Literal
@@ -57,6 +58,8 @@ from lume.devices import (
     DuplicateDeviceError,
 )
 from lume.state import StateStore
+
+logger = logging.getLogger(__name__)
 
 ProtocolVersion = Literal["3.1", "3.2", "3.3", "3.4", "3.5"]
 
@@ -149,6 +152,7 @@ async def add_device(
             )
     except DuplicateDeviceError:
         raise HTTPException(status_code=409, detail="device already exists") from None
+    logger.info("device %s added manually", device.id)
     request_scan(request)
     await load_new_devices(request)
     initial_config = await ensure_initial_config(request)
@@ -174,6 +178,7 @@ async def remove_device(
             await asyncio.to_thread(repo.remove, device_id)
         except DeviceNotFoundError:
             raise HTTPException(status_code=404, detail="device not found") from None
+    logger.info("device %s removed", device_id)
     state_store: StateStore | None = getattr(request.app.state, "state_store", None)
     if state_store is not None:
         state_store.forget(device_id)

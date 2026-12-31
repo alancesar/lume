@@ -97,7 +97,8 @@ class TinyTuyaCloudClient:
                 apiSecret=secret,
                 configFile=os.devnull,
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("Tuya Cloud connection failed (%s)", type(exc).__name__)
             raise CloudUnavailableError() from None
         if not cloud.token:
             logger.warning("Tuya Cloud gave no token (code %s)", cloud.last_code)
@@ -106,9 +107,13 @@ class TinyTuyaCloudClient:
             raise CloudUnavailableError()
         try:
             result = cloud.getdevices(verbose=False)
-        except Exception:
+        except Exception as exc:
+            logger.warning("Tuya Cloud getdevices failed (%s)", type(exc).__name__)
             raise CloudUnavailableError() from None
         if not isinstance(result, list):
+            logger.warning(
+                "Tuya Cloud getdevices returned unexpected payload (%s)", type(result).__name__
+            )
             raise CloudUnavailableError()
         return [_device(item) for item in result]
 

@@ -1,4 +1,6 @@
+import logging
 import os
+import sqlite3
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -28,6 +30,47 @@ def test_defaults_come_from_settings() -> None:
 def test_host_and_port_can_be_overridden() -> None:
     args = build_parser(Settings()).parse_args(["--fake", "--host", "127.0.0.1", "--port", "1234"])
     assert (args.host, args.port) == ("127.0.0.1", 1234)
+
+
+def test_log_level_comes_from_settings_and_can_be_overridden() -> None:
+    assert build_parser(Settings(log_level="warning")).parse_args([]).log_level == "warning"
+    args = build_parser(Settings()).parse_args(["--fake", "--log-level", "DEBUG"])
+    assert args.log_level == "debug"
+
+
+def test_uvicorn_gets_lume_log_config_and_level(
+    monkeypatch: pytest.MonkeyPatch, isolated_settings: Path
+) -> None:
+    kwargs: dict[str, object] = {}
+
+    def fake_run(app: object, **options: object) -> None:
+        kwargs.update(options)
+
+    monkeypatch.setattr("lume.__main__.uvicorn.run", fake_run)
+    assert main(["--fake", "--log-level", "debug"]) == 0
+    assert kwargs["log_level"] == "debug"
+    log_config = kwargs["log_config"]
+    assert isinstance(log_config, dict)
+    assert log_config["loggers"]["lume"]["level"] == "DEBUG"
+    assert log_config["loggers"]["tinytuya"]["level"] == "WARNING"
+
+
+@pytest.fixture(autouse=True)
+def _restore_loggers() -> Iterator[None]:
+    """Keep `main()`'s `dictConfig` from affecting `caplog` in later test modules."""
+    lume_logger = logging.getLogger("lume")
+    tuya_logger = logging.getLogger("tinytuya")
+    state = (
+        lume_logger.level,
+        list(lume_logger.handlers),
+        lume_logger.propagate,
+        tuya_logger.level,
+    )
+    yield
+    lume_logger.setLevel(state[0])
+    lume_logger.handlers[:] = state[1]
+    lume_logger.propagate = state[2]
+    tuya_logger.setLevel(state[3])
 
 
 @pytest.fixture
@@ -370,3 +413,28 @@ def test_real_mode_serves_the_configured_build(
     [(app, _)] = wiring.runs
     with TestClient(app) as client:
         assert "built" in client.get("/").text
+
+
+def test_real_mode_emits_schema_migration_log_during_startup(
+    wiring: Wiring, isolated_settings: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = isolated_settings / "lume.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE devices (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                ip TEXT NULL,
+                version TEXT NULL,
+                local_key_enc BLOB NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("PRAGMA user_version = 1")
+    assert main([]) == 0
+    captured = capsys.readouterr()
+    assert "[lume.devices.repository]" in captured.err
+    assert "schema v1 to v3" in captured.err

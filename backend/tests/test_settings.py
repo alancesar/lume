@@ -33,6 +33,7 @@ def test_defaults() -> None:
     assert settings.mqtt_password is None
     assert settings.mqtt_topic_prefix == "lume"
     assert settings.frontend_dist is None
+    assert settings.log_level == "info"
 
 
 def test_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -106,3 +107,20 @@ def test_an_empty_data_dir_means_the_default(monkeypatch: pytest.MonkeyPatch) ->
     # `Path("")` is `Path(".")`, which would put the master key next to the code.
     monkeypatch.setenv("LUME_DATA_DIR", "")
     assert load_settings().data_dir == BACKEND_DIR / "data"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("debug", "debug"), ("DEBUG", "debug"), (" Warning ", "warning"), ("", "info")],
+)
+def test_log_level_comes_from_env_and_normalizes(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: str
+) -> None:
+    monkeypatch.setenv("LUME_LOG_LEVEL", raw)
+    assert load_settings().log_level == expected
+
+
+def test_invalid_log_level_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LUME_LOG_LEVEL", "verbose")
+    with pytest.raises(ValueError):
+        load_settings()

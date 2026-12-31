@@ -62,6 +62,7 @@ Errors:
 """
 
 import asyncio
+import logging
 from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -98,6 +99,8 @@ from lume.onboarding import (
 )
 
 REJECTED_MESSAGE = "Tuya Cloud rejected the credentials or the region"
+
+logger = logging.getLogger(__name__)
 
 
 class OnboardingStatus(BaseModel):
@@ -192,11 +195,14 @@ async def _import(
     try:
         devices = await runner.fetch(credentials)
     except CloudAuthError:
+        logger.warning("Tuya Cloud rejected credentials (region=%s)", credentials.region)
         issue = ConfigIssue((), REJECTED_MESSAGE)
         return JSONResponse(report([issue], []).model_dump(), status_code=422)
     except CloudUnavailableError:
+        logger.warning("Tuya Cloud import unavailable (region=%s)", credentials.region)
         raise HTTPException(status_code=502, detail="tuya cloud request failed") from None
     except CloudBusyError:
+        logger.warning("Tuya Cloud import refused: another import is in progress")
         raise HTTPException(status_code=503, detail="cloud import in progress") from None
     with device_store_errors_as_503():
         fresh = await asyncio.to_thread(fresh_device_repository, repo)
@@ -207,7 +213,15 @@ async def _import(
                 region=credentials.region,
             )
             await asyncio.to_thread(fresh.save_cloud_credentials, saved)
+            logger.info("Tuya Cloud credentials saved (region=%s)", credentials.region)
         result = await asyncio.to_thread(import_devices, fresh, devices)
+    logger.info(
+        "Tuya Cloud import finished (region=%s, imported=%d, updated=%d, skipped=%d)",
+        credentials.region,
+        len(result.imported),
+        len(result.updated),
+        len(result.skipped),
+    )
     if result.imported or result.updated:  # a re-paired lamp may have a new IP too
         request_scan(request)
     if result.imported:
@@ -279,6 +293,7 @@ async def forget_credentials(
 ) -> None:
     with device_store_errors_as_503():
         await asyncio.to_thread(repo.forget_cloud_credentials)
+    logger.info("Tuya Cloud credentials forgotten")
 
 
 @router.post(

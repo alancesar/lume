@@ -99,10 +99,14 @@ def _headers(root: Path, file: Path) -> dict[str, str]:
     return {}
 
 
-def install_spa(app: FastAPI, root: Path) -> None:
-    """Serve the build in ``root`` for paths the router does not know (rules above)."""
+def warn_if_missing_build(root: Path) -> None:
+    """Warn at startup when the SPA build directory has no `index.html`."""
     if not (root / INDEX).is_file():
         logger.warning("no frontend build at %s; serving the API only", root)
+
+
+def install_spa(app: FastAPI, root: Path) -> None:
+    """Serve the build in ``root`` for paths the router does not know (rules above)."""
 
     async def spa_not_found(request: Request, exc: Exception) -> Response:
         assert isinstance(exc, HTTPException)

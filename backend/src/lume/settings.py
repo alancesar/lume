@@ -4,6 +4,8 @@ from pathlib import Path
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from lume.logging_config import LogLevel
+
 # backend/src/lume/settings.py -> backend/. Right for the `uv run` editable
 # install; a non-editable install should set an absolute LUME_DATA_DIR.
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -26,6 +28,7 @@ class Settings(BaseSettings):
     data_dir: Path = DEFAULT_DATA_DIR
     # The Vite build served with the API; `None` means the CLI default (see __main__).
     frontend_dist: Path | None = None
+    log_level: LogLevel = "info"
 
     mqtt_enabled: bool = False
     mqtt_host: str = "localhost"
@@ -50,6 +53,14 @@ class Settings(BaseSettings):
     def _empty_frontend_dist_is_unset(cls, value: object) -> object:
         # An empty env var would become `Path(".")` and serve the cwd as the build.
         return None if value == "" else value
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _normalize_log_level(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            return "info" if normalized == "" else normalized
+        return value
 
 
 @lru_cache

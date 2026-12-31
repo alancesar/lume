@@ -37,6 +37,7 @@ Design choices:
 
 import builtins
 import contextlib
+import logging
 import os
 import sqlite3
 from collections.abc import Callable, Iterator
@@ -57,6 +58,8 @@ from lume.devices.errors import (
 )
 from lume.devices.master_key import create_master_key, load_master_key
 from lume.settings import Settings
+
+logger = logging.getLogger(__name__)
 
 DB_FILENAME = "lume.db"
 MASTER_KEY_FILENAME = "master.key"
@@ -387,7 +390,9 @@ class DeviceRepository:
             return
         # Look again under the write lock: another thread or process may have migrated.
         conn.execute("BEGIN IMMEDIATE")
-        if self._schema_version(conn) < SCHEMA_VERSION:
+        old_version = self._schema_version(conn)
+        migrated = old_version < SCHEMA_VERSION
+        if migrated:
             conn.execute(_SCHEMA)
             # The table may be there already: version 1, or 0 when the first release
             # was stopped between creating the table and marking the version.
@@ -397,6 +402,20 @@ class DeviceRepository:
             conn.execute(_CREDENTIALS_SCHEMA)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.commit()
+        if migrated:
+            if old_version > 0:
+                logger.info(
+                    "migrated device database %s from schema v%d to v%d",
+                    self.db_path,
+                    old_version,
+                    SCHEMA_VERSION,
+                )
+            else:
+                logger.debug(
+                    "initialized device database %s (schema v%d)",
+                    self.db_path,
+                    SCHEMA_VERSION,
+                )
 
     def _schema_version(self, conn: sqlite3.Connection) -> int:
         version: int = conn.execute("PRAGMA user_version").fetchone()[0]
