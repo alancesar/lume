@@ -99,11 +99,13 @@ class EventBus:
             sub._end()
         else:
             self._subscribers.append(sub)
+            logger.debug("SSE client connected (%d active)", len(self._subscribers))
         return sub
 
     def unsubscribe(self, sub: Subscription) -> None:
         if sub in self._subscribers:
             self._subscribers.remove(sub)
+            logger.debug("SSE client disconnected (%d active)", len(self._subscribers))
 
     def publish(self, event: Event) -> None:
         """Queue `event` for every client without ever waiting (event loop only)."""

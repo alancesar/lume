@@ -120,6 +120,8 @@ class StateStore:
 
     def mark_offline(self, device_id: str) -> None:
         current = self.get(device_id)
+        if current.online:
+            logger.warning("lamp %s marked offline", device_id)
         self._bump(device_id)
         self._set(device_id, replace(current, online=False))
 

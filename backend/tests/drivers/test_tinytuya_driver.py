@@ -587,6 +587,23 @@ async def test_local_key_never_in_logs_reprs_or_errors(caplog: pytest.LogCapture
     assert all(KEY not in text for text in texts)
 
 
+async def test_discovery_logs_saved_address_without_key(caplog: pytest.LogCaptureFixture) -> None:
+    driver, _, _, _ = make(
+        repo=FakeRepo(device("a", ip=None)),
+        scanner=FakeScanner({"a": Discovered(ip="192.168.1.50", version="3.4")}),
+    )
+    with caplog.at_level(logging.DEBUG):
+        assert await driver.refresh_discovery() is True
+    assert any(
+        r.name == "lume.drivers.tinytuya_driver"
+        and r.levelno == logging.INFO
+        and "a" in r.getMessage()
+        and "192.168.1.50" in r.getMessage()
+        for r in caplog.records
+    )
+    assert KEY not in caplog.text
+
+
 def test_real_client_is_configured_and_hides_the_key() -> None:
     """Builds a real tinytuya.Device (no I/O happens with an IP and a version)."""
     key = "0123456789abcdef"

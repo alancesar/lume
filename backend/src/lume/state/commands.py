@@ -127,7 +127,15 @@ class CommandService:
         try:
             if not current.online:
                 # Power is unknown while offline: refresh instead of guessing.
-                await self._refresh(device_id)
+                try:
+                    await self._refresh(device_id)
+                except (DeviceOfflineError, UnknownDeviceError):
+                    raise
+                except DriverError as exc:
+                    logger.warning(
+                        "command for %s failed while probing offline lamp: %s", device_id, exc
+                    )
+                    raise
                 current = self._store.get(device_id)
             if command.color is not None and not current.supports_color:
                 raise UnsupportedCommandError("this lamp does not support color", "color")
@@ -153,15 +161,18 @@ class CommandService:
                     reported = await self._driver.apply(device_id, to_send)
                 except (DeviceOfflineError, UnknownDeviceError):
                     raise
-                except DriverError:
+                except DriverError as exc:
+                    logger.warning("command for %s failed: %s", device_id, exc)
                     await self._resync(device_id)
                     raise
                 if not reported.power:
                     reported = _with_desired(reported, desired)
-        except (DeviceOfflineError, UnknownDeviceError):
+        except (DeviceOfflineError, UnknownDeviceError) as exc:
+            logger.warning("command for %s failed: %s", device_id, exc)
             self._store.mark_offline(device_id)
             raise
         self._store.record(device_id, reported)
+        logger.debug("command applied to %s", device_id)
         return self._store.get(device_id)
 
 
