@@ -23,7 +23,7 @@ sudo cp /opt/lume/deploy/lume.service /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-O repositório é privado: o `git clone` como root precisa de uma credencial do GitHub. O `UV_PYTHON_INSTALL_DIR` importa: se o `uv` baixar um Python, o padrão é a pasta pessoal do root, que o serviço não consegue ler.
+O `UV_PYTHON_INSTALL_DIR` importa: se o `uv` baixar um Python, o padrão é a pasta pessoal do root, que o serviço não consegue ler.
 
 ## Levar os dados de uma instalação anterior
 
