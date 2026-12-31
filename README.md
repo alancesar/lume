@@ -65,6 +65,7 @@ Variáveis de ambiente, ou um `.env` em `backend/`:
 | `LUME_PORT` | `8000` | Porta |
 | `LUME_DATA_DIR` | `backend/data` do repositório | Banco, chave mestra e config; um caminho relativo parte de `backend/`, não do diretório atual |
 | `LUME_FRONTEND_DIST` | `frontend/dist` do repositório | Build servido em `/` |
+| `LUME_LOG_LEVEL` | `info` | Nível de log (`debug`, `info`, `warning`, `error`) |
 
 ### Backup
 

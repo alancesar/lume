@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import logging
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -22,10 +23,12 @@ from lume.drivers import Driver
 from lume.drivers.resilient import DEFAULT_TIMEOUT, ResilientDriver
 from lume.events import DEFAULT_KEEPALIVE_SECONDS, DEFAULT_MAX_QUEUE, EventBus
 from lume.onboarding import CLOUD_TIMEOUT_SECONDS, CloudClient, CloudImportRunner
-from lume.spa import install_spa
+from lume.spa import install_spa, warn_if_missing_build
 from lume.state import StateStore
 from lume.state.commands import CommandService
 from lume.state.reconnect import DEFAULT_TICK, Reconnector, Sleep
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(
@@ -101,9 +104,17 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
+            if frontend_dist is not None:
+                warn_if_missing_build(frontend_dist)
             if lifecycle is not None:
                 await stack.enter_async_context(lifecycle)
             await state_store.load()
+            snapshot = state_store.snapshot()
+            if snapshot:
+                online = sum(1 for state in snapshot.values() if state.online)
+                logger.info("started with %d/%d lamps online", online, len(snapshot))
+            else:
+                logger.info("started with no lamps")
             task = asyncio.ensure_future(reconnector.run())
             app.state.reconnect_task = task
             try:
@@ -113,6 +124,7 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
                 event_bus.close()
+                logger.info("shutdown complete")
 
     app = FastAPI(title="Lume", lifespan=lifespan)
     app.state.state_store = state_store

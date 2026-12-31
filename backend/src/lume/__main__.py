@@ -43,6 +43,7 @@ from lume.demo import demo_config_store, seed_demo_lamps
 from lume.devices import DeviceRepository, DeviceStoreError
 from lume.drivers.fake import FakeDriver
 from lume.drivers.tinytuya_driver import TinyTuyaDriver
+from lume.logging_config import LOG_LEVELS, configure_logging
 from lume.main import create_app
 from lume.onboarding.tinytuya_cloud import TinyTuyaCloudClient
 from lume.settings import Settings, get_settings
@@ -65,6 +66,13 @@ def build_parser(settings: Settings) -> argparse.ArgumentParser:
     parser.add_argument("--fake", action="store_true", help="use FakeDriver with demo lamps")
     parser.add_argument("--host", default=settings.host)
     parser.add_argument("--port", type=int, default=settings.port)
+    parser.add_argument(
+        "--log-level",
+        default=settings.log_level,
+        choices=LOG_LEVELS,
+        type=str.lower,
+        help="logging verbosity (default: %(default)s)",
+    )
     return parser
 
 
@@ -100,6 +108,7 @@ def build_real_app(settings: Settings) -> FastAPI:
 def main(argv: Sequence[str] | None = None) -> int:
     settings = get_settings()
     args = build_parser(settings).parse_args(argv)
+    log_config = configure_logging(args.log_level)
     print(f"lume: data folder: {settings.data_dir}", flush=True)
     if args.fake:
         app = build_fake_app(settings)
@@ -113,6 +122,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         app,
         host=args.host,
         port=args.port,
+        log_config=log_config,
+        log_level=args.log_level,
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
     )
     return 0
