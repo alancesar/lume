@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <style>
+    .tile { fill: #f3f2ee }
+    .ring { stroke: #d0a572 }
+    .orb-0 { stop-color: #ffdfa0 }
+    .orb-1 { stop-color: #f4b86a }
+    .orb-2 { stop-color: #b8721f }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #121517 }
+      .ring { stroke: #7b5f37 }
+      .orb-0 { stop-color: #fee0a1 }
+      .orb-1 { stop-color: #f5be72 }
+      .orb-2 { stop-color: #e3a857 }
+    }
+  </style>
+  <defs>
+    <radialGradient id="orb" cx="50%" cy="50%" r="50%" fx="58%" fy="34%">
+      <stop class="orb-0" offset="0%"/>
+      <stop class="orb-1" offset="55%"/>
+      <stop class="orb-2" offset="100%"/>
+    </radialGradient>
+  </defs>
+  <rect class="tile" width="64" height="64" rx="14"/>
+  <circle class="ring" cx="32" cy="32" r="23" fill="none" stroke-width="4"/>
+  <circle cx="32" cy="32" r="15" fill="url(#orb)"/>
+</svg>

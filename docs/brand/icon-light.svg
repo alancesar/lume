@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Lume">
+  <defs>
+    <radialGradient id="ring-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="76%" stop-color="#15191b" stop-opacity="0.09"/>
+      <stop offset="90%" stop-color="#15191b" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#15191b" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="outer-warmth" cx="50%" cy="50%" r="50%">
+      <stop offset="68%" stop-color="#f0a858" stop-opacity="0.14"/>
+      <stop offset="86%" stop-color="#f0a858" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#f3f2ee" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="ring-surface" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e5e4de"/>
+      <stop offset="48%" stop-color="#f3f2ed"/>
+      <stop offset="100%" stop-color="#fcfbf9"/>
+    </linearGradient>
+
+    <linearGradient id="ring-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d6d8d2"/>
+      <stop offset="55%" stop-color="#e8e8e2"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+
+    <radialGradient id="inner-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="68%" stop-color="#f3b66b" stop-opacity="0.54"/>
+      <stop offset="79%" stop-color="#f2be7c" stop-opacity="0.22"/>
+      <stop offset="91%" stop-color="#f2be7c" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#f3f2ed" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orb-fill" cx="50%" cy="50%" r="50%" fx="58%" fy="34%">
+      <stop offset="0%" stop-color="#fff4e0"/>
+      <stop offset="24%" stop-color="#ffdfa0"/>
+      <stop offset="58%" stop-color="#f4b86a"/>
+      <stop offset="86%" stop-color="#e39a46"/>
+      <stop offset="96%" stop-color="#eda959"/>
+      <stop offset="100%" stop-color="#f3b66b"/>
+    </radialGradient>
+
+    <radialGradient id="orb-specular" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fffbf2" stop-opacity="0.7"/>
+      <stop offset="55%" stop-color="#fff1d6" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#fff1d6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded warm alabaster background -->
+  <rect width="512" height="512" rx="112" fill="#f3f2ee"/>
+
+  <!-- Subtle warm ambient glow and soft recessed elevation -->
+  <circle cx="256" cy="256" r="184" fill="url(#outer-warmth)"/>
+  <circle cx="256" cy="264" r="148" fill="url(#ring-shadow)"/>
+
+  <!-- Recessed tactile porcelain ring -->
+  <circle cx="256" cy="256" r="135" fill="url(#ring-surface)" stroke="url(#ring-rim)" stroke-width="2"/>
+
+  <!-- Inner warm glow spilling onto the pale recessed ring -->
+  <circle cx="256" cy="256" r="127" fill="url(#inner-glow)"/>
+
+  <!-- Crisp concentric hairline -->
+  <circle cx="256" cy="256" r="128" fill="none" stroke="#c8cbc4" stroke-width="1.5"/>
+
+  <!-- Luminous warm amber orb -->
+  <circle cx="256" cy="256" r="91" fill="url(#orb-fill)"/>
+  <circle cx="275" cy="222" r="46" fill="url(#orb-specular)"/>
+</svg>

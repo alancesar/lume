@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Lume">
+  <defs>
+    <radialGradient id="outer-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="56%" stop-color="#e3a857" stop-opacity="0.44"/>
+      <stop offset="68%" stop-color="#e3a857" stop-opacity="0.24"/>
+      <stop offset="82%" stop-color="#c98b3e" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#121517" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="ring-surface" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#161a1d"/>
+      <stop offset="55%" stop-color="#1b2023"/>
+      <stop offset="100%" stop-color="#20262a"/>
+    </linearGradient>
+
+    <radialGradient id="inner-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="68%" stop-color="#f2b76b" stop-opacity="0.62"/>
+      <stop offset="78%" stop-color="#e3a857" stop-opacity="0.26"/>
+      <stop offset="90%" stop-color="#e3a857" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#1b2023" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="orb-fill" cx="50%" cy="50%" r="50%" fx="58%" fy="34%">
+      <stop offset="0%" stop-color="#fff4df"/>
+      <stop offset="22%" stop-color="#fee0a1"/>
+      <stop offset="56%" stop-color="#f5be72"/>
+      <stop offset="85%" stop-color="#e5a351"/>
+      <stop offset="95%" stop-color="#f0b66a"/>
+      <stop offset="100%" stop-color="#f6c47f"/>
+    </radialGradient>
+
+    <radialGradient id="orb-specular" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fffaf0" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#ffefd1" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffefd1" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded dark slate background -->
+  <rect width="512" height="512" rx="112" fill="#121517"/>
+
+  <!-- Soft outer warm amber halo -->
+  <circle cx="256" cy="256" r="208" fill="url(#outer-glow)"/>
+
+  <!-- Recessed tactile dimmer ring -->
+  <circle cx="256" cy="256" r="135" fill="url(#ring-surface)" stroke="#2a3135" stroke-width="1.5"/>
+
+  <!-- Inner warm glow spilling onto the recessed ring -->
+  <circle cx="256" cy="256" r="127" fill="url(#inner-glow)"/>
+
+  <!-- Crisp concentric hairline -->
+  <circle cx="256" cy="256" r="128" fill="none" stroke="#353c41" stroke-width="1.5"/>
+
+  <!-- Luminous warm amber orb -->
+  <circle cx="256" cy="256" r="91" fill="url(#orb-fill)"/>
+  <circle cx="275" cy="222" r="46" fill="url(#orb-specular)"/>
+</svg>
