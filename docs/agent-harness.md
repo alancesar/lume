@@ -6,7 +6,7 @@ Por que cada guardrail existe e como evitar apodrecimento do harness quando os m
 
 | Guardrail | Layer | Where | Failure class prevented |
 |---|---|---|---|
-| `permissions.deny` | Harness (Wall) | `.claude/settings.json` | Ler/alterar `**/.env*`, `**/data/**` (incl. `backend/data/`), `**/*.key`, `**/*.pem`; `rm -rf`; force push; descarte de trabalho (`git reset --hard`, `clean`, `checkout --`, `restore`, `stash drop/clear`, `branch -D`); `gh pr merge`/release; editar arquivos que definem "pass" (`.claude/**`, `.agents/hooks/**`, `.github/**`, `scripts/check.sh`, `Makefile`, `REVIEW.md`) |
+| `permissions.deny` | Harness (Wall) | `.claude/settings.json` | Ler/alterar `**/.env*`, `**/data/**` (incl. `backend/data/`), `**/*.key`, `**/*.pem`; `rm -rf`; force push; descarte de trabalho (`git reset --hard`, `clean`, `checkout --`, `restore`, `stash drop/clear`, `branch -D`); `gh pr merge`/release; editar arquivos que definem "pass" (`.claude/**`, `.agents/**`, `.github/**`, `scripts/check.sh`, `Makefile`, `REVIEW.md`) |
 | `permissions.ask` | Harness / Graph (No-undo gate) | `.claude/settings.json` | Alterar manifestos de dependência (`pyproject.toml`, `uv.lock`, `package.json`, `package-lock.json`), instalar pacotes (`uv add`, `npm install`) ou abrir o SQLite direto (`sqlite3`) sem aprovação explícita |
 | `docs/decisions.md` + `PROGRESS.md` + Bear | Harness (Memory) | `docs/decisions.md`, `.gitignore` | Reabrir decisões aceitas, perder becos sem saída entre sessões |
 | `scripts/check.sh` + `make check` | Loop (Unified sensor) | `scripts/check.sh`, `Makefile` | "Deve passar" sem prova; divergência entre verificação local, Stop hook e CI |

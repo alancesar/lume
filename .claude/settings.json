@@ -10,7 +10,7 @@
       "Edit(**/.env.*)",
       "Edit(**/data/**)",
       "Edit(/.claude/**)",
-      "Edit(/.agents/hooks/**)",
+      "Edit(/.agents/**)",
       "Edit(/.github/**)",
       "Edit(/scripts/check.sh)",
       "Edit(/Makefile)",

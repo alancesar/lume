@@ -5,21 +5,19 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 
 FAST=0
-RUN_BACKEND=1
-RUN_FRONTEND=1
+SCOPE=""
 
 for arg in "$@"; do
   case "$arg" in
     --fast)
       FAST=1
       ;;
-    --backend)
-      RUN_BACKEND=1
-      RUN_FRONTEND=0
-      ;;
-    --frontend)
-      RUN_BACKEND=0
-      RUN_FRONTEND=1
+    --backend|--frontend)
+      if [ -n "$SCOPE" ] && [ "$SCOPE" != "$arg" ]; then
+        printf 'ERROR: --backend and --frontend are mutually exclusive (omit both to run everything)\n' >&2
+        exit 1
+      fi
+      SCOPE="$arg"
       ;;
     *)
       printf 'ERROR: unknown argument: %s (usage: scripts/check.sh [--fast] [--backend | --frontend])\n' "$arg" >&2
@@ -28,7 +26,13 @@ for arg in "$@"; do
   esac
 done
 
-LOG_DIR="${TMPDIR:-/tmp}/smarthouse-check-logs"
+RUN_BACKEND=1
+RUN_FRONTEND=1
+[ "$SCOPE" = "--backend" ] && RUN_FRONTEND=0
+[ "$SCOPE" = "--frontend" ] && RUN_BACKEND=0
+
+KEY=$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)
+LOG_DIR="${TMPDIR:-/tmp}/smarthouse-check-logs/$KEY"
 mkdir -p "$LOG_DIR"
 failed=""
 
