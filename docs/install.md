@@ -6,7 +6,7 @@ Para Linux com `systemd`, na mesma rede das lâmpadas. O código fica em `/opt/l
 
 ## Antes de começar
 
-- `git`, Node.js com `npm`, e [`uv`](https://docs.astral.sh/uv/) disponível para o root (confira com `sudo uv --version`).
+- `git`, Node.js 24.15 ou mais recente com `npm`, e [`uv`](https://docs.astral.sh/uv/) disponível para o root (confira com `sudo uv --version`).
 - Portas liberadas no firewall, só para a rede local: TCP 8000 (interface e API) e UDP 6666, 6667 e 7000 (descoberta das lâmpadas).
 - Nenhuma outra instância do Lume rodando na máquina.
 

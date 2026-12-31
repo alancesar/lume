@@ -83,7 +83,7 @@ cd lume
 make start ARGS=--fake
 ```
 
-Abra <http://127.0.0.1:8000>. São lâmpadas de demonstração: nada é enviado à rede.
+Abra <http://127.0.0.1:8000>. As lâmpadas são de demonstração, e nada é enviado às lâmpadas reais. Os cômodos ficam em `config.fake.yaml`; se já existir um `config.yaml`, ele é usado no lugar, com as suas lâmpadas offline.
 
 ### Usar com as suas lâmpadas
 
@@ -162,7 +162,7 @@ Remover uma lâmpada não apaga a `local_key` dela: a linha fica no banco, cifra
 Encerre o app e copie **a pasta inteira**, guardando a cópia como uma senha:
 
 ```sh
-cp -R backend/data ~/lume-backup
+cp -R backend/data ~/lume-backup-$(date +%F-%H%M)
 ```
 
 Sem a `master.key`, as `local_key` não têm como ser recuperadas. Nesse caso, encerre o app, apague o `lume.db`, inicie de novo e importe pela Tuya Cloud.
