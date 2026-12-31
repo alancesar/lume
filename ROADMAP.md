@@ -143,8 +143,14 @@ Lâmpada de filamento "vintage" (categoria Tuya `dsd`): só liga/desliga e brilh
 - [x] Importar de novo pela tela de configuração, para trazer a lâmpada a uma casa já configurada
 - [ ] Conferir na lâmpada real, pelo dono: DPs (provavelmente 20, 21 e 22, tipo B) e escala do brilho (provavelmente 10–1000). Na LAN ela usa o protocolo 3.3.
 
+## Login, Docker e app para Mac
+Referência: [docs/prds/03-auth-and-mac-app.md](docs/prds/03-auth-and-mac-app.md).
+
+- [ ] Aprovação do PRD e registro das decisões
+- [ ] Login com Pocket ID no backend e no site
+- [ ] Imagem Docker e exemplo com Traefik
+- [ ] App para Mac em `.dmg`
+
 ## Fora da v1
-- **v2:** autenticação OIDC com o Pocket ID
-- **Fase 2:** Docker
 - **Futuro:** widgets de iOS e macOS para ligar e apagar um cômodo com um toque (pequeno, médio e tela de bloqueio). Exige um app nativo em Swift (WidgetKit e App Intents, iOS 17 e macOS 14 ou mais novos) e acesso do app à API na rede local. O backend já cobre isso com `POST /rooms/{id}/command`. Design de referência na página "Widgets" do Paper.
 - **Depois:** outros dispositivos (tomadas, sensores), cenas, automações, agendamento, múltiplos usuários, Home Assistant Discovery e i18n
