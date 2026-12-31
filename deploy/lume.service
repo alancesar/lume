@@ -1,6 +1,6 @@
 # Installation steps: docs/install.md
 [Unit]
-Description=Smarthouse: LAN control of Tuya lamps
+Description=Lume: LAN control of Tuya lamps
 Wants=network-online.target
 After=network-online.target
 # A broken data dir or master key exits 1 every time: give up after 5 tries.
@@ -8,19 +8,19 @@ StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
-User=smarthouse
-Group=smarthouse
-# Creates /var/lib/smarthouse, owned by the service user.
-StateDirectory=smarthouse
+User=lume
+Group=lume
+# Creates /var/lib/lume, owned by the service user.
+StateDirectory=lume
 StateDirectoryMode=0700
 UMask=0077
-WorkingDirectory=/var/lib/smarthouse
+WorkingDirectory=/var/lib/lume
 # Absolute on purpose: a relative data dir is taken from backend/, which is read-only here.
-Environment=SMARTHOUSE_DATA_DIR=/var/lib/smarthouse
+Environment=LUME_DATA_DIR=/var/lib/lume
 Environment=PYTHONUNBUFFERED=1
-# Optional overrides, such as SMARTHOUSE_PORT.
-EnvironmentFile=-/etc/smarthouse.env
-ExecStart=/opt/smarthouse/backend/.venv/bin/python -m smarthouse
+# Optional overrides, such as LUME_PORT.
+EnvironmentFile=-/etc/lume.env
+ExecStart=/opt/lume/backend/.venv/bin/python -m lume
 Restart=on-failure
 RestartSec=5
 # The app stops within 3 seconds.

@@ -32,7 +32,7 @@ RUN_FRONTEND=1
 [ "$SCOPE" = "--frontend" ] && RUN_BACKEND=0
 
 KEY=$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)
-LOG_DIR="${TMPDIR:-/tmp}/smarthouse-check-logs/$KEY"
+LOG_DIR="${TMPDIR:-/tmp}/lume-check-logs/$KEY"
 mkdir -p "$LOG_DIR"
 failed=""
 
