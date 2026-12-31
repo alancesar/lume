@@ -1,4 +1,6 @@
 PROGRESS.md
+.claude/settings.local.json
+.DS_Store
 .env
 data/
 .venv/
